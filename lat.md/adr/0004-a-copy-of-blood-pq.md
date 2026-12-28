@@ -22,7 +22,7 @@ bun pkg/pq/take.ts          # writes the file again
 bun pkg/pq/take.ts check    # fails when the file is not what the script writes
 ```
 
-It takes the five files that hold only arithmetic as they are, the inner functions of ML-KEM, and the combiner of X-Wing. The one change is a list in the script: the functions that get `@overflow(wrap)`.
+It takes the five files that hold only arithmetic as they are, the inner functions of ML-KEM, and the combiner of X-Wing. It makes two changes. The functions in a list in the script get `@overflow(wrap)`, and every wipe is [[overview#The core#The wipes|the one of our core]].
 
 CI does not run it, because it needs the network and another repo. Run `check` in a review of a change to one of the two files. When a new Blood renames something in the copy, add that rename to the script, so that `check` passes again.
 
@@ -35,6 +35,6 @@ The license of blood-pq is in the header of the copy, and in `THIRD-PARTY-NOTICE
 - It makes the key from the seed, and gives a function for the encapsulation that takes the random bytes. Else our API would change.
 - It gives a wrong secret and no error for a forged ciphertext, and it refuses a public key with a number that is not below q.
 - It passes the vectors in [[overview#The post-quantum algorithms#The test vectors of the post-quantum algorithms]], the complete files.
-- [[tools/ctgrind.sh]] passes, and a new search of the memory finds nothing.
+- [[tools/ctgrind.sh]] and [[tools/memory.sh]] pass.
 
 X-Wing then takes ML-KEM-768 from there. When all three sizes are native, the script, the copy, and the notice go. The combiner of X-Wing is a few lines and becomes our own.

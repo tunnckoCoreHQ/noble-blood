@@ -26,7 +26,7 @@ impl noble_blood.core.Signer for Secp256k1Schnorr {
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         bip340_public_key(key.expose_bytes(), mut out)
-        secp256k1_wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
@@ -52,9 +52,9 @@ priv fn bip340_public_key(secret: [u8], mut out: [u8]) {
 // @lat: [[overview#The curves#secp256k1#Schnorr signatures#The signer checks its signature]]
 priv fn bip340_sign_and_check(secret: [u8], message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
     let valid = bip340_sign(secret, message, randomness, mut out)
-    secp256k1_wipe_stack()
+    noble_blood.core.wipe_stack()
     if !valid {
-        std.mem.volatile_zero_slice(mut out)
+        noble_blood.core.wipe(mut out)
         fail .SigningFailed
     }
 }
@@ -84,17 +84,17 @@ priv fn bip340_sign(secret: [u8], message: [u8], randomness: [u8], mut out: [u8]
 priv fn bip340_nonce(key: Modular<Secp256k1N>, owner: Secp256k1Point, message: [u8], randomness: [u8]) -> Modular<Secp256k1N> {
     let zeros = [0u8; 32]
     let mask = [0u8; 32]
-    defer std.mem.volatile_zero(mut mask)
+    defer noble_blood.core.wipe(mut mask)
     bip340_hash("BIP0340/aux", [if randomness.len() == 0 { zeros } else { randomness }], mut mask)
     let masked = [0u8; 32]
-    defer std.mem.volatile_zero(mut masked)
+    defer noble_blood.core.wipe(mut masked)
     modular_write(key, mut masked, 0)
     for i in 0u64..32 { masked[i] = masked[i] ^ mask[i] }
 
     let public = [0u8; 32]
     modular_write(owner.x, mut public, 0)
     let digest = [0u8; 32]
-    defer std.mem.volatile_zero(mut digest)
+    defer noble_blood.core.wipe(mut digest)
     bip340_hash("BIP0340/nonce", [masked, public, message], mut digest)
     let (nonce, _) = modular_from_bytes<Secp256k1N>(digest)
     nonce

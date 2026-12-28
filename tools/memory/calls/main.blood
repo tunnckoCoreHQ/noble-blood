@@ -1,0 +1,279 @@
+/// The program whose memory `tools/memory.sh` searches. It makes the calls of one algorithm, and stops after
+/// each one with the names of the secrets that it still holds.
+///
+/// It computes nothing else with a secret, because that would leave its own copies. The names of the secrets are
+/// the ones of the program `search`, which knows their values.
+// @lat: [[development#The search of the memory]]
+namespace memory_calls
+
+extern service Memory {
+    fn secret(name: [u8], mut out: [u8]) = "memory_secret";
+    fn wipe(mut bytes: [u8]) = "memory_wipe";
+    fn stop(after: [u8], held: [u8]) = "memory_stop";
+}
+
+priv fn secret(name: str, len: u64) -> Vec<u8> needs { Memory } {
+    let bytes: Vec<u8> = Vec.filled(len, 0u8)
+    Memory.secret(name, mut bytes.view_of_mut())
+    bytes
+}
+
+/// A copy for `from_mut`, which wipes it.
+priv fn secret_key<S: noble_blood.core.Keyed>() -> noble_blood.core.SecretKey<S> needs { Memory } fails { noble_blood.core.Error } {
+    let bytes = secret("key", S.secret_key_len())
+    noble_blood.core.SecretKey.from_mut<S>(mut bytes.view_of_mut())?
+}
+
+priv fn run_hash<H: noble_blood.core.Hash>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", key_len)
+    let wrong: Vec<u8> = Vec.filled(H.digest_len(), 1u8)
+    assert !noble_blood.hashes.verify_hmac<H>(key.view_of(), "message", wrong.view_of())
+    Memory.stop("a failed verify_hmac", "key")
+
+    let code = noble_blood.hashes.hmac<H>(key.view_of(), "message")
+    Memory.stop("hmac", "key,code")
+
+    assert noble_blood.hashes.verify_hmac<H>(key.view_of(), "message", code.view_of())
+    Memory.stop("verify_hmac", "key,code")
+
+    let output = noble_blood.hashes.hkdf<H>("salt", key.view_of(), "info", 2 * H.digest_len() + 8)?
+    Memory.stop("hkdf", "key,code,output")
+
+    Memory.wipe(mut code.view_of_mut())
+    Memory.wipe(mut output.view_of_mut())
+    Memory.wipe(mut key.view_of_mut())
+    Memory.stop("the end", "")
+}
+
+priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory } fails { noble_blood.core.Error } {
+    refuse_short_key<C>()
+    call_cipher<C>()?
+    Memory.stop("the wipe of the key", "")
+}
+
+priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret_key<C>()?
+    defer key.wipe()
+    Memory.stop("from_mut", "key")
+    let nonce: Vec<u8> = Vec.filled(noble_blood.core.Aead.nonce_len<C>(), 0x24u8)
+
+    // The lengths take each path of the native code: one block, a few, and many.
+    for len in [16u64, 64, 200, 600, 5000] {
+        let message = secret("message", len)
+        let ciphertext = noble_blood.core.encrypt(key, nonce.view_of(), "extra", message.view_of())?
+        Memory.stop("encrypt", "key,message")
+        Memory.wipe(mut message.view_of_mut())
+
+        let opened = noble_blood.core.decrypt(key, nonce.view_of(), "extra", ciphertext.view_of())?
+        Memory.stop("decrypt", "key,message")
+        Memory.wipe(mut opened.view_of_mut())
+
+        ciphertext[len] = ciphertext[len] ^ 1
+        let refused = try noble_blood.core.decrypt(key, nonce.view_of(), "extra", ciphertext.view_of())
+        Memory.stop("a failed decrypt", "key")
+        assert refused.err() == .Some(noble_blood.core.Error.DecryptionFailed)
+    }
+}
+
+priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Memory } fails { noble_blood.core.Error } {
+    refuse_short_key<S>()
+    call_signer<S>()?
+    Memory.stop("the wipe of the key", "")
+}
+
+priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret_key<S>()?
+    defer key.wipe()
+    Memory.stop("from_mut", "key")
+    let public = noble_blood.core.public_key(key)
+    Memory.stop("public_key", "key")
+
+    let message = [7u8; 32]
+    let signature = noble_blood.core.sign(key, message)?
+    Memory.stop("sign", "key")
+    assert noble_blood.core.verify<S>(public.view_of(), message, signature.view_of())
+
+    let randomness_len = noble_blood.core.Signer.randomness_len<S>()
+    if randomness_len > 0 {
+        let randomness = secret("randomness", randomness_len)
+        let _ = noble_blood.core.sign_with_randomness(key, message, randomness.view_of())?
+        Memory.stop("sign_with_randomness", "key,randomness")
+        Memory.wipe(mut randomness.view_of_mut())
+    }
+}
+
+priv fn sign_recoverable() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret_key<noble_blood.curves.Secp256k1Ecdsa>()?
+    defer key.wipe()
+    let _ = noble_blood.curves.Secp256k1Ecdsa.sign_recoverable(key, [7u8; 32])?
+    Memory.stop("sign_recoverable", "key")
+
+    let randomness = secret("randomness", 32)
+    let _ = noble_blood.curves.Secp256k1Ecdsa.sign_recoverable_with_randomness(key, [7u8; 32], randomness.view_of())?
+    Memory.stop("sign_recoverable_with_randomness", "key,randomness")
+    Memory.wipe(mut randomness.view_of_mut())
+}
+
+priv fn sign_digest_recoverable() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret_key<noble_blood.curves.Secp256k1EcdsaDigest>()?
+    defer key.wipe()
+    let _ = noble_blood.curves.Secp256k1EcdsaDigest.sign_recoverable(key, [7u8; 32])?
+    Memory.stop("sign_recoverable", "key")
+
+    let randomness = secret("randomness", 32)
+    let _ = noble_blood.curves.Secp256k1EcdsaDigest.sign_recoverable_with_randomness(key, [7u8; 32], randomness.view_of())?
+    Memory.stop("sign_recoverable_with_randomness", "key,randomness")
+    Memory.wipe(mut randomness.view_of_mut())
+}
+
+priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Memory } fails { noble_blood.core.Error } {
+    refuse_short_key<K>()
+    call_kem<K>()?
+    Memory.stop("the wipe of the key", "")
+}
+
+priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret_key<K>()?
+    defer key.wipe()
+    Memory.stop("from_mut", "key")
+    let public = noble_blood.core.kem_public_key(key)
+    Memory.stop("kem_public_key", "key")
+
+    let (ciphertext, sent) = noble_blood.core.encapsulate<K>(public.view_of(), { n => secret("randomness", n) })?
+    Memory.stop("encapsulate", "key,shared secret")
+    sent.wipe()
+
+    let received = noble_blood.core.decapsulate(key, ciphertext.view_of())?
+    Memory.stop("decapsulate", "key,shared secret")
+    received.wipe()
+
+    ciphertext[0] = ciphertext[0] ^ 1
+    let rejected = noble_blood.core.decapsulate(key, ciphertext.view_of())?
+    Memory.stop("decapsulate of a forged ciphertext", "key,rejected secret")
+    rejected.wipe()
+
+    // The first number of this public key is too large.
+    public[0] = 255
+    public[1] = 255
+    let refused = try noble_blood.core.encapsulate<K>(public.view_of(), { n => secret("randomness", n) })
+    Memory.stop("encapsulate for a refused public key", "key")
+    match move refused {
+        .Ok((_, wrong)) => {
+            wrong.wipe()
+            assert false
+        },
+        .Err(_) => {},
+    }
+}
+
+priv fn refuse_short_key<S: noble_blood.core.Keyed>() needs { Memory } {
+    let bytes = secret("key", S.secret_key_len() - 8)
+    refuse_key<S>(mut bytes)
+    Memory.stop("a key of a wrong length", "")
+}
+
+/// A key above the order of secp256k1: 16 bytes of 0xff, and then secret ones.
+priv fn refuse_large_key<S: noble_blood.core.Keyed>() needs { Memory } {
+    let bytes: Vec<u8> = Vec.filled(32, 0xffu8)
+    Memory.secret("refused key", mut bytes.slice_mut(16, 32))
+    refuse_key<S>(mut bytes)
+    Memory.stop("a refused key", "")
+}
+
+priv fn refuse_key<S: noble_blood.core.Keyed>(mut bytes: Vec<u8>) {
+    let made = try noble_blood.core.SecretKey.from_mut<S>(mut bytes.view_of_mut())
+    match move made {
+        .Ok(wrong) => {
+            wrong.wipe()
+            assert false
+        },
+        .Err(_) => {},
+    }
+}
+
+/// The controls. The search has to find each of these two leaks, or it finds nothing at all.
+@inline(never)
+priv fn leave_on_stack() needs { Memory } {
+    let bytes = [0u8; 32]
+    Memory.secret("key", mut bytes)
+}
+
+@inline(never)
+priv fn leave_on_heap() needs { Memory } {
+    let _ = secret("key", 32)
+}
+
+/// A wipe has to remove what the first control leaves. LLVM can drop the call of a wrong one.
+@inline(never)
+priv fn wipe_buffer() needs { Memory } {
+    let bytes = [0u8; 32]
+    Memory.secret("key", mut bytes)
+    noble_blood.core.wipe(mut bytes)
+}
+
+priv fn run_wipes() needs { Memory } {
+    leave_on_stack()
+    noble_blood.core.wipe_stack()
+    Memory.stop("wipe_stack", "")
+    wipe_buffer()
+    Memory.stop("wipe", "")
+}
+
+priv fn run(name: str) -> bool needs { Memory } fails { noble_blood.core.Error } {
+    match name {
+        "leak on the stack" => {
+            leave_on_stack()
+            Memory.stop("a planted leak", "")
+        },
+        "leak on the heap" => {
+            leave_on_heap()
+            Memory.stop("a planted leak", "")
+        },
+        "wipes" => { run_wipes() },
+        "SHA-256" => { run_hash<noble_blood.hashes.Sha256>(32)? },
+        "SHA-256, long key" => { run_hash<noble_blood.hashes.Sha256>(200)? },
+        "SHA-384" => { run_hash<noble_blood.hashes.Sha384>(32)? },
+        "SHA-512" => { run_hash<noble_blood.hashes.Sha512>(32)? },
+        "SHA-512, long key" => { run_hash<noble_blood.hashes.Sha512>(200)? },
+        "SHA3-224" => { run_hash<noble_blood.hashes.Sha3_224>(32)? },
+        "SHA3-256" => { run_hash<noble_blood.hashes.Sha3_256>(32)? },
+        "SHA3-384" => { run_hash<noble_blood.hashes.Sha3_384>(32)? },
+        "SHA3-512" => { run_hash<noble_blood.hashes.Sha3_512>(32)? },
+        "Keccak-256" => { run_hash<noble_blood.hashes.Keccak256>(32)? },
+        "Keccak-256, long key" => { run_hash<noble_blood.hashes.Keccak256>(200)? },
+        "AES-128-GCM" => { run_cipher<noble_blood.ciphers.Aes128Gcm>()? },
+        "AES-256-GCM" => { run_cipher<noble_blood.ciphers.Aes256Gcm>()? },
+        "ChaCha20-Poly1305" => { run_cipher<noble_blood.ciphers.ChaCha20Poly1305>()? },
+        "XChaCha20-Poly1305" => { run_cipher<noble_blood.ciphers.XChaCha20Poly1305>()? },
+        "Ed25519" => { run_signer<noble_blood.curves.Ed25519>()? },
+        "ECDSA" => {
+            refuse_large_key<noble_blood.curves.Secp256k1Ecdsa>()
+            run_signer<noble_blood.curves.Secp256k1Ecdsa>()?
+            sign_recoverable()?
+        },
+        "ECDSA of a digest" => {
+            refuse_large_key<noble_blood.curves.Secp256k1EcdsaDigest>()
+            run_signer<noble_blood.curves.Secp256k1EcdsaDigest>()?
+            sign_digest_recoverable()?
+        },
+        "Schnorr" => {
+            refuse_large_key<noble_blood.curves.Secp256k1Schnorr>()
+            run_signer<noble_blood.curves.Secp256k1Schnorr>()?
+        },
+        "ML-KEM-512" => { run_kem<noble_blood.pq.MlKem512>()? },
+        "ML-KEM-768" => { run_kem<noble_blood.pq.MlKem768>()? },
+        "ML-KEM-1024" => { run_kem<noble_blood.pq.MlKem1024>()? },
+        "X-Wing" => { run_kem<noble_blood.pq.XWing>()? },
+        _ => { return false },
+    }
+    true
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, Memory } {
+        let args = std.os.args()
+        if args.len() != 1 { return 2 }
+        let ran: Option<bool> = try run(args[0])
+        if ran == .Some(true) { 0 } else { 4 }
+    }
+}

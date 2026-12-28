@@ -1,0 +1,102 @@
+/// The secret values between the steps of a signature over secp256k1, for the program `search` of
+/// `tools/memory.sh`. The script adds this file to its own copy of `noble_blood.curves`, because it needs the
+/// private functions there. The program whose memory it searches does not get it.
+// @lat: [[development#The search of the memory]]
+namespace noble_blood.curves
+
+/// The names and the bytes of the values. The last one is the signature, so the caller can check the rest.
+pub fn ecdsa_values(secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
+    let all: Vec<(str, Vec<u8>)> = []
+    let (d, _) = secp256k1_read_scalar(secret)
+    add_multiplication(mut all, "key", d)
+
+    let (z, _) = modular_from_bytes<Secp256k1N>(digest)
+    let reduced = [0u8; 32]
+    modular_write(z, mut reduced, 0)
+    let state = Rfc6979 { key: [0; 32], value: [1; 32] }
+    for step in 0u8..2 {
+        rfc6979_mix(mut state, [[step], secret, reduced, randomness])
+        all.push(("key $step of RFC 6979", state.key.to_vec()))
+        all.push(("value $step of RFC 6979", state.value.to_vec()))
+    }
+    rfc6979_step(mut state)
+    all.push(("nonce", state.value.to_vec()))
+
+    let (k, _) = secp256k1_read_scalar(state.value)
+    add_multiplication(mut all, "nonce", k)
+    let (r, _) = secp256k1_x_scalar(secp256k1_mul(secp256k1_generator(), k))
+    let inverse = modular_inverse(k)
+    let product = modular_mul(r, d)
+    let sum = modular_add(z, product)
+    let s = modular_mul(inverse, sum)
+    s = modular_select(modular_is_high(s), modular_negate(s), s)
+    add_number(mut all, "inverse of the nonce", inverse)
+    add_number(mut all, "r times the key", product)
+    add_number(mut all, "digest plus r times the key", sum)
+    add_powers(mut all, "nonce", k)
+
+    let signature = [0u8; 64]
+    modular_write(r, mut signature, 0)
+    modular_write(s, mut signature, 32)
+    all.push(("signature", signature.to_vec()))
+    all
+}
+
+/// The same for Schnorr of BIP 340.
+pub fn schnorr_values(secret: [u8], message: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
+    let all: Vec<(str, Vec<u8>)> = []
+    let (d, _) = secp256k1_read_scalar(secret)
+    add_multiplication(mut all, "key", d)
+    let (key, owner) = bip340_even_y(d)
+    add_number(mut all, "key with the even y", key)
+    let public = [0u8; 32]
+    modular_write(owner.x, mut public, 0)
+
+    let mask = [0u8; 32]
+    bip340_hash("BIP0340/aux", [randomness], mut mask)
+    let masked = [0u8; 32]
+    modular_write(key, mut masked, 0)
+    for i in 0u64..32 { masked[i] = masked[i] ^ mask[i] }
+    all.push(("masked key", masked.to_vec()))
+
+    let digest = [0u8; 32]
+    bip340_hash("BIP0340/nonce", [masked, public, message], mut digest)
+    all.push(("nonce", digest.to_vec()))
+    let (candidate, _) = modular_from_bytes<Secp256k1N>(digest)
+    add_multiplication(mut all, "nonce", candidate)
+    let (k, point) = bip340_even_y(candidate)
+    add_number(mut all, "nonce with the even y", k)
+
+    let signature = [0u8; 64]
+    modular_write(point.x, mut signature, 0)
+    let product = modular_mul(bip340_challenge(signature[0..32], owner, message), key)
+    add_number(mut all, "e times the key", product)
+    modular_write(modular_add(k, product), mut signature, 32)
+    all.push(("signature", signature.to_vec()))
+    all
+}
+
+priv fn add_number<M: Modulus>(mut all: Vec<(str, Vec<u8>)>, name: str, number: Modular<M>) {
+    let bytes = [0u8; 32]
+    modular_write(number, mut bytes, 0)
+    all.push((name.clone(), bytes.to_vec()))
+}
+
+/// The point of a secret scalar before its division by z. The point is public, and its z tells about the scalar.
+priv fn add_multiplication(mut all: Vec<(str, Vec<u8>)>, name: str, scalar: Modular<Secp256k1N>) {
+    let point = secp256k1_mul(secp256k1_generator(), scalar)
+    add_number(mut all, "x of the point of the $name", point.x)
+    add_number(mut all, "y of the point of the $name", point.y)
+    add_number(mut all, "z of the point of the $name", point.z)
+    add_number(mut all, "inverse of the z of the $name", modular_inverse(point.z))
+    add_number(mut all, "$name", scalar)
+}
+
+/// The powers that `modular_pow` keeps in a table.
+priv fn add_powers<M: Modulus>(mut all: Vec<(str, Vec<u8>)>, name: str, a: Modular<M>) {
+    let power = modular_mul(a, a)
+    for i in 2u64..16 {
+        add_number(mut all, "$name to the power of $i", power)
+        power = modular_mul(power, a)
+    }
+}

@@ -103,6 +103,33 @@ It watches one run on one machine, and it proves nothing about the paths that th
 - AES runs with the instructions of the processor, so the native version for a processor without them is not checked.
 - A build with `--dev` is not checked.
 
+## The search of the memory
+
+The script [[tools/memory.sh]] builds a release, stops it after each call of the public API, and searches all of its memory for secrets. It is a part of `ci / test`, so a secret that stays blocks a merge, also a move to a new Blood.
+
+It covers HMAC and HKDF with each hash, each cipher, also after a failed decryption, each signature algorithm, also after a refused key, and each key encapsulation, also for a forged ciphertext. It looks for the keys, for the values between the steps that give a key away, and for the message of a cipher.
+
+- **Two programs.** [[tools/memory/calls/main.blood]] makes the calls and computes nothing else with a secret, because that would leave copies of its own. [[tools/memory/search/main.blood]] computes the values, starts the first one, and reads its memory. So the values that it looks for are never in the memory that it searches.
+- **Our packages run as we ship them.** The search needs private functions of three packages, so the script adds the files in `tools/memory/values` to the copy of the packages for the search only.
+- **The values are right.** The search makes the signature or the shared secret from them and compares it with the one of the public API.
+- **It looks for each 8 bytes on their own,** in both byte orders, because the compiler often keeps only a part of a value.
+- **What the program still holds has to be there.** A key that is not wiped yet is at exactly one place on the heap. A second copy is a leak, and no copy means that the search sees nothing.
+- **Two planted leaks must fail,** one on the stack and one on the heap. Two more calls check that `wipe` and `wipe_stack` remove what the first one leaves.
+- **No real secret is near.** The secrets come from their names, the program starts with an empty environment, and the search reads only the program that it started. It writes no dump, and prints the name and the place of a leak, never a value.
+
+A new algorithm with a secret gets a case with the same name in both programs, and its name in the list `CALLS` of the search.
+
+### What the search cannot see
+
+It sees one build on one machine, at the moment after a call. A value in another form than the ones that it computes stays unseen.
+
+- It runs on Linux with x86-64 only, in the default build. Another version of LLVM can make other code: CI has 18, and the flake a newer one.
+- Registers are not searched, and nothing wipes them.
+- A piece that is shorter than 8 bytes is not found.
+- For HMAC, the state of the hash after the padded key is computed for SHA-256 only. The powers of the hash key of GCM are not computed.
+- The noise of ML-KEM and the layers of its transforms are not on the list, only the random bytes before and the result after.
+- A signature that fails its check is not covered, because no input makes one.
+
 ## The published test vectors
 
 The script [[tools/vectors.sh]] runs the complete published files against the public API in a release build, and compares random input with the noble libraries. The tests of the packages hold only a part of these files.

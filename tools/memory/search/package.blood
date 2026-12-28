@@ -1,0 +1,17 @@
+/// The program of `tools/memory.sh` that searches. It is no member of the workspace of this repo.
+Package {
+    name: "memory_search"
+    src: "."
+    caps: [.Env, .Stdio]
+    deps: [
+        Dep { name: "noble_blood.ciphers", caps: [] },
+        Dep { name: "noble_blood.core", caps: [] },
+        Dep { name: "noble_blood.curves", caps: [] },
+        Dep { name: "noble_blood.hashes", caps: [] },
+        Dep { name: "noble_blood.pq", caps: [] },
+    ]
+    ffi: Ffi {
+        symbols: ["memory_*"]
+        linux: Link { c_sources: ["shim.c"], c_flags: ["-O2"] }
+    }
+}

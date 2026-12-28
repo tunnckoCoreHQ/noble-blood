@@ -90,6 +90,18 @@ It gives the drawn bytes only to `from_mut`, which wipes them also when it refus
 
 It draws again only for `InvalidSecretKey`, at most 128 times. A source that gives only zeros would else never end in an algorithm that refuses zero. An algorithm that allows less than half of all values has to raise that number.
 
+### The wipes
+
+The two functions in [[pkg/core/wipe.blood]] do every wipe of the library. `wipe` overwrites a secret that has a name, and `wipe_stack` the part of the stack that the function before it used.
+
+The second one is there because the compiler keeps values on the stack that have no name in the code. The native code wipes its buffers and leaves such values too. It overwrites 64 KB. The deepest call that we measured used 33 KB, in a cipher in a build with `--dev`.
+
+**Why not `std.mem.volatile_zero` alone.** LLVM 18, 19, and 20 drop the call of a function that only does such a write, on its own buffer or on a buffer on the stack of its caller. They take it for a function without an effect. This happens in each release build and with each LTO setting. Then the nonce of ECDSA stayed on the stack, which gives the key away. LLVM 21 and newer keep the call. The Clang of Ubuntu 24.04, which CI uses, is version 18.
+
+`wipe` calls `black_box` after the write. Blood makes an empty assembly instruction of it that LLVM may not drop, so LLVM keeps the call. The issue is [anomalyco/blood#7226](https://github.com/anomalyco/blood/issues/7226).
+
+Both are public, because each package calls them, and another implementation needs them too. A test cannot see that a function calls them, so [[development#The search of the memory]] looks at a running program.
+
 ### The errors
 
 The file [[pkg/core/error.blood]] has the one error type of the library, and the check that every fixed-size format needs.
@@ -210,13 +222,9 @@ The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the on
 
 #### The wipes of secp256k1
 
-Each secret with a name has a wipe that runs on every path. The compiler also keeps values without a name on the stack, so `secp256k1_wipe_stack` overwrites 16 KB there afterwards.
+Each secret with a name has a wipe that runs on every path. The values without a name are on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call that had a secret.
 
-In a build with `--dev`, ECDSA uses at most 11 KB of it and Schnorr 7 KB. A release uses less than 5 KB for each.
-
-A test sees that a wipe leaves zeros, but not that a function calls it. So we searched the memory of a release build after it signed. We looked for the key, the nonce, its inverse, the states of RFC 6979, and the last points, and found none. The points and the products of the check were not there either, and nothing was left after a signature that failed. Without the wipe of the stack, the refused `s` was there, which can give the key away.
-
-The same search after a Schnorr signature found nothing, also after one that failed. There the wipe of the stack alone is enough. The wipes of the names alone are not: the key and the nonce were still there.
+Without that one the wipes of the names are not enough: the search found the key and the nonce. [[development#The search of the memory]] looks for them and for what comes from them. It cannot make a signature fail, because that takes an error of the computer. So we searched after a planted one by hand, and found nothing.
 
 #### The test vectors of secp256k1
 
@@ -250,11 +258,9 @@ When Blood ships XChaCha20-Poly1305, it replaces this one after it passes the sa
 
 ### The wipes of the ciphers
 
-The native code wipes its buffers, but the compiler leaves values without a name on the stack. So `wipe_stack` in [[pkg/ciphers/wipe_stack.blood]] overwrites 64 KB of it after each call.
+The native code wipes its buffers, but the compiler leaves values without a name on the stack, such as round keys of AES. So [[overview#The core#The wipes|wipe_stack]] runs after each call.
 
-We searched the memory of a program after each cipher, in release builds for both processors of the check for timing leaks and in a build with `--dev`. No check of CI repeats that. Without that wipe, the whole key of ChaCha20 was there after a message of 700 bytes, and round keys of AES-256 that give its key away. With it, no key, derived key, or key of a tag was left, and no message after a failure.
-
-The deepest call used 33 KB, in a build with `--dev`. Registers are not wiped. A new version of Blood or Clang can use more, and only a new search shows it.
+[[development#The search of the memory]] looks for the keys, for what comes from them, and for the message, also after a failed decryption.
 
 ### The test vectors of the ciphers
 
@@ -295,11 +301,11 @@ They still had to go: they hide a real leak from Valgrind, and Clang removes oth
 
 ### The wipes of the post-quantum algorithms
 
-The copy wipes what has a name. The compiler leaves more on the stack, so `wipe_stack` in [[pkg/pq/wipe_stack.blood]] overwrites 64 KB of it after each call. The deepest call used 41 KB, in a build with `--dev`, and 31 KB in a release.
+The copy wipes what has a name. The compiler leaves more on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call. The deepest call used 41 KB, in a build with `--dev`, and 31 KB in a release.
 
-We searched the memory after each step of all four algorithms, for every secret value that FIPS 203 names and for each layer of the transforms. No check of CI repeats that. With the wipe nothing was left, in release builds for both processors of the check for timing leaks and in one with `--dev`.
+Without it, the message of an encapsulation was there, which gives the shared secret away. So were noise, `sigma`, and products of the secret vector.
 
-Without the wipe, the message of an encapsulation was there, which gives the shared secret away. So were noise, `sigma`, and products of the secret vector.
+[[development#The search of the memory]] looks for the values that FIPS 203 names, also for a forged ciphertext. The layers inside of the transforms were searched once by hand.
 
 ### The test vectors of the post-quantum algorithms
 
@@ -327,7 +333,7 @@ Both are in [[pkg/hashes/hmac.blood]] and [[pkg/hashes/hkdf.blood]]. The native 
 
 `write_hmac` in [[pkg/hashes/hmac.blood]] holds every secret on the way in one buffer for the padded key, which it wipes. The inner digest goes into `out`, and the outer digest then overwrites it.
 
-A test can see that `wipe` leaves zeros, but not that a function calls it. We checked that with a memory dump of a program after `hmac` and `hkdf`: no padded key was left. With the wipe taken out, the dump had one.
+The hash leaves parts of its input and of its state on the stack, and with them parts of the key. So `hmac`, `verify_hmac`, and `hkdf_expand` run [[overview#The core#The wipes|wipe_stack]] at the end. That takes most of the time of a short HMAC. A plain hash does not, because its input is no secret for the library.
 
 ### The test vectors of the hashes
 

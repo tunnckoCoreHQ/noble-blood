@@ -21,10 +21,14 @@ const parts = {
   "xwing/src/xwing.blood": ["LABEL", "X25519_BASE", "combine"],
 }
 
-// The only change to the code. Blood checks each sum, difference, and product for an overflow with a
+// The first of the two changes to the code. Blood checks each sum, difference, and product for an overflow with a
 // branch, and these are all the functions that calculate with secret numbers. Clang removes only some of the
 // checks, and other ones in each build. No number comes near the limit, so the attribute changes no result.
 const unchecked = ["fq_add", "fq_sub", "fq_mul", "compress", "decompress", "sample_poly_cbd"]
+
+// The other change: every wipe is the one of `noble_blood.core`, because LLVM before version 21 can drop the
+// call of a function that only does the native one, such as `wipe_vec`.
+const ownWipes = (text: string) => text.replaceAll("std.mem.volatile_zero_slice(", "noble_blood.core.wipe(")
 
 const dir = mkdtempSync(join(tmpdir(), "blood-pq-"))
 const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" })
@@ -56,8 +60,8 @@ const uncheck = (text: string) => unchecked.reduce((code, name) => {
 }, text)
 
 const license = sources.get("LICENSE")!.trimEnd().split("\n").map((line) => `/// ${line}`.trimEnd()).join("\n")
-const header = `/// The arithmetic of ML-KEM and the combiner of X-Wing, UNAUDITED, copied by \`take.ts\`, which adds only
-/// \`@overflow(wrap)\` to ${unchecked.length} functions. Do not edit it.
+const header = `/// The arithmetic of ML-KEM and the combiner of X-Wing, UNAUDITED, copied by \`take.ts\`, which only adds
+/// \`@overflow(wrap)\` to ${unchecked.length} functions and calls \`noble_blood.core.wipe\`. Do not edit it.
 ///
 /// From ${repo} at the commit ${commit}.
 ///
@@ -68,11 +72,11 @@ const sections = [
   ...whole.map((path) => [path, body(path)]),
   ...Object.entries(parts).map(([path, names]) => [path, names.map((name) => definition(path, name)).join("\n\n")]),
 ]
-const out = uncheck(`${header}\n${sections.map(([path, text]) => `// From ${path}\n\n${text}`).join("\n\n")}\n`)
+const out = ownWipes(uncheck(`${header}\n${sections.map(([path, text]) => `// From ${path}\n\n${text}`).join("\n\n")}\n`))
 
 if (process.argv[2] === "check") {
   if (readFileSync(target, "utf8") !== out) throw new Error(`${target} is not what take.ts writes`)
-  console.log(`${target} is what ${commit} has, with @overflow(wrap) on ${unchecked.join(", ")}`)
+  console.log(`${target} is what ${commit} has, with @overflow(wrap) on ${unchecked.join(", ")}, and our wipe`)
 } else {
   writeFileSync(target, out)
 }

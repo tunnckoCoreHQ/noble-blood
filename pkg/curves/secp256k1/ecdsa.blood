@@ -96,7 +96,7 @@ impl noble_blood.core.Signer for Secp256k1Ecdsa {
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         secp256k1_public_key(key.expose_bytes(), mut out)
-        secp256k1_wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
@@ -124,7 +124,7 @@ impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         secp256k1_public_key(key.expose_bytes(), mut out)
-        secp256k1_wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
@@ -142,7 +142,7 @@ impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
 
 priv fn secp256k1_check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {
     let valid = secp256k1_is_secret_key(bytes)
-    secp256k1_wipe_stack()
+    noble_blood.core.wipe_stack()
     if !valid {
         fail .InvalidSecretKey
     }
@@ -194,9 +194,9 @@ priv fn secp256k1_sign_digest(key: noble_blood.core.SecretKey<Secp256k1EcdsaDige
 // @lat: [[overview#The curves#secp256k1#The ECDSA signer checks its signature]]
 priv fn secp256k1_sign_and_check(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut out: Secp256k1RecoverableSignature) fails { noble_blood.core.Error } {
     let valid = secp256k1_sign(secret, digest, again, randomness, mut out)
-    secp256k1_wipe_stack()
+    noble_blood.core.wipe_stack()
     if !valid {
-        std.mem.volatile_zero_slice(mut out.signature)
+        noble_blood.core.wipe(mut out.signature)
         out.recovery_number = 0
         fail .SigningFailed
     }
@@ -233,7 +233,7 @@ priv fn secp256k1_nonce(secret: [u8], digest: [u8], randomness: [u8], refused: u
     let nonces = rfc6979_start(secret, reduced, randomness)
     defer rfc6979_wipe(mut nonces)
     let candidate = [0u8; 32]
-    defer std.mem.volatile_zero(mut candidate)
+    defer noble_blood.core.wipe(mut candidate)
     for _ in 0..(refused + 1) { rfc6979_next(mut nonces, mut candidate) }
     secp256k1_read_scalar(candidate)
 }
@@ -351,13 +351,4 @@ priv fn secp256k1_matches(owner: Secp256k1Point, digest: [u8], signature: [u8]) 
     // The neutral point is no valid result. Its x is 0 here, and a valid r never is.
     let (x, number) = secp256k1_x_scalar(sum);
     (r_valid & s_valid & (modular_is_high(s) ^ 1) & modular_equal(x, r), number)
-}
-
-/// Overwrites the part of the stack that the function before it used. The compiler keeps values of the
-/// arithmetic there that have no name in the code, so no other wipe reaches them.
-// @lat: [[overview#The curves#secp256k1#The wipes of secp256k1]]
-@inline(never)
-priv fn secp256k1_wipe_stack() {
-    let used = [0u8; 16384]
-    std.mem.volatile_zero(mut used)
 }

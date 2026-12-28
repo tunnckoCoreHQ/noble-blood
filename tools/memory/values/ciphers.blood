@@ -1,0 +1,9 @@
+/// For the program `search` of `tools/memory.sh`, like `curves.blood` beside it.
+namespace noble_blood.ciphers
+
+/// The key that XChaCha20-Poly1305 derives.
+pub fn xchacha20_derived_key(key: [u8], nonce: [u8]) -> [u8; 32] {
+    let derived = [0u8; 32]
+    hchacha20(key, nonce[0..16], mut derived)
+    derived
+}

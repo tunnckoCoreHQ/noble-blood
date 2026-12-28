@@ -31,12 +31,12 @@ impl noble_blood.core.Aead for ChaCha20Poly1305 {
 
     fn write_ciphertext(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
         chacha20_poly1305_encrypt(key.expose_bytes(), nonce, extra_data, message, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_message(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
         let opened = chacha20_poly1305_decrypt(key.expose_bytes(), nonce, extra_data, ciphertext, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
         opened
     }
 }
@@ -55,12 +55,12 @@ impl noble_blood.core.Aead for XChaCha20Poly1305 {
 
     fn write_ciphertext(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
         xchacha20_poly1305_encrypt(key.expose_bytes(), nonce, extra_data, message, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_message(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
         let opened = xchacha20_poly1305_decrypt(key.expose_bytes(), nonce, extra_data, ciphertext, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
         opened
     }
 }
@@ -68,7 +68,7 @@ impl noble_blood.core.Aead for XChaCha20Poly1305 {
 @inline(never)
 priv fn xchacha20_poly1305_encrypt(key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
     let derived = [0u8; 32]
-    defer std.mem.volatile_zero(mut derived)
+    defer noble_blood.core.wipe(mut derived)
     hchacha20(key, nonce[0..16], mut derived)
     chacha20_poly1305_encrypt(derived, nonce[16..24], extra_data, message, mut out)
 }
@@ -76,7 +76,7 @@ priv fn xchacha20_poly1305_encrypt(key: [u8], nonce: [u8], extra_data: [u8], mes
 @inline(never)
 priv fn xchacha20_poly1305_decrypt(key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
     let derived = [0u8; 32]
-    defer std.mem.volatile_zero(mut derived)
+    defer noble_blood.core.wipe(mut derived)
     hchacha20(key, nonce[0..16], mut derived)
     chacha20_poly1305_decrypt(derived, nonce[16..24], extra_data, ciphertext, mut out)
 }
@@ -89,13 +89,13 @@ priv fn xchacha20_poly1305_decrypt(key: [u8], nonce: [u8], extra_data: [u8], cip
 /// this takes the native block and subtracts them again.
 priv fn hchacha20(key: [u8], nonce: [u8], mut out: [u8]) {
     let own = [0u8; 32]
-    defer std.mem.volatile_zero(mut own)
+    defer noble_blood.core.wipe(mut own)
     let _ = std.slice.copy_bytes(mut own, key)
     let rest = [0u8; 12]
     let _ = std.slice.copy_bytes(mut rest, nonce[4..16])
 
     let block = [0u8; 64]
-    defer std.mem.volatile_zero(mut block)
+    defer noble_blood.core.wipe(mut block)
     std.crypto.chacha20_block(own, std.bytes.load_u32_le(nonce, 0), rest, mut block)
 
     let constants: [u8] = "expand 32-byte k"
@@ -112,7 +112,7 @@ priv fn hchacha20(key: [u8], nonce: [u8], mut out: [u8]) {
 @inline(never)
 priv fn chacha20_poly1305_encrypt(key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
     let own = [0u8; 32]
-    defer std.mem.volatile_zero(mut own)
+    defer noble_blood.core.wipe(mut own)
     let _ = std.slice.copy_bytes(mut own, key)
 
     let done = try std.crypto.chacha20_poly1305_seal_into(own, chacha20_nonce(nonce), extra_data, message, mut out)
@@ -123,7 +123,7 @@ priv fn chacha20_poly1305_encrypt(key: [u8], nonce: [u8], extra_data: [u8], mess
 @inline(never)
 priv fn chacha20_poly1305_decrypt(key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
     let own = [0u8; 32]
-    defer std.mem.volatile_zero(mut own)
+    defer noble_blood.core.wipe(mut own)
     let _ = std.slice.copy_bytes(mut own, key)
 
     let opened = try std.crypto.chacha20_poly1305_open_into(own, chacha20_nonce(nonce), extra_data, ciphertext, mut out)

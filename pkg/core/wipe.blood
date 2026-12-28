@@ -1,0 +1,21 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.core
+
+/// Overwrites `values` with zeros. An implementation wipes every secret with this function, and never with
+/// `std.mem.volatile_zero`. LLVM before version 21 takes a function that only does such a write for one
+/// without an effect, and drops the call. The barrier after the write is an effect that it keeps.
+// @lat: [[overview#The core#The wipes]]
+pub fn wipe<T: std.mem.Zeroable + std.Copy + std.Storable>(mut values: [T]) {
+    std.mem.volatile_zero_slice(mut values)
+    let _ = 0u8.black_box()
+}
+
+/// Overwrites the part of the stack that the function before it used. The compiler keeps values there
+/// that have no name in the code, so no other wipe reaches them. The function before it needs
+/// `@inline(never)`, so that its values are in the part that this overwrites.
+// @lat: [[overview#The core#The wipes]]
+@inline(never)
+pub fn wipe_stack() {
+    let used = [0u8; 65536]
+    wipe(mut used)
+}

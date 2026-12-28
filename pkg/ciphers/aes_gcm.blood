@@ -27,12 +27,12 @@ impl noble_blood.core.Aead for Aes128Gcm {
 
     fn write_ciphertext(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
         aes_gcm_encrypt(key.expose_bytes(), nonce, extra_data, message, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_message(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
         let opened = aes_gcm_decrypt(key.expose_bytes(), nonce, extra_data, ciphertext, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
         opened
     }
 }
@@ -51,12 +51,12 @@ impl noble_blood.core.Aead for Aes256Gcm {
 
     fn write_ciphertext(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
         aes_gcm_encrypt(key.expose_bytes(), nonce, extra_data, message, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_message(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
         let opened = aes_gcm_decrypt(key.expose_bytes(), nonce, extra_data, ciphertext, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
         opened
     }
 }

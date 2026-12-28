@@ -1,5 +1,5 @@
 name: Test
-description: Every test, and the check for timing leaks. Needs the action setup first.
+description: Every test, the check for timing leaks, and the search of the memory. Needs the action setup first.
 
 runs:
   using: composite
@@ -12,3 +12,6 @@ runs:
     - name: Look for timing leaks
       shell: bash
       run: bash .depot/run.sh bash tools/ctgrind.sh
+    - name: Look for secrets in memory
+      shell: bash
+      run: bash .depot/run.sh bash tools/memory.sh
