@@ -1,0 +1,8 @@
+name: Test
+description: Every test. Needs the action setup first.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash .depot/run.sh blood test

@@ -10,17 +10,86 @@ The pages of `lat.md/` follow the lat.md format, and `pnpm lat` in `site` runs `
 - Each section starts with a paragraph of at most 250 characters.
 - A link to a page, a file, or a symbol is a wiki link, such as `[[overview#The parts]]`.
 - A comment `// @lat: [[section]]` in the code links to the section that explains that code.
-- A page of `docs/` starts with frontmatter that has a `title` and a `description`. It names only what a user types or sees.
+- A page of `docs/` starts with frontmatter that has a `description`, and then the title as a `#` heading. A `title` in the frontmatter too would show it two times. It names only what a user types or sees.
+
+## The version of Blood
+
+The file [[workspace.blood]] is the only place that decides the version. The flake and the setup action of CI read the version and the checksum from it.
+
+The README and the install page link to that file and name no version, so a move changes no page.
+
+### The move to a new release
+
+The script [[tools/move-blood.sh]] makes a move, for a person and for CI. It writes the pin, then the lock of the packages, because the packages of Blood come from the tag of its release.
+
+Then `blood rewrite` renames in our code what the releases since the last pin renamed. One run covers every release between, so a skipped one needs no move of its own. It changes only Blood code: no manifest and no block of the docs.
+
+Many changes of Blood have no rule that writes them, only a note. The rewrite then leaves a line that does not compile, and a person finishes it.
+
+A person runs it in steps, because all but the first need the new Blood:
+
+```sh
+tools/move-blood.sh pin
+nix develop -c tools/move-blood.sh lock
+nix develop -c tools/move-blood.sh rewrite
+```
+
+### The workflow that keeps up
+
+[[.depot/workflows/blood.yml]] looks for a new release every 12 hours. A move that passes every check of `ci` merges by itself, and makes no release of noble-blood.
+
+The checks run code of the new release, so their job can only read. Another job opens the pull request from the branch `blood/update`. It makes the pin itself, and takes only `package.lock` and [[development#The version of Blood#What the workflow accepts from a rewrite|the rewrite]] from the checks. The next run writes that branch again, so nobody pushes to it.
+
+That job then approves the pull request as `olstenlarck` with [[development#Merging#The approval of the release PR|the secret of the release PR]]. It does so only for the commit that it made, and only when no other file changed. Without the secret, the pull request waits with auto-merge on, and the run warns.
+
+The job then waits for the merge, because nobody else looks at a pull request that a check or the queue refused.
+
+A move that fails opens one issue with the failed step and its first errors. Every run updates it, and a run that passes closes it. The workflow writes nothing to the tracker of Blood, because it cannot tell a bug from a wanted change.
+
+### What the workflow accepts from a rewrite
+
+The new release makes the rewrite, so the job with the secrets cannot make it again without running that release. It takes the diff as data and judges it with Git, in `take_rewrite` of [[.depot/blood.sh]].
+
+- **Only Blood code that exists.** Each file is a `.blood` file under `pkg/` that was there before and keeps its mode. So a rewrite cannot touch `.depot/`, `tools/` or `flake.nix`, which run where the secrets are or on a laptop. The docs are not on the list, because a rewrite never changes them.
+- **No manifest.** A `package.blood` or `workspace.blood` is refused as a whole, not only a new entry in `caps` or `grants`. Blood does not rewrite manifests, and a rule for each field would miss the next field that gives a right.
+- **At most 64 KB of diff.** A larger one is no small rename, and nobody would notice other code in it.
+
+Anything else fails the job, and the issue names the files. So a move that needs a new right goes to a person.
+
+This limits what a bad release can write, and does not prove that the code is right. The compiler of that release builds every project anyway. The rights of a package still bound its code, and the pull request runs every check again.
+
+### The disk of a checkout
+
+Blood keeps the packages and the build store of every checkout in `~/.cache/blood/v1`, and nothing in the repo. `git worktree remove` does not delete the store.
+
+So run [[tools/free-store.sh]] in a worktree before you remove it. For a worktree that is already gone, run it in another checkout with the absolute path of the old one:
+
+```sh
+bash tools/free-store.sh
+bash tools/free-store.sh /path/of/the/old/worktree
+```
+
+It deletes the stores that name this path in their file `origin`, also those of `--slot`. The packages and the objects belong to every checkout, so it leaves them. `blood cache prune` limits the objects, and it does not free the store of a removed worktree.
+
+Two checkouts never share a store, so they can run at the same time. In one checkout, `check` and `test` share one, and a cold run of both ends one of them with "source was superseded by a newer owner". `blood --slot check check` has a store of its own.
+
+### Blood on NixOS
+
+NixOS cannot run the released binary, and a patched one refuses the released standard library. So the flake patches the binary and lets it build that library from the source of the same release.
+
+It takes about a minute for each version, and Nix keeps the result for every checkout. CI uses the released binary as it is.
 
 ## Workflows
 
-Four workflows run on Depot CI. Each lists only its own jobs, and a check is named `<workflow> / <job>`.
+Six workflows run on Depot CI. Each lists only its own jobs, and a check is named `<workflow> / <job>`.
 
 | Workflow | On | Does |
 | --- | --- | --- |
 | [[.depot/workflows/ci.yml]] | A pull request and the queue | The checks |
 | [[.depot/workflows/preview.yml]] | A pull request | Deploys the preview, updates it on each push, and deletes it on close |
 | [[.depot/workflows/release.yml]] | A push to `master` | Ships the nightly or prod |
+| [[.depot/workflows/auto-release.yml]] | Every 6 hours, and by hand | Releases `master` when a user gets something new |
+| [[.depot/workflows/blood.yml]] | Every 12 hours, and by hand | Moves the repo to a new release of Blood |
 | [[.depot/workflows/hold.yml]] | A pull request and the queue | Holds a pull request with the label "do not merge" |
 
 A new name of a workflow or a job changes the name of its check, and the branch rules require some of them by name. The required checks are:
@@ -41,19 +110,17 @@ The commit on `master` is the commit of the queue, so it lists the jobs of the q
 
 The required job of the workflow `hold` fails while the label "do not merge" is on. A label on a pull request that is already in the queue comes too late.
 
-### The release PR runs no checks
+### The jobs of the checks
 
-The job `scope` of [[.depot/workflows/ci.yml]] finds the release PR, on the pull request and in the queue. The other jobs then skip, and GitHub counts a skipped required job as passed.
+The name of a new job of the checks joins the list `CHECKS` of [[.depot/workflows/preview.yml]]. A required job is not a matrix, because a skipped matrix does not report the names of its parts.
 
-It is the one that the bot `depot-code-access[bot]` opened from the branch `release/master` of this repo. The job asks GitHub for the author, because the event of the queue has only the number of the pull request. A pull request of anybody else with the same title or branch name runs every job. The jobs also run when `scope` fails.
-
-A new job of the checks copies the `needs` and the `if` of `check`, and its name joins the list `CHECKS` of [[.depot/workflows/preview.yml]]. A required job is not a matrix, because a skipped matrix does not report the names of its parts, and then the release PR waits forever.
+The release PR runs every check like any other pull request, because nobody reads it before it merges.
 
 ### The approval of the release PR
 
-The Depot CI secret `OLSTENLARCK_HQ_PAT` is a GitHub token of `olstenlarck`, the other account of the org. The release job approves the release PR with it, because the branch rules want an approval.
+The Depot CI secret `OLSTENLARCK_HQ_PAT` is a GitHub token of `olstenlarck`, the other account of the org. The workflow `auto-release` approves the release PR with it, and `blood` its own pull request, because the branch rules want an approval.
 
-Without the secret, the job skips the approval with a warning. This command asks for the value. Only the branch `master` gets it:
+Without the secret, both skip the approval with a warning. This command asks for the value. Only the branch `master` gets it:
 
 ```sh
 depot ci secrets set OLSTENLARCK_HQ_PAT noble-blood --repo tunnckoCoreHQ/noble-blood --branch master
@@ -63,4 +130,5 @@ depot ci secrets set OLSTENLARCK_HQ_PAT noble-blood --repo tunnckoCoreHQ/noble-b
 
 A pull request and the queue read only the caches of their own branch and of `master`, and `master` runs no check.
 
-So the speed does not come from a cache of `master`. sccache keeps every compiled crate in Depot Cache for all branches, and the cargo tools are downloaded as binaries.
+A cold run of each job takes about a minute, so the jobs keep no cache of Blood.
+

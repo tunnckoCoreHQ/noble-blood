@@ -1,8 +1,0 @@
-[package]
-name = "noble-blood-core"
-description = "The library of noble-blood: One crypto API for Blood, over its native crypto and our own. Inspired by the noble libraries, not affiliated with them, and not audited."
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
-readme = "../../README.md"

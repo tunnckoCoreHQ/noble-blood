@@ -1,0 +1,14 @@
+namespace noble.core
+
+test "bytes with the length of their format pass" {
+    check_length([1, 2, 3], 3)?
+    check_length([], 0)?
+}
+
+test "a shorter and a longer input are refused with both lengths" {
+    let short = try check_length([1, 2], 3)
+    assert short.err() == .Some(Error.WrongLength { want: 3, got: 2 })
+
+    let long = try check_length([1, 2, 3, 4], 3)
+    assert long.err() == .Some(Error.WrongLength { want: 3, got: 4 })
+}
