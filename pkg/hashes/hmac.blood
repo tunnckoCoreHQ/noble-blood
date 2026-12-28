@@ -1,0 +1,55 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble.hashes
+
+/// The HMAC of RFC 2104 of `data`. To check a code from somebody else, call [[verify_hmac]] and never
+/// compare with `==`, which stops at the first wrong byte and so tells an attacker how many are right.
+pub fn hmac<H: noble.core.Hash>(key: [u8], data: [u8]) -> Vec<u8> {
+    let code: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    write_hmac<H>(key, [data], mut code.view_of_mut())
+    code
+}
+
+/// True only when `code` is the whole HMAC of `data`. The time does not depend on the bytes of `code`.
+/// A code of any other length is false, also one that is cut off.
+pub fn verify_hmac<H: noble.core.Hash>(key: [u8], data: [u8], code: [u8]) -> bool {
+    if code.len() != H.digest_len() {
+        return false
+    }
+
+    let expected = hmac<H>(key, data)
+    defer wipe(mut expected)
+    std.crypto.ct_eq_fixed(expected.view_of(), code)
+}
+
+/// Writes the HMAC of all `parts` in a row. `out` has the length of the digest. It also holds the inner
+/// digest on the way, so that no copy of it stays behind.
+// @lat: [[overview#The hashes#The wipes]]
+priv fn write_hmac<H: noble.core.Hash>(key: [u8], parts: [[u8]], mut out: [u8]) {
+    let pad: Vec<u8> = Vec.filled(H.block_len(), 0u8)
+    defer wipe(mut pad)
+    if key.len() > H.block_len() {
+        let short: H = H.start()
+        short.update(key)
+        let start = pad.slice_mut(0, H.digest_len())
+        short.finish_into(mut start)
+    } else {
+        for i in 0..key.len() { pad[i] = key[i] }
+    }
+
+    for i in 0..pad.len() { pad[i] = pad[i] ^ 0x36 }
+    let inner: H = H.start()
+    inner.update(pad.view_of())
+    for part in parts { inner.update(part) }
+    inner.finish_into(mut out)
+
+    for i in 0..pad.len() { pad[i] = pad[i] ^ 0x36 ^ 0x5c }
+    let outer: H = H.start()
+    outer.update(pad.view_of())
+    outer.update(out)
+    outer.finish_into(mut out)
+}
+
+priv fn wipe(mut secret: Vec<u8>) {
+    let bytes = secret.view_of_mut()
+    std.mem.volatile_zero(mut bytes)
+}

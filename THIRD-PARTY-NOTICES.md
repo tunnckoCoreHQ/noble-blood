@@ -3,9 +3,12 @@
 The license of this repo is in [LICENSE](LICENSE). These parts come from other projects.
 
 - **blood-nix**, https://github.com/grisetio/blood-nix: the way that `flake.nix` patches Blood and seals its standard library again. Copyright (c) 2026 grisetio. MIT License, below.
-- **Wycheproof**, https://github.com/C2SP/wycheproof: the invalid test vectors in `pkg/core/signer_tests.blood`, and the test vectors of Ed25519 in `pkg/curves/ed25519/vectors_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).
+- **Wycheproof**, https://github.com/C2SP/wycheproof: the invalid test vectors in `pkg/core/signer_tests.blood`, the test vectors of Ed25519 in `pkg/curves/ed25519/vectors_tests.blood`, and a part of those of HMAC and HKDF in `pkg/hashes/hmac_tests.blood` and `pkg/hashes/hkdf_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).
 - **ed25519-speccheck**, https://github.com/novifinancial/ed25519-speccheck: test vectors in `pkg/curves/ed25519/vectors_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).
 - **RFC 8032**, https://www.rfc-editor.org/rfc/rfc8032: the test vectors of its section 7.1, in the same two files. Copyright (c) 2017 IETF Trust and the persons identified as the document authors.
+- **RFC 4231**, https://www.rfc-editor.org/rfc/rfc4231, and **RFC 5869**, https://www.rfc-editor.org/rfc/rfc5869: their test vectors, in `pkg/hashes/hmac_tests.blood` and `pkg/hashes/hkdf_tests.blood`. Copyright (c) The Internet Society (2005), and (c) 2010 IETF Trust and the persons identified as the document authors. Both are subject to BCP 78.
+- **NIST CAVP**, https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program: test vectors of SHA-2 and SHA-3 in `pkg/hashes/hash_tests.blood`. A work of the United States government, in the public domain there.
+- **The Keccak team**, https://keccak.team/obsolete/KeccakKAT-3.zip: test vectors of Keccak-256 in `pkg/hashes/hash_tests.blood`. The archive names no license.
 
 ## MIT License
 

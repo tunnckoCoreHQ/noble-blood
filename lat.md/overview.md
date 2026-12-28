@@ -14,12 +14,13 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | --- | --- |
 | `pkg/core` | The package `noble.core`: the interfaces, the secret key, and the errors that the other packages share. |
 | `pkg/curves` | The package `noble.curves`: signatures over elliptic curves, with Ed25519 as the only algorithm so far. |
+| `pkg/hashes` | The package `noble.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
 
 ### The packages to come
 
-Three more packages are planned: `pkg/hashes`, `pkg/ciphers`, and `pkg/pq` for post-quantum algorithms. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
+Two more packages are planned: `pkg/ciphers`, and `pkg/pq` for post-quantum algorithms. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
 
 Each comes in a pull request of its own. They are separate packages, because Blood checks a whole package, so a project approves the rights of code that it never calls.
 
@@ -92,3 +93,33 @@ These test vectors hold it to that, in [[pkg/curves/ed25519/ed25519_tests.blood]
 - **Four signatures** have an odd `R` under a normal public key, which no public collection has. The algorithm of the RFC in Python made them, not our code.
 
 A non-canonical public key has no vector that shows its check alone. Every such encoding is a point of small or mixed order, so the check of the order refuses it too.
+
+## The hashes
+
+The package `noble.hashes` has the adapters in [[pkg/hashes/sha2.blood]] and [[pkg/hashes/sha3.blood]], which run the native `std.crypto`. HMAC and HKDF are our own code over the interface `Hash`, so they work with a hash of any package.
+
+An adapter checks the length of `out` itself. The native function takes a longer one too and fills only its start, but [[pkg/core/hash.blood]] promises a trap.
+
+BLAKE and SHAKE are not here. They have a key or a free output length, which `Hash` cannot say yet.
+
+### HMAC and HKDF
+
+Both are in [[pkg/hashes/hmac.blood]] and [[pkg/hashes/hkdf.blood]]. The native ones exist only for SHA-2, and they check nothing that ours does not.
+
+- **`verify_hmac` takes only a whole code.** An argument for the length would let a caller accept one byte. The native functions refuse a cut code too.
+- **`hkdf_expand` refuses a key that is shorter than the digest.** RFC 5869 demands that length, and the native function ignores it.
+- **Salt comes before the input key,** as in the RFC and in `std.crypto`. The noble libraries have the other order.
+
+### The wipes
+
+`write_hmac` in [[pkg/hashes/hmac.blood]] holds every secret on the way in one buffer for the padded key, which it wipes. The inner digest goes into `out`, and the outer digest then overwrites it.
+
+A test can see that `wipe` leaves zeros, but not that a function calls it. We checked that with a memory dump of a program after `hmac` and `hkdf`: no padded key was left. With the wipe taken out, the dump had one.
+
+### The test vectors of the hashes
+
+The tests in `pkg/hashes` hold a part of the published files, because all of them have several megabytes.
+
+For the hashes the part is the borders of a block. For HMAC and HKDF it has valid and invalid vectors of each file. It leaves out the ones of the largest output, which the tests compare with the native function.
+
+An implementation that replaces the native one has to pass the complete files first: the byte vectors of the NIST CAVP, the Keccak team's `KeccakKAT-3.zip`, and the `hmac_*` and `hkdf_*` files of Wycheproof.

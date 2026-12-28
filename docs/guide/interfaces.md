@@ -6,7 +6,7 @@ description: How to write code that works with any algorithm, and how to add one
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. The package [noble.curves](curves.md) has signatures, and you can supply an algorithm of your own.
+The package `noble.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. The package [noble.hashes](hashes.md) has hashes, [noble.curves](curves.md) has signatures, and you can supply an algorithm of your own.
 
 ## Hash
 

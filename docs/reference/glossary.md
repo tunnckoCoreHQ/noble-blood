@@ -24,6 +24,10 @@ _Avoid_: Protocol, contract
 The bytes that a hash algorithm gives for its input.
 _Avoid_: Checksum, hash value
 
+**Authentication code**:
+The bytes that HMAC gives for a key and its input. Who has the key can check them.
+_Avoid_: Tag, MAC, signature
+
 **Secret key**:
 The bytes that only the owner knows, and that sign.
 _Avoid_: Private key, seed

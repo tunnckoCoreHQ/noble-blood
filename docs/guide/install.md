@@ -40,6 +40,7 @@ The empty `caps` say that the package gets no access to files, the network, rand
 | --- | --- |
 | `noble.core` | The [interfaces](interfaces.md) `Hash` and `Signer`, `SecretKey`, `Error`, and `check_length`, which refuses bytes of the wrong length |
 | `noble.curves` | Signatures over elliptic curves: [Ed25519](curves.md) |
+| `noble.hashes` | [Hashes](hashes.md): SHA-2, SHA-3, and Keccak-256, and HMAC and HKDF over any of them |
 
 A call that refuses its input fails with `noble.core.Error`:
 

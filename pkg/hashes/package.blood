@@ -1,0 +1,7 @@
+/// `noble.hashes`: hash algorithms behind the `Hash` interface of `noble.core`, with HMAC and HKDF.
+Package {
+    name: "noble.hashes"
+    version: "0.0.0"
+    deps: [Dep { name: "noble.core", caps: [] }]
+    caps: []
+}

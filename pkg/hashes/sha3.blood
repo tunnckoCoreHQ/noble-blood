@@ -1,0 +1,76 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The SHA-3 hashes of FIPS 202, and the older Keccak-256. The block length is the rate of the sponge,
+/// as FIPS 202 says for HMAC.
+// @lat: [[overview#The hashes]]
+namespace noble.hashes
+
+/// SHA3-224.
+pub struct Sha3_224 { priv state: std.crypto.Sha3_224 }
+
+impl noble.core.Hash for Sha3_224 {
+    fn block_len() -> u64 { std.crypto.SHA3_224_RATE }
+    fn digest_len() -> u64 { std.crypto.SHA3_224_LEN }
+    fn start() -> Self { Sha3_224 { state: std.crypto.Sha3_224.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == std.crypto.SHA3_224_LEN
+        state.state.finish_into_wipe(mut out)
+    }
+}
+
+/// SHA3-256.
+pub struct Sha3_256 { priv state: std.crypto.Sha3_256 }
+
+impl noble.core.Hash for Sha3_256 {
+    fn block_len() -> u64 { std.crypto.SHA3_256_RATE }
+    fn digest_len() -> u64 { std.crypto.SHA3_256_LEN }
+    fn start() -> Self { Sha3_256 { state: std.crypto.Sha3_256.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == std.crypto.SHA3_256_LEN
+        state.state.finish_into_wipe(mut out)
+    }
+}
+
+/// SHA3-384.
+pub struct Sha3_384 { priv state: std.crypto.Sha3_384 }
+
+impl noble.core.Hash for Sha3_384 {
+    fn block_len() -> u64 { std.crypto.SHA3_384_RATE }
+    fn digest_len() -> u64 { std.crypto.SHA3_384_LEN }
+    fn start() -> Self { Sha3_384 { state: std.crypto.Sha3_384.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == std.crypto.SHA3_384_LEN
+        state.state.finish_into_wipe(mut out)
+    }
+}
+
+/// SHA3-512.
+pub struct Sha3_512 { priv state: std.crypto.Sha3_512 }
+
+impl noble.core.Hash for Sha3_512 {
+    fn block_len() -> u64 { std.crypto.SHA3_512_RATE }
+    fn digest_len() -> u64 { std.crypto.SHA3_512_LEN }
+    fn start() -> Self { Sha3_512 { state: std.crypto.Sha3_512.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == std.crypto.SHA3_512_LEN
+        state.state.finish_into_wipe(mut out)
+    }
+}
+
+/// Keccak-256, the hash of Ethereum. It pads its input in another way than SHA3-256, so the digests differ.
+pub struct Keccak256 { priv state: std.crypto.Keccak256 }
+
+impl noble.core.Hash for Keccak256 {
+    fn block_len() -> u64 { std.crypto.KECCAK256_RATE }
+    fn digest_len() -> u64 { std.crypto.KECCAK256_LEN }
+    fn start() -> Self { Keccak256 { state: std.crypto.Keccak256.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == std.crypto.KECCAK256_LEN
+        state.state.finish_into_wipe(mut out)
+    }
+}
