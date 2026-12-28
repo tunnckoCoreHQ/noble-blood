@@ -1,0 +1,15 @@
+[package]
+name = "noble-blood-cli"
+description = "One crypto API for Blood, over its native crypto and our own. Inspired by the noble libraries, not affiliated with them, and not audited."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+
+[[bin]]
+name = "noble-blood"
+path = "src/main.rs"
+
+[dependencies]
+noble-blood-core = { version = "0.0.0", path = "../noble-blood-core" }
