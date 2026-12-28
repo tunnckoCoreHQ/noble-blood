@@ -1,0 +1,15 @@
+/// The program of the check for timing leaks. It is no member of the workspace of this repo, so
+/// `blood check` does not need the headers of Valgrind. `tools/ctgrind.sh` builds and runs it.
+Package {
+    name: "ctgrind"
+    src: "."
+    caps: [.Env, .Stdio]
+    deps: [
+        Dep { name: "noble_blood.core", caps: [] },
+        Dep { name: "noble_blood.curves", caps: [] },
+    ]
+    ffi: Ffi {
+        symbols: ["ctgrind_*"]
+        linux: Link { c_sources: ["shim.c"], c_flags: ["-O2"] }
+    }
+}

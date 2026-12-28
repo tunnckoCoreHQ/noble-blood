@@ -40,6 +40,10 @@ _Avoid_: Clear, erase, zeroize
 Random bytes that a caller may add to a signature. A signature without them is valid too.
 _Avoid_: Entropy, nonce, auxiliary data
 
+**Nonce**:
+The secret number that ECDSA uses for one signature. Who learns it can compute the secret key.
+_Avoid_: Ephemeral key, random number
+
 **Test vector**:
 An input with the result that an algorithm must give for it.
 _Avoid_: Fixture, sample

@@ -3,5 +3,8 @@ Package {
     name: "noble_blood.curves"
     version: "0.0.0"
     caps: []
-    deps: [Dep { name: "noble_blood.core", caps: [] }]
+    deps: [
+        Dep { name: "noble_blood.core", caps: [] },
+        Dep { name: "noble_blood.hashes", caps: [] },
+    ]
 }

@@ -13,7 +13,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | Part | What it is |
 | --- | --- |
 | `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
-| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves, with Ed25519 as the only algorithm so far. |
+| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA over secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
@@ -80,6 +80,8 @@ A signature that is not valid is no error: `verify` answers false for it, for a 
 
 The package `noble_blood.curves` has a folder for each curve, such as `pkg/curves/ed25519`, with its code, its tests, and its test vectors. All of them share the namespace `noble_blood.curves`, so a private name carries the name of its curve.
 
+A name without one, such as `modular_mul` or `declassify`, is for code that fits any curve.
+
 What two curves share goes to the root of the package, once the second one needs it.
 
 ### Ed25519
@@ -95,6 +97,47 @@ These test vectors hold it to that, in [[pkg/curves/ed25519/ed25519_tests.blood]
 - **Four signatures** have an odd `R` under a normal public key, which no public collection has. The algorithm of the RFC in Python made them, not our code.
 
 A non-canonical public key has no vector that shows its check alone. Every such encoding is a point of small or mixed order, so the check of the order refuses it too.
+
+### secp256k1
+
+ECDSA over secp256k1 is our own code, the first cryptography that this repo writes itself, because `std.crypto` has no such curve. Correct and constant in time comes before fast.
+
+The two types in [[pkg/curves/secp256k1/ecdsa.blood]] share every step, and only one hashes the message. Their choices are the ones of noble-secp256k1: the nonce of RFC 6979, a low `s`, and a refused high one. The page [[docs/guide/curves.md]] lists what `verify` refuses.
+
+The extra randomness has exactly 32 bytes. The RFC allows any length, but an interface with a free length could not refuse a wrong one.
+
+#### The arithmetic
+
+[[pkg/curves/secp256k1/modular.blood]] has the arithmetic modulo any prime of 256 bits, and [[pkg/curves/secp256k1/point.blood]] the two primes of secp256k1 and its points.
+
+- **A number carries its prime in the type.** So nobody adds a coordinate to a scalar. Another curve supplies its primes through the trait `Modulus`, and moves `modular.blood` to the root of the package.
+- **A copy of a secret shows in the code.** The types that hold one are not `Copy`, and `blood-lint.json` tells the lint that this is on purpose.
+- **Every result is fully reduced.** Each number has one form, so a comparison needs no step before it that somebody could forget. It costs a subtraction for each addition.
+- **The addition is complete.** The formulas of Renes, Costello, and Batina hold for all pairs of points, so no special case needs a branch or a proof. They have a version for each kind of curve, so P-256 needs its own.
+- **One multiplication serves every caller.** It takes any point, and it is constant in time also for `verify`, which has no secret. A faster one for public numbers would be a second function that must never see a secret.
+- **No blinding.** Nothing depends on a secret in time or in a memory address, so there is nothing to blind. Power use and planted faults are not covered.
+
+#### Where a secret meets a branch
+
+The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the only way from a secret to a branch, and it has three calls.
+
+- **Whether a secret key is valid.** The caller gets this answer as an error.
+- **Whether a candidate for the nonce is in range.** A refused one is never used, and the chance is 2^-128.
+- **Whether `r` or `s` is zero.** Then the next candidate follows, and no signature with a zero leaves the function.
+
+#### The wipes of secp256k1
+
+Each secret with a name has a wipe that runs on every path. The compiler also keeps values without a name on the stack, so `secp256k1_wipe_stack` overwrites 16 KB there afterwards. They use at most 9 KB, also in a build with `--dev`.
+
+A test sees that a wipe leaves zeros, but not that a function calls it. So we searched the memory of a release build after it signed. We looked for the key, the nonce, its inverse, the states of RFC 6979, and the last points, and found none. Without the wipe of the stack, `z + r * d` was there, which gives the key away.
+
+#### The test vectors of secp256k1
+
+The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomness, and the sums of points, and two files of Wycheproof.
+
+An implementation that replaces this one has to pass all 11 files `ecdsa_secp256k1_*` of Wycheproof first. The files with DER count only where the signature is valid DER with numbers of at most 32 bytes, because we have no DER.
+
+Random numbers almost never reach the last carries of a reduction. So `secp256k1_reductions` has numbers that are chosen for them.
 
 ## The hashes
 

@@ -26,6 +26,8 @@ Dep {
 }
 ```
 
+The package `noble_blood.curves` uses `noble_blood.hashes`. Blood fetches that one by itself, from the same commit, so you add a `Dep` for it only when your own code calls it. You need no `Grant` for either.
+
 Then pin the exact commit in `package.lock`:
 
 ```sh
@@ -39,7 +41,7 @@ The empty `caps` say that the package gets no access to files, the network, rand
 | Package | What it has |
 | --- | --- |
 | `noble_blood.core` | The [interfaces](interfaces.md) `Hash` and `Signer`, `SecretKey`, `Error`, and `check_length`, which refuses bytes of the wrong length |
-| `noble_blood.curves` | Signatures over elliptic curves: [Ed25519](curves.md) |
+| `noble_blood.curves` | Signatures over elliptic curves: [Ed25519](curves.md#ed25519), and [ECDSA over secp256k1](curves.md#ecdsa-over-secp256k1) |
 | `noble_blood.hashes` | [Hashes](hashes.md): SHA-2, SHA-3, and Keccak-256, and HMAC and HKDF over any of them |
 
 A call that refuses its input fails with `noble_blood.core.Error`:
