@@ -99,3 +99,13 @@ h4 {
 .blume-nav-link[aria-current="page"] svg {
   color: inherit;
 }
+
+/* No highlighter knows Blood, so its code blocks are written as `rust`. Show the right name, without the icon of Rust. */
+.prose pre[data-language="rust" i]:not([data-title])::before {
+  content: "Blood";
+  padding-left: 1rem;
+}
+
+.prose pre[data-language="rust" i]::after {
+  content: none;
+}
