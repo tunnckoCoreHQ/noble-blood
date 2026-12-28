@@ -1,5 +1,5 @@
-/// The arithmetic of ML-KEM and the combiner of X-Wing, UNAUDITED, copied by `take.ts`, which adds only
-/// `@overflow(wrap)` to 6 functions. Do not edit it.
+/// The arithmetic of ML-KEM and the combiner of X-Wing, UNAUDITED, copied by `take.ts`, which only adds
+/// `@overflow(wrap)` to 6 functions and calls `noble_blood.core.wipe`. Do not edit it.
 ///
 /// From https://github.com/thevilledev/blood-pq at the commit 8054e659f5f6f955a65acf3f5885ef78c89e1c58.
 ///
@@ -251,8 +251,8 @@ priv fn sample_noise(eta: u64, seed: [u8], counter: u8) -> [u16; 256] requires s
     let stream: [u8; 192] = [0u8; 192] // room for the widest case, eta = 3
     std.crypto.shake256_into(input, mut stream[0..64 * eta])
     let f = sample_poly_cbd(eta, stream[0..64 * eta])
-    std.mem.volatile_zero_slice(mut input)
-    std.mem.volatile_zero_slice(mut stream)
+    noble_blood.core.wipe(mut input)
+    noble_blood.core.wipe(mut stream)
     f
 }
 
@@ -341,7 +341,7 @@ priv const POLY_BYTES: u64 = 384
 priv const VEC_ZERO: [[u16; 256]; 4] = [[0u16; 256]; 4]
 
 priv fn wipe_vec(mut v: [[u16; 256]; 4]) {
-    for i in 0..4 { std.mem.volatile_zero_slice(mut v[i]) }
+    for i in 0..4 { noble_blood.core.wipe(mut v[i]) }
 }
 
 /// The public matrix A in NTT form: entry `[i][j]` is `SampleNTT(rho, j, i)`.
@@ -392,8 +392,8 @@ priv fn kpke_keygen(p: Params, d: [u8], mut ek: [u8], mut dk: [u8]) {
 
     wipe_vec(mut s_hat)
     wipe_vec(mut e_hat)
-    std.mem.volatile_zero_slice(mut g_input)
-    std.mem.volatile_zero_slice(mut seeds)
+    noble_blood.core.wipe(mut g_input)
+    noble_blood.core.wipe(mut seeds)
 }
 
 /// Algorithm 14, K-PKE.Encrypt: encrypts the 32-byte message `m` to the key
@@ -417,7 +417,7 @@ priv fn kpke_encrypt(p: Params, ek: [u8], m: [u8], r: [u8], mut c: [u8]) {
         ntt_inverse(mut u)
         poly_add(mut u, sample_noise(ETA2, r, (p.k + i).to_u8()))
         byte_encode(p.du, poly_compress(p.du, u), mut c[u_bytes * i..u_bytes * (i + 1)])
-        std.mem.volatile_zero_slice(mut u)
+        noble_blood.core.wipe(mut u)
     }
 
     // v = NTT^-1(t_hat . y_hat) + e2 + mu, where mu carries the message:
@@ -429,7 +429,7 @@ priv fn kpke_encrypt(p: Params, ek: [u8], m: [u8], r: [u8], mut c: [u8]) {
     byte_encode(p.dv, poly_compress(p.dv, v), mut c[u_bytes * p.k..u_bytes * p.k + 32 * p.dv])
 
     wipe_vec(mut y_hat)
-    std.mem.volatile_zero_slice(mut v)
+    noble_blood.core.wipe(mut v)
 }
 
 /// Algorithm 15, K-PKE.Decrypt: recovers the 32-byte message from `c`.
@@ -443,7 +443,7 @@ priv fn kpke_decrypt(p: Params, dk: [u8], c: [u8]) -> [u8; 32] {
         ntt(mut u_hat)
         let s_hat = byte_decode(12, dk[POLY_BYTES * i..POLY_BYTES * (i + 1)])
         poly_add(mut product, multiply_ntts(s_hat, u_hat))
-        std.mem.volatile_zero_slice(mut s_hat)
+        noble_blood.core.wipe(mut s_hat)
     }
     ntt_inverse(mut product)
     let w = poly_decompress(p.dv, byte_decode(p.dv, c[u_bytes * p.k..u_bytes * p.k + 32 * p.dv]))
@@ -453,8 +453,8 @@ priv fn kpke_decrypt(p: Params, dk: [u8], c: [u8]) -> [u8; 32] {
     let m: [u8; 32] = [0u8; 32]
     byte_encode(1, poly_compress(1, w), mut m)
 
-    std.mem.volatile_zero_slice(mut product)
-    std.mem.volatile_zero_slice(mut w)
+    noble_blood.core.wipe(mut product)
+    noble_blood.core.wipe(mut w)
     m
 }
 
@@ -499,8 +499,8 @@ priv fn encaps_internal(p: Params, ek: [u8], m: [u8; 32], mut c: [u8]) -> [u8; 3
 
     let shared_secret: [u8; 32] = [0u8; 32]
     copy_bytes(mut shared_secret, key_and_r[0..32])
-    std.mem.volatile_zero_slice(mut g_input)
-    std.mem.volatile_zero_slice(mut key_and_r)
+    noble_blood.core.wipe(mut g_input)
+    noble_blood.core.wipe(mut key_and_r)
     shared_secret
 }
 
@@ -539,10 +539,10 @@ priv fn decaps_internal(p: Params, dk: [u8], c: [u8]) -> [u8; 32] {
     let matches = std.crypto.ct_is_zero_u64(difference)
     std.crypto.ct_copy_if(matches.to_u8(), mut shared_secret, key_and_r[0..32])
 
-    std.mem.volatile_zero_slice(mut m)
-    std.mem.volatile_zero_slice(mut g_input)
-    std.mem.volatile_zero_slice(mut key_and_r)
-    std.mem.volatile_zero_slice(mut again)
+    noble_blood.core.wipe(mut m)
+    noble_blood.core.wipe(mut g_input)
+    noble_blood.core.wipe(mut key_and_r)
+    noble_blood.core.wipe(mut again)
     shared_secret
 }
 

@@ -47,7 +47,7 @@ pub fn decrypt<C: Aead>(key: SecretKey<C>, nonce: [u8], extra_data: [u8], cipher
     if !C.write_message(key, nonce, extra_data, ciphertext, mut out.view_of_mut()) {
         // The implementation can be somebody else's, and leave a part of the message here.
         let rest = out.view_of_mut()
-        std.mem.volatile_zero(mut rest)
+        wipe(mut rest)
         fail .DecryptionFailed
     }
     out

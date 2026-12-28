@@ -3,7 +3,7 @@ name: ci
 # The checks of a pull request and of the merge queue.
 #
 #   check    types, lints, and the knowledge base in lat.md.
-#   test     every test, and the check for timing leaks.
+#   test     every test, the check for timing leaks, and the search of the memory.
 #
 # The branch rules require check and test. The queue tests the commit that
 # lands, so no check runs again on master. The workflow preview.yml waits for

@@ -58,7 +58,7 @@ pub fn encapsulate<K: Kem>(public_key: [u8], random: u64 -> Vec<u8> fails E) -> 
 
     let drawn = random(K.randomness_len())?
     let randomness = drawn.view_of_mut()
-    defer std.mem.volatile_zero(mut randomness)
+    defer wipe(mut randomness)
     check_length(randomness, K.randomness_len())?
 
     let ciphertext: Vec<u8> = Vec.filled(K.ciphertext_len(), 0u8)
@@ -86,7 +86,7 @@ pub fn decapsulate<K: Kem>(key: SecretKey<K>, ciphertext: [u8]) -> SharedSecret 
 priv fn shared_secret_of(made: Result<(), Error>, mut bytes: Vec<u8>) -> SharedSecret fails { Error } {
     if made is .Err(e) {
         let rest = bytes.view_of_mut()
-        std.mem.volatile_zero(mut rest)
+        wipe(mut rest)
         fail e
     }
     SharedSecret { bytes: std.crypto.Secret.from_mut(mut bytes) }

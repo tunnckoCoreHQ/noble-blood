@@ -23,7 +23,7 @@ priv fn modular_one<M: Modulus>() -> Modular<M> { Modular<M> { limbs: [1, 0, 0, 
 
 priv fn modular_copy<M: Modulus>(a: Modular<M>) -> Modular<M> { Modular<M> { limbs: a.limbs } }
 
-priv fn modular_wipe<M: Modulus>(mut a: Modular<M>) { std.mem.volatile_zero_slice(mut a.limbs) }
+priv fn modular_wipe<M: Modulus>(mut a: Modular<M>) { noble_blood.core.wipe(mut a.limbs) }
 
 /// Reads 32 bytes, the highest first, modulo the prime. The second value is 1 when the bytes were
 /// already below the prime, else 0.

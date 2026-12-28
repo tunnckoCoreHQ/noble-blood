@@ -58,7 +58,7 @@ This command downloads all of it, runs it, and fails when one result or one of t
 nix develop -c bash tools/vectors.sh
 ```
 
-CI also checks each change for timing leaks with Valgrind. The page [Test vectors](docs/guide/vectors.md) says what is left out and why. Right results are no audit.
+CI also checks each change for timing leaks with Valgrind, and searches the memory for secrets that a call leaves behind. The page [Test vectors](docs/guide/vectors.md) says what is left out and why. Right results are no audit.
 
 ## Work on it
 

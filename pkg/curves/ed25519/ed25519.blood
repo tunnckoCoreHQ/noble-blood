@@ -23,13 +23,13 @@ impl noble_blood.core.Signer for Ed25519 {
     fn randomness_len() -> u64 { 0 }
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
-        let bytes = std.crypto.ed25519_public_slice(key.expose_bytes())
-        let _ = std.slice.copy_bytes(mut out, bytes)
+        ed25519_public_key(key.expose_bytes(), mut out)
+        noble_blood.core.wipe_stack()
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        let bytes = std.crypto.ed25519_sign_slice(key.expose_bytes(), message)
-        let _ = std.slice.copy_bytes(mut out, bytes)
+        ed25519_sign(key.expose_bytes(), message, mut out)
+        noble_blood.core.wipe_stack()
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -37,4 +37,16 @@ impl noble_blood.core.Signer for Ed25519 {
         let _ = std.slice.copy_bytes(mut key, public_key)
         std.crypto.ed25519_verify_bytes(key, message, signature) == .Valid
     }
+}
+
+@inline(never)
+priv fn ed25519_public_key(secret: [u8], mut out: [u8]) {
+    let bytes = std.crypto.ed25519_public_slice(secret)
+    let _ = std.slice.copy_bytes(mut out, bytes)
+}
+
+@inline(never)
+priv fn ed25519_sign(secret: [u8], message: [u8], mut out: [u8]) {
+    let bytes = std.crypto.ed25519_sign_slice(secret, message)
+    let _ = std.slice.copy_bytes(mut out, bytes)
 }

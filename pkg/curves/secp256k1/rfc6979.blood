@@ -22,15 +22,15 @@ priv fn rfc6979_next(mut state: Rfc6979, mut out: [u8]) {
 }
 
 priv fn rfc6979_wipe(mut state: Rfc6979) {
-    std.mem.volatile_zero(mut state.key)
-    std.mem.volatile_zero(mut state.value)
+    noble_blood.core.wipe(mut state.key)
+    noble_blood.core.wipe(mut state.value)
 }
 
 /// Makes a new key from the value and `parts`, then a new value.
 priv fn rfc6979_mix(mut state: Rfc6979, parts: [[u8]]) {
     // The largest input: the value, one byte, the secret key, the digest, and the randomness.
     let input = [0u8; 129]
-    defer std.mem.volatile_zero(mut input)
+    defer noble_blood.core.wipe(mut input)
     let len = 32u64
     for i in 0u64..32 { input[i] = state.value[i] }
     for part in parts {
@@ -52,5 +52,5 @@ priv fn rfc6979_step(mut state: Rfc6979) {
 priv fn take_bytes(mut from: Vec<u8>, mut into: [u8]) {
     let bytes = from.view_of_mut()
     let _ = std.slice.copy_bytes(mut into, bytes)
-    std.mem.volatile_zero(mut bytes)
+    noble_blood.core.wipe(mut bytes)
 }

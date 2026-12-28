@@ -1,0 +1,144 @@
+/// For the program `search` of `tools/memory.sh`, like `curves.blood` beside it. The names are the ones of
+/// FIPS 203. The small numbers of the noise are not here, because such numbers are everywhere in memory, but
+/// the random bytes that they come from are.
+// @lat: [[development#The search of the memory]]
+namespace noble_blood.pq
+
+/// The values of one key, one encapsulation, and the decapsulation of a right and of a forged ciphertext, which
+/// has another first bit. The last ones are the shared secret and the one for the forged ciphertext.
+pub fn ml_kem_values(size: u64, seed: [u8], message: [u8]) -> Vec<(str, Vec<u8>)> {
+    let p = if size == 512 { ML_KEM_512 } else if size == 768 { ML_KEM_768 } else { ML_KEM_1024 }
+    let all: Vec<(str, Vec<u8>)> = []
+    let public_key: Vec<u8> = Vec.filled(ml_kem_public_key_len(p), 0u8)
+    let expanded = ml_kem_expand(p, seed, mut public_key.view_of_mut())
+    let vector: Vec<u8> = expanded.view_of()[0..POLY_BYTES * p.k].to_vec()
+
+    let input: Vec<u8> = seed[0..32].to_vec()
+    input.push(p.k.to_u8())
+    let seeds = std.crypto.sha3_512(input.view_of())
+    let sigma: Vec<u8> = seeds[32..64].to_vec()
+    all.push(("sigma", sigma.clone()))
+    all.push(("encoded s", vector.clone()))
+    for i in 0..p.k {
+        add_noise(mut all, "s", p.eta1, sigma.view_of(), i.to_u8())
+        add_noise(mut all, "e", p.eta1, sigma.view_of(), (p.k + i).to_u8())
+    }
+
+    let ciphertext: Vec<u8> = Vec.filled(ml_kem_ciphertext_len(p), 0u8)
+    let shared = encaps_internal(p, public_key.view_of(), array32(message), mut ciphertext.view_of_mut())
+    add_encryption(mut all, p, public_key.view_of(), message)
+    add_decryption(mut all, p, vector.view_of(), ciphertext.view_of())
+
+    ciphertext[0] = ciphertext[0] ^ 1
+    add_decryption(mut all, p, vector.view_of(), ciphertext.view_of())
+    let wrong = kpke_decrypt(p, vector.view_of(), ciphertext.view_of())
+    all.push(("message of the forged ciphertext", wrong.to_vec()))
+    add_encryption(mut all, p, public_key.view_of(), wrong)
+
+    let rejected = decaps_internal(p, expanded.view_of(), ciphertext.view_of())
+    all.push(("shared secret of ML-KEM", shared.to_vec()))
+    all.push(("rejected secret of ML-KEM", rejected.to_vec()))
+    all
+}
+
+/// The same for X-Wing. `randomness` has the message of ML-KEM and then the secret key of X25519 for one call.
+pub fn x_wing_values(seed: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
+    let seeds = x_wing_expand(seed)
+    let all = ml_kem_values(768, seeds[0..64], randomness[0..32])
+    let rejected = array32(all[all.len() - 1].1.view_of())
+    let shared = array32(all[all.len() - 2].1.view_of())
+    all.push(("expanded seed", seeds.to_vec()))
+
+    let x_secret = array32(seeds[64..96])
+    let own = array32(randomness[32..64])
+    for (name, scalar) in [("key of X25519", x_secret), ("key of X25519 for one call", own)] {
+        let clamped = scalar
+        clamped[0] = clamped[0] & 248
+        clamped[31] = (clamped[31] & 127) | 64
+        all.push(("clamped $name", clamped.to_vec()))
+    }
+    let x_public = std.crypto.x25519(x_secret, X25519_BASE)
+    let x_ciphertext = std.crypto.x25519(own, X25519_BASE)
+    let x_shared = std.crypto.x25519(own, x_public)
+    all.push(("shared secret of X25519", x_shared.to_vec()))
+
+    all.push(("shared secret", combine(shared, x_shared, x_ciphertext, x_public).to_vec()))
+    all.push(("rejected secret", combine(rejected, x_shared, x_ciphertext, x_public).to_vec()))
+    all
+}
+
+priv fn add_poly(mut all: Vec<(str, Vec<u8>)>, name: str, f: [u16; 256]) {
+    let bytes: Vec<u8> = []
+    for number in f {
+        bytes.push((number & 255).to_u8())
+        bytes.push((number >> 8).to_u8())
+    }
+    all.push((name.clone(), bytes))
+}
+
+/// The random bytes of one noise polynomial, and its transform. Returns the transform.
+priv fn add_noise(mut all: Vec<(str, Vec<u8>)>, name: str, eta: u64, seed: [u8], counter: u8) -> [u16; 256] {
+    let input: Vec<u8> = seed.to_vec()
+    input.push(counter)
+    let stream: Vec<u8> = Vec.filled(64 * eta, 0u8)
+    std.crypto.shake256_into(input.view_of(), mut stream.view_of_mut())
+    all.push(("random bytes of $name", stream))
+    let f = sample_noise(eta, seed, counter)
+    ntt(mut f)
+    add_poly(mut all, "transform of $name", f)
+    f
+}
+
+priv fn add_encryption(mut all: Vec<(str, Vec<u8>)>, p: Params, public_key: [u8], message: [u8]) {
+    let input: Vec<u8> = message.to_vec()
+    for byte in std.crypto.sha3_256(public_key) { input.push(byte) }
+    let key_and_r = std.crypto.sha3_512(input.view_of())
+    let r: Vec<u8> = key_and_r[32..64].to_vec()
+    all.push(("K of ML-KEM", key_and_r[0..32].to_vec()))
+    all.push(("r of ML-KEM", r.clone()))
+
+    let y_hat = VEC_ZERO
+    for i in 0..p.k { y_hat[i] = add_noise(mut all, "y", p.eta1, r.view_of(), i.to_u8()) }
+    let a_hat = expand_matrix(p.k, public_key[POLY_BYTES * p.k..POLY_BYTES * p.k + 32])
+    for i in 0..p.k {
+        let u = POLY_ZERO
+        for j in 0..p.k {
+            poly_add(mut u, multiply_ntts(a_hat[j][i], y_hat[j]))
+            add_poly(mut all, "sum for u", u)
+        }
+        ntt_inverse(mut u)
+        add_poly(mut all, "u without its noise", u)
+        let _ = add_noise(mut all, "e1", ETA2, r.view_of(), (p.k + i).to_u8())
+        poly_add(mut u, sample_noise(ETA2, r.view_of(), (p.k + i).to_u8()))
+        add_poly(mut all, "u before its compression", u)
+    }
+
+    let v = POLY_ZERO
+    for i in 0..p.k {
+        poly_add(mut v, multiply_ntts(byte_decode(12, public_key[POLY_BYTES * i..POLY_BYTES * (i + 1)]), y_hat[i]))
+        add_poly(mut all, "sum for v", v)
+    }
+    ntt_inverse(mut v)
+    add_poly(mut all, "v without its noise", v)
+    let _ = add_noise(mut all, "e2", ETA2, r.view_of(), (2 * p.k).to_u8())
+    poly_add(mut v, sample_noise(ETA2, r.view_of(), (2 * p.k).to_u8()))
+    add_poly(mut all, "v without the message", v)
+    poly_add(mut v, poly_decompress(1, byte_decode(1, message)))
+    add_poly(mut all, "v before its compression", v)
+}
+
+priv fn add_decryption(mut all: Vec<(str, Vec<u8>)>, p: Params, vector: [u8], ciphertext: [u8]) {
+    let u_bytes = 32 * p.du
+    let product = POLY_ZERO
+    for i in 0..p.k {
+        let u_hat = poly_decompress(p.du, byte_decode(p.du, ciphertext[u_bytes * i..u_bytes * (i + 1)]))
+        ntt(mut u_hat)
+        poly_add(mut product, multiply_ntts(byte_decode(12, vector[POLY_BYTES * i..POLY_BYTES * (i + 1)]), u_hat))
+        add_poly(mut all, "sum of s times u", product)
+    }
+    ntt_inverse(mut product)
+    add_poly(mut all, "s times u", product)
+    let w = poly_decompress(p.dv, byte_decode(p.dv, ciphertext[u_bytes * p.k..u_bytes * p.k + 32 * p.dv]))
+    poly_sub(mut w, product)
+    add_poly(mut all, "w", w)
+}

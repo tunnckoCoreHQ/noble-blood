@@ -37,17 +37,17 @@ impl noble_blood.core.Kem for MlKem512 {
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         ml_kem_public_key(ML_KEM_512, key.expose_bytes(), mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
-        defer wipe_stack()
+        defer noble_blood.core.wipe_stack()
         ml_kem_encapsulate(ML_KEM_512, public_key, randomness, mut ciphertext, mut shared_secret)?
     }
 
     fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
         ml_kem_decapsulate(ML_KEM_512, key.expose_bytes(), ciphertext, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 }
 
@@ -66,17 +66,17 @@ impl noble_blood.core.Kem for MlKem768 {
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         ml_kem_public_key(ML_KEM_768, key.expose_bytes(), mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
-        defer wipe_stack()
+        defer noble_blood.core.wipe_stack()
         ml_kem_encapsulate(ML_KEM_768, public_key, randomness, mut ciphertext, mut shared_secret)?
     }
 
     fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
         ml_kem_decapsulate(ML_KEM_768, key.expose_bytes(), ciphertext, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 }
 
@@ -95,17 +95,17 @@ impl noble_blood.core.Kem for MlKem1024 {
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         ml_kem_public_key(ML_KEM_1024, key.expose_bytes(), mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 
     fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
-        defer wipe_stack()
+        defer noble_blood.core.wipe_stack()
         ml_kem_encapsulate(ML_KEM_1024, public_key, randomness, mut ciphertext, mut shared_secret)?
     }
 
     fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
         ml_kem_decapsulate(ML_KEM_1024, key.expose_bytes(), ciphertext, mut out)
-        wipe_stack()
+        noble_blood.core.wipe_stack()
     }
 }
 
@@ -116,7 +116,7 @@ priv fn ml_kem_ciphertext_len(p: Params) -> u64 { 32 * (p.du * p.k + p.dv) }
 priv fn ml_kem_public_key(p: Params, seed: [u8], mut out: [u8]) {
     let expanded = ml_kem_expand(p, seed, mut out)
     let secret = expanded.view_of_mut()
-    std.mem.volatile_zero(mut secret)
+    noble_blood.core.wipe(mut secret)
 }
 
 @inline(never)
@@ -126,8 +126,8 @@ priv fn ml_kem_encapsulate(p: Params, public_key: [u8], randomness: [u8], mut ci
     let message = array32(randomness)
     let shared_secret = encaps_internal(p, public_key, message, mut ciphertext)
     copy_bytes(mut out, shared_secret)
-    std.mem.volatile_zero(mut message)
-    std.mem.volatile_zero(mut shared_secret)
+    noble_blood.core.wipe(mut message)
+    noble_blood.core.wipe(mut shared_secret)
 }
 
 @inline(never)
@@ -138,8 +138,8 @@ priv fn ml_kem_decapsulate(p: Params, seed: [u8], ciphertext: [u8], mut out: [u8
     copy_bytes(mut out, shared_secret)
 
     let secret = expanded.view_of_mut()
-    std.mem.volatile_zero(mut secret)
-    std.mem.volatile_zero(mut shared_secret)
+    noble_blood.core.wipe(mut secret)
+    noble_blood.core.wipe(mut shared_secret)
 }
 
 /// The decapsulation key of FIPS 203, which the caller wipes, and in `public_key` the encapsulation key.

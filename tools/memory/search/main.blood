@@ -1,0 +1,316 @@
+/// The program of `tools/memory.sh` that searches. For each algorithm it computes the secrets, starts the
+/// program `calls` with an empty environment, and looks for them in its memory after each call.
+///
+/// It prints the name and the place of a leak, and never a value.
+// @lat: [[development#The search of the memory]]
+namespace memory_search
+
+extern service Memory {
+    fn secret(name: [u8], mut out: [u8]) = "memory_secret";
+    fn forget() = "memory_forget";
+    fn add(name: [u8], bytes: [u8]) = "memory_add";
+    fn run(program: [u8], call: [u8], mut stops: [u64]) -> u32 = "memory_run";
+    fn sha256_block(block: [u8], mut out: [u8]) = "memory_sha256_block";
+    fn aes(key: [u8], input: [u8], mut out: [u8]) = "memory_aes";
+    fn ed25519_scalar(a: [u8], b: [u8], c: [u8], mut out: [u8]) = "memory_ed25519_scalar";
+}
+
+/// The names are the ones of the program `calls`.
+priv const CALLS: [str; 26] = [
+    "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
+    "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
+    "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
+    "leak on the stack", "leak on the heap",
+]
+
+/// Adds the secret of this name to the search, and returns it.
+priv fn secret(name: str, len: u64) -> Vec<u8> needs { Memory } {
+    let bytes: Vec<u8> = Vec.filled(len, 0u8)
+    Memory.secret(name, mut bytes.view_of_mut())
+    Memory.add(name, bytes.view_of())
+    bytes
+}
+
+priv fn xor(bytes: [u8], with: u8) -> Vec<u8> {
+    let out: Vec<u8> = bytes.to_vec()
+    for i in 0..out.len() { out[i] = out[i] ^ with }
+    out
+}
+
+/// What HMAC makes of a key and its input: the padded keys, and the digest inside.
+priv fn add_hmac<H: noble_blood.core.Hash>(name: str, key: [u8], data: [u8]) needs { Memory } {
+    let short = key.to_vec()
+    if key.len() > H.block_len() {
+        short = noble_blood.core.hash<H>(key)
+        Memory.add("digest of the $name", short.view_of())
+    }
+    while short.len() < H.block_len() { short.push(0) }
+    let inner = xor(short.view_of(), 0x36)
+    let outer = xor(short.view_of(), 0x5c)
+    Memory.add("inner padded $name", inner.view_of())
+    Memory.add("outer padded $name", outer.view_of())
+
+    // Only SHA-256 has this block length together with this digest.
+    if H.block_len() == 64 && H.digest_len() == 32 {
+        for (which, block) in [("inner", inner.clone()), ("outer", outer.clone())] {
+            let state = [0u8; 32]
+            Memory.sha256_block(block.view_of(), mut state)
+            Memory.add("$which state of the $name", state)
+        }
+    }
+
+    for byte in data { inner.push(byte) }
+    Memory.add("inner digest of the $name", noble_blood.core.hash<H>(inner.view_of()).view_of())
+}
+
+priv fn add_hash<H: noble_blood.core.Hash>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", key_len)
+    add_hmac<H>("key", key.view_of(), "message")
+    Memory.add("code", noble_blood.hashes.hmac<H>(key.view_of(), "message").view_of())
+    add_hmac<H>("salt", "salt", key.view_of())
+
+    let middle = noble_blood.hashes.hkdf_extract<H>("salt", key.view_of())
+    Memory.add("key between the steps of HKDF", middle.view_of())
+    // The output has three blocks, and only a part of the last one is given out.
+    let digest_len = H.digest_len()
+    let blocks = noble_blood.hashes.hkdf_expand<H>(middle.view_of(), "info", 3 * digest_len)?
+    Memory.add("output", blocks.view_of()[0..2 * digest_len + 8])
+    Memory.add("rest of the last block of HKDF", blocks.view_of()[2 * digest_len + 8..3 * digest_len])
+    add_hmac<H>("key between the steps of HKDF", middle.view_of(), "info\u{1}")
+}
+
+/// The message, and the bytes that the cipher adds to it with XOR. Who has them has the message too.
+priv fn add_message<C: noble_blood.core.Keyed + noble_blood.core.Aead>(key: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+    let message = secret("message", 5000)
+    let own = key.to_vec()
+    let secret_key = noble_blood.core.SecretKey.from_mut<C>(mut own.view_of_mut())?
+    defer secret_key.wipe()
+    let nonce: Vec<u8> = Vec.filled(noble_blood.core.Aead.nonce_len<C>(), 0x24u8)
+    let stream = noble_blood.core.encrypt(secret_key, nonce.view_of(), "extra", message.view_of())?
+    for i in 0..message.len() { stream[i] = stream[i] ^ message[i] }
+    Memory.add("key stream", stream.view_of()[0..5000])
+}
+
+priv fn add_aes<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", noble_blood.core.Keyed.secret_key_len<C>())
+    let keys_len = 16 * (key.len() / 4 + 7)
+    let out: Vec<u8> = Vec.filled(keys_len + 16, 0u8)
+
+    // The first block of the counter makes the mask of the tag.
+    let first: [u8; 16] = [0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0, 0, 0, 1]
+    for (name, block) in [("hash key of GCM", [0u8; 16]), ("mask of the tag", first)] {
+        Memory.aes(key.view_of(), block, mut out.view_of_mut())
+        Memory.add(name, out.view_of()[keys_len..keys_len + 16])
+    }
+    Memory.add("round keys", out.view_of()[0..keys_len])
+
+    // The native code keeps the hash key multiplied by x.
+    Memory.aes(key.view_of(), [0u8; 16], mut out.view_of_mut())
+    let high = std.bytes.load_u64_be(out.view_of(), keys_len)
+    let low = std.bytes.load_u64_be(out.view_of(), keys_len + 8)
+    let carry = high >> 63
+    let doubled = [0u8; 16]
+    std.bytes.store_u64_le_slice(mut doubled, 0, (low << 1) ^ carry)
+    std.bytes.store_u64_le_slice(mut doubled, 8, ((high << 1) | (low >> 63)) ^ (carry * 0xc200_0000_0000_0000))
+    Memory.add("hash key of GCM times x", doubled)
+    add_message<C>(key.view_of())?
+}
+
+/// `key` is the one of ChaCha20, and `nonce` has 12 bytes.
+priv fn add_chacha(key: [u8; 32], nonce: [u8; 12]) needs { Memory } {
+    // The native code holds each word of the key eight times in a row.
+    let repeated: Vec<u8> = []
+    for word in 0u64..8 {
+        for _ in 0u64..2 { for i in 0u64..4 { repeated.push(key[4 * word + i]) } }
+    }
+    Memory.add("words of the key of ChaCha20", repeated.view_of())
+
+    let block = [0u8; 64]
+    std.crypto.chacha20_block(key, 0, nonce, mut block)
+    Memory.add("key of the tag", block[0..32])
+    let clamped: Vec<u8> = block[0..16].to_vec()
+    for i in [3u64, 7, 11, 15] { clamped[i] = clamped[i] & 15 }
+    for i in [4u64, 8, 12] { clamped[i] = clamped[i] & 252 }
+    Memory.add("clamped key of the tag", clamped.view_of())
+}
+
+priv fn add_chacha20_poly1305() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", 32)
+    let own = [0u8; 32]
+    let _ = std.slice.copy_bytes(mut own, key.view_of())
+    add_chacha(own, [0x24u8; 12])
+    add_message<noble_blood.ciphers.ChaCha20Poly1305>(key.view_of())?
+}
+
+priv fn add_xchacha20_poly1305() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", 32)
+    let derived = noble_blood.ciphers.xchacha20_derived_key(key.view_of(), [0x24u8; 24])
+    Memory.add("derived key", derived)
+    add_chacha(derived, [0, 0, 0, 0, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24])
+    add_message<noble_blood.ciphers.XChaCha20Poly1305>(key.view_of())?
+}
+
+/// The signature that the public function makes, to check the values against it.
+priv fn signature_of<S: noble_blood.core.Keyed + noble_blood.core.Signer>(key: [u8], randomness: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+    let own = key.to_vec()
+    let secret_key = noble_blood.core.SecretKey.from_mut<S>(mut own.view_of_mut())?
+    defer secret_key.wipe()
+    if randomness.len() == 0 { return noble_blood.core.sign(secret_key, [7u8; 32])? }
+    noble_blood.core.sign_with_randomness(secret_key, [7u8; 32], randomness)?
+}
+
+priv fn add_ed25519() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", 32)
+    let digest = noble_blood.core.hash<noble_blood.hashes.Sha512>(key.view_of())
+    Memory.add("digest of the key", digest.view_of())
+    let scalar: Vec<u8> = digest.view_of()[0..32].to_vec()
+    scalar[0] = scalar[0] & 248
+    scalar[31] = (scalar[31] & 127) | 64
+    Memory.add("scalar", scalar.view_of())
+
+    let input: Vec<u8> = digest.view_of()[32..64].to_vec()
+    for _ in 0u64..32 { input.push(7) }
+    let wide = noble_blood.core.hash<noble_blood.hashes.Sha512>(input.view_of())
+    Memory.add("digest of the nonce", wide.view_of())
+    let out = [0u8; 96]
+    Memory.ed25519_scalar([0u8; 32], [0u8; 32], wide.view_of(), mut out)
+    let nonce: Vec<u8> = out[64..96].to_vec()
+    Memory.add("nonce", nonce.view_of())
+
+    let signature = signature_of<noble_blood.curves.Ed25519>(key.view_of(), [])?
+    let hashed: Vec<u8> = signature.view_of()[0..32].to_vec()
+    for byte in std.crypto.ed25519_public_slice(key.view_of()) { hashed.push(byte) }
+    for _ in 0u64..32 { hashed.push(7) }
+    let hash = noble_blood.core.hash<noble_blood.hashes.Sha512>(hashed.view_of())
+    Memory.ed25519_scalar([0u8; 32], [0u8; 32], hash.view_of(), mut out)
+    let k: Vec<u8> = out[64..96].to_vec()
+    Memory.ed25519_scalar(k.view_of(), scalar.view_of(), Vec.filled(64, 0u8).view_of(), mut out)
+    Memory.add("k times the scalar", out[0..64])
+    Memory.add("k times the scalar, reduced", out[64..96])
+
+    let last: Vec<u8> = nonce.clone()
+    while last.len() < 64 { last.push(0) }
+    Memory.ed25519_scalar(k.view_of(), scalar.view_of(), last.view_of(), mut out)
+    Memory.add("signature before the reduction", out[0..64])
+    assert out[64..96] == signature.view_of()[32..64]
+}
+
+/// Adds all but the last of `made`, which is the signature.
+priv fn add_values(made: Vec<(str, Vec<u8>)>, signature: Vec<u8>) needs { Memory } {
+    for i in 0..made.len() - 1 { Memory.add(made[i].0, made[i].1.view_of()) }
+    assert made[made.len() - 1].1 == signature
+}
+
+priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(digest: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+    let _ = secret("refused key", 16)
+    let key = secret("key", 32)
+    let randomness = secret("randomness", 32)
+    for extra in [Vec.filled(0, 0u8), randomness] {
+        let made = noble_blood.curves.ecdsa_values(key.view_of(), digest, extra.view_of())
+        for value in made {
+            if value.0.contains("of RFC 6979") { add_hmac<noble_blood.hashes.Sha256>(value.0, value.1.view_of(), "") }
+        }
+        add_values(made, signature_of<S>(key.view_of(), extra.view_of())?)
+    }
+}
+
+priv fn add_schnorr() needs { Memory } fails { noble_blood.core.Error } {
+    let _ = secret("refused key", 16)
+    let key = secret("key", 32)
+    let randomness = secret("randomness", 32)
+    for extra in [Vec.filled(0, 0u8), randomness] {
+        let used = if extra.len() == 0 { Vec.filled(32, 0u8) } else { extra.clone() }
+        let made = noble_blood.curves.schnorr_values(key.view_of(), [7u8; 32], used.view_of())
+        add_values(made, signature_of<noble_blood.curves.Secp256k1Schnorr>(key.view_of(), extra.view_of())?)
+    }
+}
+
+/// Checks the two shared secrets at the end of `made` against the public functions, and adds all of it.
+priv fn add_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(key: [u8], randomness: [u8], made: Vec<(str, Vec<u8>)>) needs { Memory } fails { noble_blood.core.Error } {
+    let own = key.to_vec()
+    let secret_key = noble_blood.core.SecretKey.from_mut<K>(mut own.view_of_mut())?
+    defer secret_key.wipe()
+    let public = noble_blood.core.kem_public_key(secret_key)
+    let (ciphertext, shared) = noble_blood.core.encapsulate<K>(public.view_of(), { _ => randomness.to_vec() })?
+    defer shared.wipe()
+    ciphertext[0] = ciphertext[0] ^ 1
+    let rejected = noble_blood.core.decapsulate(secret_key, ciphertext.view_of())?
+    defer rejected.wipe()
+    assert made[made.len() - 2].1.view_of() == shared.expose_bytes()
+    assert made[made.len() - 1].1.view_of() == rejected.expose_bytes()
+
+    // First, because the values between the steps can hold the same bytes, and the first name counts.
+    Memory.add("shared secret", shared.expose_bytes())
+    Memory.add("rejected secret", rejected.expose_bytes())
+    for value in made { Memory.add(value.0, value.1.view_of()) }
+}
+
+priv fn add_ml_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(size: u64) needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", 64)
+    let randomness = secret("randomness", 32)
+    add_kem<K>(key.view_of(), randomness.view_of(), noble_blood.pq.ml_kem_values(size, key.view_of(), randomness.view_of()))?
+}
+
+priv fn add_x_wing() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", 32)
+    let randomness = secret("randomness", 64)
+    add_kem<noble_blood.pq.XWing>(key.view_of(), randomness.view_of(), noble_blood.pq.x_wing_values(key.view_of(), randomness.view_of()))?
+}
+
+priv fn add_secrets(call: str) needs { Memory } fails { noble_blood.core.Error } {
+    match call {
+        "SHA-256" => { add_hash<noble_blood.hashes.Sha256>(32)? },
+        "SHA-256, long key" => { add_hash<noble_blood.hashes.Sha256>(200)? },
+        "SHA-384" => { add_hash<noble_blood.hashes.Sha384>(32)? },
+        "SHA-512" => { add_hash<noble_blood.hashes.Sha512>(32)? },
+        "SHA-512, long key" => { add_hash<noble_blood.hashes.Sha512>(200)? },
+        "SHA3-224" => { add_hash<noble_blood.hashes.Sha3_224>(32)? },
+        "SHA3-256" => { add_hash<noble_blood.hashes.Sha3_256>(32)? },
+        "SHA3-384" => { add_hash<noble_blood.hashes.Sha3_384>(32)? },
+        "SHA3-512" => { add_hash<noble_blood.hashes.Sha3_512>(32)? },
+        "Keccak-256" => { add_hash<noble_blood.hashes.Keccak256>(32)? },
+        "Keccak-256, long key" => { add_hash<noble_blood.hashes.Keccak256>(200)? },
+        "AES-128-GCM" => { add_aes<noble_blood.ciphers.Aes128Gcm>()? },
+        "AES-256-GCM" => { add_aes<noble_blood.ciphers.Aes256Gcm>()? },
+        "ChaCha20-Poly1305" => { add_chacha20_poly1305()? },
+        "XChaCha20-Poly1305" => { add_xchacha20_poly1305()? },
+        "Ed25519" => { add_ed25519()? },
+        "ECDSA" => { add_ecdsa<noble_blood.curves.Secp256k1Ecdsa>(noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
+        "ECDSA of a digest" => { add_ecdsa<noble_blood.curves.Secp256k1EcdsaDigest>([7u8; 32])? },
+        "Schnorr" => { add_schnorr()? },
+        "ML-KEM-512" => { add_ml_kem<noble_blood.pq.MlKem512>(512)? },
+        "ML-KEM-768" => { add_ml_kem<noble_blood.pq.MlKem768>(768)? },
+        "ML-KEM-1024" => { add_ml_kem<noble_blood.pq.MlKem1024>(1024)? },
+        "X-Wing" => { add_x_wing()? },
+        // The planted leaks and the wipes have only the key.
+        _ => { let _ = secret("key", 32) },
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, Memory } {
+        let args = std.os.args()
+        if args.len() != 1 { return 2 }
+
+        let stops = [0u64; 1]
+        let failed = false
+        for call in CALLS {
+            Memory.forget()
+            let added: Option<()> = try add_secrets(call)
+            if added.is_none() { return 4 }
+            let leaks = Memory.run(args[0], call, mut stops)
+            if call.starts_with("leak on") {
+                if leaks == 0 {
+                    std.sys.Stdio.eprintln("error: the search did not find the planted $call")
+                    failed = true
+                }
+            } else if leaks > 0 {
+                std.sys.Stdio.eprintln("error: $call left $leaks parts of a secret in memory")
+                failed = true
+            }
+        }
+        if failed { return 1 }
+        std.sys.Stdio.eprintln("ok: ${stops[0]} searches after calls of ${CALLS.len()} kinds found only the two planted leaks")
+        0
+    }
+}

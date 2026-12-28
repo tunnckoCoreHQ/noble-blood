@@ -71,4 +71,4 @@ Another `info` gives another key, so one secret can give a key for each purpose.
 
 ## Secrets in memory
 
-These functions wipe what they compute on the way: the padded key, the key between the two steps of HKDF, and the state of the hash. The keys that you give and the bytes that you get are yours to wipe. A trap ends the program without a wipe.
+These functions wipe what they compute on the way: the padded key, the key between the two steps of HKDF, the state of the hash, and the stack that they used. The keys that you give and the bytes that you get are yours to wipe. A trap ends the program without a wipe.

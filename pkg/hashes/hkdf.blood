@@ -29,18 +29,26 @@ pub fn hkdf_expand<H: noble_blood.core.Hash>(key: [u8], info: [u8], len: u64) ->
     }
 
     let out: Vec<u8> = Vec.filled(len, 0u8)
+    write_hkdf<H>(key, info, mut out)
+    noble_blood.core.wipe_stack()
+    out
+}
+
+/// The blocks of [[hkdf_expand]], one after the other.
+@inline(never)
+priv fn write_hkdf<H: noble_blood.core.Hash>(key: [u8], info: [u8], mut out: Vec<u8>) {
+    let digest_len = H.digest_len()
     let block: Vec<u8> = Vec.filled(digest_len, 0u8)
     defer wipe(mut block)
     let at = 0u64
     let counter = 0u8
-    while at < len {
+    while at < out.len() {
         counter = counter + 1
         let previous = if at == 0 { out.view_of()[0..0] } else { out.view_of()[at - digest_len..at] }
         write_hmac<H>(key, [previous, info, [counter]], mut block.view_of_mut())
 
-        let end = std.num.min(at + digest_len, len)
+        let end = std.num.min(at + digest_len, out.len())
         for i in at..end { out[i] = block[i - at] }
         at = end
     }
-    out
 }
