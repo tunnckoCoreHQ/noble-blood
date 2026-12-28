@@ -27,6 +27,8 @@ pub fn digest(data: [u8]) -> Vec<u8> {
 }
 ```
 
+For many inputs with the same start, `Sha256.fork(state)` and `Sha512.fork(state)` give a second state that has read the same data. So the start is hashed only once. A state that has read a secret stays in memory until you finish it.
+
 None of them is for passwords, and neither is HKDF. They are fast, so an attacker can guess a password fast.
 
 ## HMAC

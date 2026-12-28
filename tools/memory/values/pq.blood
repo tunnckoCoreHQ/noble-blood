@@ -142,3 +142,68 @@ priv fn add_decryption(mut all: Vec<(str, Vec<u8>)>, p: Params, vector: [u8], ci
     poly_sub(mut w, product)
     add_poly(mut all, "w", w)
 }
+
+/// The secrets of one signature of SLH-DSA with this set, and the signature last. Whoever has one of the hashes
+/// in a chain before the one in the signature can sign something else with that key pair.
+pub fn slh_dsa_values(name: str, key: [u8], randomness: [u8], message: [u8]) -> Vec<(str, Vec<u8>)> {
+    let p = match name {
+        "SLH-DSA-SHA2-128f" => Sha2_128f.params(),
+        "SLH-DSA-SHA2-192f" => Sha2_192f.params(),
+        _ => Shake_128f.params(),
+    }
+    let n = p.n
+    let secret = key[0..n]
+    let all: Vec<(str, Vec<u8>)> = []
+    let signature: Vec<u8> = Vec.filled(slh_signature_len(p), 0u8)
+    slh_sign(p, key, [SLH_EMPTY_CONTEXT, message], randomness, mut signature.view_of_mut())
+
+    let public_key: Vec<u8> = Vec.filled(2 * n, 0u8)
+    slh_public_key(p, key, mut public_key.view_of_mut())
+    let hasher = slh_hasher(p, public_key.view_of()[0..n])
+    let digest = slh_hash_message(p, signature.view_of()[0..n], public_key.view_of()[0..n], public_key.view_of()[n..2 * n], [SLH_EMPTY_CONTEXT, message])
+    let (tree, leaf) = slh_position(p, digest)
+    let value = [0u8; 32]
+
+    // The secret leaves of FORS that the signature does not have.
+    let leaves: Vec<u8> = []
+    for number in 0..p.fors_trees << p.fors_height {
+        slh_hash(hasher, SlhAddress { tree, pair: leaf, kind: SLH_FORS_SECRET, index: number }, secret, mut value[0..n])
+        if slh_fors_leaf(p, digest, number >> p.fors_height) != number & ((1 << p.fors_height) - 1) { add_bytes(mut leaves, value[0..n]) }
+    }
+    all.push(("secret leaves of FORS", leaves))
+
+    // The hashes of each chain before the one that the signature has, for the key pair that signs in each layer. The
+    // other pairs of a tree have only the start of their chains here, and none in the highest tree, because another
+    // signature can use them there.
+    let node = [0u8; 32]
+    let start = n + slh_fors_len(p)
+    slh_fors_root(hasher, SlhAddress { tree, pair: leaf }, digest, signature.view_of()[n..start], mut node[0..n])
+    for layer in 0..p.layers {
+        let end = start + slh_layer_len(p)
+        let digits = slh_digits(node[0..n])
+        let hashes: Vec<u8> = []
+        for pair in 0..1 << p.height {
+            if pair != leaf && layer == p.layers - 1 { continue }
+            for chain in 0..slh_chains(p) {
+                let at = SlhAddress { layer, tree, pair, chain }
+                slh_hash(hasher, SlhAddress { kind: SLH_CHAIN_SECRET, ..at }, secret, mut value[0..n])
+                let steps = if pair == leaf { digits[chain].to_u64() } else { 1u64 }
+                for step in 0..steps {
+                    add_bytes(mut hashes, value[0..n])
+                    let next = [0u8; 32]
+                    slh_hash(hasher, SlhAddress { kind: SLH_CHAIN, index: step, ..at }, value[0..n], mut next[0..n])
+                    value = next
+                }
+            }
+        }
+        all.push(("hash chains of layer $layer", hashes))
+        slh_layer_climb(hasher, SlhAddress { layer, tree, pair: leaf }, digits[0..slh_chains(p)], signature.view_of()[start..end], mut node[0..n])
+        leaf = tree & ((1 << p.height) - 1)
+        tree = tree >> p.height
+        start = end
+    }
+    all.push(("signature", signature))
+    all
+}
+
+priv fn add_bytes(mut all: Vec<u8>, bytes: [u8]) { for byte in bytes { all.push(byte) } }

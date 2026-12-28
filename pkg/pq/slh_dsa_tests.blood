@@ -1,0 +1,141 @@
+namespace noble_blood.pq
+
+/// The key of a vector: the secret key of FIPS 205 without `PK.root`, its last quarter.
+fn slh_key<P: SlhSet>(hex: str) -> noble_blood.core.SecretKey<SlhDsa<P>> fails { std.Malformed, noble_blood.core.Error } {
+    let bytes = std.text.from_hex(hex)?
+    noble_blood.core.SecretKey.from_mut<SlhDsa<P>>(mut bytes.slice_mut(0, bytes.len() / 4 * 3))?
+}
+
+fn slh_gives_nist<P: SlhSet>(name: str) -> bool needs { std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
+    for line in slh_dsa_nist().split("\n") {
+        let v = line.split(",")
+        if v[0] != name { continue }
+
+        let key = slh_key<P>(v[2])?
+        defer key.wipe()
+        let message = std.text.from_hex(v[4])?
+        let public_key = noble_blood.core.public_key(key)
+        assert public_key == std.text.from_hex(v[3])?
+        let signature = if v[5] == "" {
+            noble_blood.core.sign(key, message.view_of())?
+        } else {
+            noble_blood.core.sign_with_randomness(key, message.view_of(), std.text.from_hex(v[5])?.view_of())?
+        }
+        assert noble_blood.core.verify<SlhDsa<P>>(public_key.view_of(), message.view_of(), signature.view_of())
+        return std.text.to_hex(noble_blood.core.hash<noble_blood.hashes.Sha256>(signature.view_of())) == v[6]
+    }
+    false
+}
+
+test "SLH-DSA with SHA-2 gives the fast vectors of NIST" {
+    assert slh_gives_nist<Sha2_128f>("SLH-DSA-SHA2-128f")?
+    assert slh_gives_nist<Sha2_192f>("SLH-DSA-SHA2-192f")?
+    assert slh_gives_nist<Sha2_256f>("SLH-DSA-SHA2-256f")?
+}
+
+test "SLH-DSA with SHAKE gives the fast vectors of NIST" {
+    assert slh_gives_nist<Shake_128f>("SLH-DSA-SHAKE-128f")?
+    assert slh_gives_nist<Shake_192f>("SLH-DSA-SHAKE-192f")?
+    assert slh_gives_nist<Shake_256f>("SLH-DSA-SHAKE-256f")?
+}
+
+/// A test build needs seconds for one signature with a small set, so only `tools/vectors.sh` does that.
+fn slh_gives_public_key<P: SlhSet>(name: str) -> bool fails { std.Malformed, noble_blood.core.Error } {
+    for line in slh_dsa_nist().split("\n") {
+        let v = line.split(",")
+        if v[0] != name { continue }
+
+        let key = slh_key<P>(v[2])?
+        defer key.wipe()
+        return noble_blood.core.public_key(key) == std.text.from_hex(v[3])?
+    }
+    false
+}
+
+test "the small sets of SLH-DSA give the public keys of NIST" {
+    assert slh_gives_public_key<Sha2_128s>("SLH-DSA-SHA2-128s")?
+    assert slh_gives_public_key<Sha2_192s>("SLH-DSA-SHA2-192s")?
+    assert slh_gives_public_key<Sha2_256s>("SLH-DSA-SHA2-256s")?
+    assert slh_gives_public_key<Shake_128s>("SLH-DSA-SHAKE-128s")?
+    assert slh_gives_public_key<Shake_192s>("SLH-DSA-SHAKE-192s")?
+    assert slh_gives_public_key<Shake_256s>("SLH-DSA-SHAKE-256s")?
+}
+
+fn slh_lengths<P: SlhSet>() -> [u64; 4] {
+    [noble_blood.core.Keyed.secret_key_len<SlhDsa<P>>(), noble_blood.core.Signer.public_key_len<SlhDsa<P>>(), noble_blood.core.Signer.signature_len<SlhDsa<P>>(), noble_blood.core.Signer.randomness_len<SlhDsa<P>>()]
+}
+
+test "the lengths are the ones of Table 2 of FIPS 205" {
+    assert slh_lengths<Sha2_128s>() == [48, 32, 7856, 16] && slh_lengths<Shake_128s>() == [48, 32, 7856, 16]
+    assert slh_lengths<Sha2_128f>() == [48, 32, 17088, 16] && slh_lengths<Shake_128f>() == [48, 32, 17088, 16]
+    assert slh_lengths<Sha2_192s>() == [72, 48, 16224, 24] && slh_lengths<Shake_192s>() == [72, 48, 16224, 24]
+    assert slh_lengths<Sha2_192f>() == [72, 48, 35664, 24] && slh_lengths<Shake_192f>() == [72, 48, 35664, 24]
+    assert slh_lengths<Sha2_256s>() == [96, 64, 29792, 32] && slh_lengths<Shake_256s>() == [96, 64, 29792, 32]
+    assert slh_lengths<Sha2_256f>() == [96, 64, 49856, 32] && slh_lengths<Shake_256f>() == [96, 64, 49856, 32]
+}
+
+test "a changed signature, message, or public key of SLH-DSA is refused, and so is a wrong length" {
+    let secret = [7u8; 48]
+    let key = noble_blood.core.SecretKey.from_mut<SlhDsa<Sha2_128f>>(mut secret)?
+    defer key.wipe()
+    let public_key = noble_blood.core.public_key(key)
+    let signature = noble_blood.core.sign(key, "message")?
+    assert noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of(), "message", signature.view_of())
+
+    // One byte of each hash in the signature.
+    for i in 0..signature.len() / 16 {
+        let at = 16 * i + i % 16
+        signature[at] = signature[at] ^ 1
+        if noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of(), "message", signature.view_of()) { std.r#test.fail_msg("byte $at does not count") }
+        signature[at] = signature[at] ^ 1
+    }
+    for i in 0..public_key.len() {
+        public_key[i] = public_key[i] ^ 128
+        assert !noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of(), "message", signature.view_of())
+        public_key[i] = public_key[i] ^ 128
+    }
+    assert !noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of(), "massage", signature.view_of())
+    assert !noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of(), "", signature.view_of())
+    assert !noble_blood.core.verify<SlhDsa<Shake_128f>>(public_key.view_of(), "message", signature.view_of())
+
+    let whole = signature.view_of()
+    assert !noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of(), "message", whole[0..17087])
+    assert !noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of(), "message", [])
+    assert !noble_blood.core.verify<SlhDsa<Sha2_128s>>(public_key.view_of(), "message", whole)
+    assert !noble_blood.core.verify<SlhDsa<Sha2_128f>>(public_key.view_of()[0..31], "message", whole)
+}
+
+test "the extra randomness of SLH-DSA changes the signature, and PK.seed in its place gives the plain one" {
+    let secret = [0u8; 48]
+    for i in 0u64..48 { secret[i] = i.to_u8() }
+    let public_seed = secret[32..48].to_vec()
+    let key = noble_blood.core.SecretKey.from_mut<SlhDsa<Shake_128f>>(mut secret)?
+    defer key.wipe()
+    let plain = noble_blood.core.sign(key, "message")?
+    assert plain == noble_blood.core.sign(key, "message")?
+    assert plain == noble_blood.core.sign_with_randomness(key, "message", public_seed.view_of())?
+
+    let hedged = noble_blood.core.sign_with_randomness(key, "message", [1u8; 16])?
+    assert plain != hedged
+    assert noble_blood.core.verify<SlhDsa<Shake_128f>>(noble_blood.core.public_key(key).view_of(), "message", hedged.view_of())
+    let short = try noble_blood.core.sign_with_randomness(key, "message", [1u8; 15])
+    assert short.err() == .Some(noble_blood.core.Error.WrongLength { want: 16, got: 15 })
+}
+
+test "two signatures that differ in one bit leave zeros and an error" {
+    for at in [0u64, 1, 50, 99] {
+        let first: Vec<u8> = Vec.filled(100, 5u8)
+        let second: Vec<u8> = Vec.filled(100, 5u8)
+        second[at] = 5 ^ 128
+        let compared = try slh_compare(mut first, mut second)
+        assert compared.err() == .Some(noble_blood.core.Error.SigningFailed)
+        assert first == Vec.filled(100, 0u8)
+        assert second == Vec.filled(100, 0u8)
+    }
+
+    let first: Vec<u8> = Vec.filled(100, 5u8)
+    let second: Vec<u8> = Vec.filled(100, 5u8)
+    slh_compare(mut first, mut second)?
+    assert first == Vec.filled(100, 5u8)
+    assert second == Vec.filled(100, 0u8)
+}

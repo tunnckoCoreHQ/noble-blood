@@ -238,6 +238,33 @@ async function* acvpVectors() {
       }
     }
   }
+
+  for (const { parameterSet: algorithm, tests } of await read("SLH-DSA-keyGen-FIPS205")) {
+    for (const t of tests) {
+      yield { algorithm, calls: [[`public_key ${algorithm} ${hex(withoutRoot(t.sk))}`, lower(t.pk)]] };
+    }
+  }
+  for (const part of ["sigGen", "sigVer"]) {
+    for (const g of await read(`SLH-DSA-${part}-FIPS205`)) {
+      const algorithm = g.parameterSet;
+      for (const t of g.tests) {
+        if (g.signatureInterface === "internal") {
+          yield { algorithm, leftOut: "the inner function of FIPS 205, which signs other bytes than the message" };
+        } else if (g.preHash !== "pure" || t.context) {
+          yield { algorithm, leftOut: "SLH-DSA with a context or a hashed message" };
+        } else if (part === "sigGen") {
+          yield signVector(algorithm, algorithm, withoutRoot(t.sk), t.pk, t.message, g.deterministic ? undefined : t.additionalRandomness, t.signature);
+        } else {
+          yield verifyVector(algorithm, algorithm, t.pk, t.message, t.signature, t.testPassed);
+        }
+      }
+    }
+  }
+}
+
+// Our secret key of SLH-DSA is the one of FIPS 205 without `PK.root`, its last quarter.
+function withoutRoot(secret) {
+  return secret.slice(0, (secret.length / 4) * 3);
 }
 
 // HKDF as NIST SP 800-56C uses it: the info has both parties and the length in bits. A vector with

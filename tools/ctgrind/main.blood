@@ -80,6 +80,21 @@ priv fn recovers(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1Ecd
     found.to_vec() == public
 }
 
+/// Everything that an algorithm does with a secret key that can be any bytes, with the key and the randomness
+/// marked as secret.
+priv fn run_generated_key<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Marks } fails { noble_blood.core.Error } {
+    let key = noble_blood.core.SecretKey.generate<S>({ n => drawn(n) })?
+    defer key.wipe()
+    let randomness = drawn(noble_blood.core.Signer.randomness_len<S>())
+    let public = noble_blood.core.public_key(key)
+    let signature = noble_blood.core.sign_with_randomness(key, "message", randomness.view_of())?
+
+    // The caller publishes both.
+    Marks.unmark(mut public.view_of_mut())
+    Marks.unmark(mut signature.view_of_mut())
+    assert noble_blood.core.verify<S>(public.view_of(), "message", signature.view_of())
+}
+
 /// Everything that a cipher does with a secret key, with the key and the message marked as secret. The
 /// lengths take each path of the native code: one block, a few, and many. Returns the number of
 /// decryptions, because each of them has to branch once, on whether the tag is right.
@@ -127,6 +142,9 @@ priv fn run_all() needs { Marks } fails { noble_blood.core.Error, std.Malformed 
     run_kem<noble_blood.pq.MlKem1024>()?
     run_kem<noble_blood.pq.XWing>()?
     run_refused_x_wing()?
+    run_generated_key<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128f>>()?
+    run_generated_key<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_192f>>()?
+    run_generated_key<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_128f>>()?
 }
 
 /// Random bytes for a secret key or an encapsulation, marked as secret.

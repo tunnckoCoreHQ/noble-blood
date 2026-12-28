@@ -60,14 +60,14 @@ __attribute__((noinline)) void memory_stop(const uint8_t *after, size_t after_le
 
 // The program that searches.
 
-enum { MAX_VALUES = 512, MAX_CHUNKS = 1 << 16, SLOTS = 1 << 18 };
+enum { MAX_VALUES = 512, MAX_CHUNKS = 1 << 19, SLOTS = 1 << 21 };
 
 static struct { char name[64]; uint32_t chunks; } values[MAX_VALUES];
 static struct { uint64_t bytes; uint32_t value, offset; } chunks[MAX_CHUNKS];
 static uint32_t slots[SLOTS]; // The place in `chunks` plus 1, by a hash of the bytes.
 static uint32_t value_count, chunk_count;
 
-static uint32_t slot_of(uint64_t bytes) { return (uint32_t)((bytes * 0x9e3779b97f4a7c15) >> 46); }
+static uint32_t slot_of(uint64_t bytes) { return (uint32_t)((bytes * 0x9e3779b97f4a7c15) >> 43); }
 
 static void die(const char *message) {
     fprintf(stderr, "error: %s\n", message);

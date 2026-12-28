@@ -18,13 +18,13 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
-| `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation: ML-KEM in three sizes, and X-Wing. |
+| `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation with ML-KEM and X-Wing, and post-quantum signatures with SLH-DSA. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
 
 ### What each package holds
 
-Post-quantum signatures are planned for `pkg/pq`. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
+`pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
 
 The packages are separate, because Blood checks a whole package, so a project approves the rights of code that it never calls.
 
@@ -270,7 +270,7 @@ From `gcmtestvectors.zip` of NIST they hold a part, two vectors for each combina
 
 ## The post-quantum algorithms
 
-The package `noble_blood.pq` has ML-KEM and X-Wing. The arithmetic is a copy of blood-pq, for the reasons in [[0004-a-copy-of-blood-pq]], and the code around it follows the same project.
+The package `noble_blood.pq` has ML-KEM, X-Wing, and SLH-DSA. The arithmetic of the first two is a copy of blood-pq, for the reasons in [[0004-a-copy-of-blood-pq]], and the code around it follows the same project. SLH-DSA is our own code.
 
 ### ML-KEM
 
@@ -284,12 +284,58 @@ The code in [[pkg/pq/x_wing.blood]] follows draft 11. It refuses the public poin
 
 It calls `x25519` and not `x25519_shared` of `std.crypto`, because the second one branches on the result in native code. Our own check takes the way of the next section.
 
+### SLH-DSA
+
+The code in [[pkg/pq/slh_dsa.blood]] follows FIPS 205 with all twelve parameter sets. A set is only one line of numbers, so all twelve share every function, and leaving some out would save nothing.
+
+The type is `SlhDsa<P>`, where `P` names the set. So one implementation of `Signer` serves all of them. Twelve types like the ones of ML-KEM would repeat it twelve times, because Blood has no name for a type with its parameter filled in.
+
+Only the pure version with an empty context is there. `Signer` has no place for a context, and an own function for it would be a second way to sign. The version that signs a digest needs a type for each hash.
+
+The secret key has no `PK.root`. The reason is in [[0005-the-secret-key-of-slh-dsa]].
+
+#### The hashes and the trees
+
+The file [[pkg/pq/slh_dsa_trees.blood]] has one function for `PRF`, `F`, `H`, and `T` of the standard, because they differ in little more than their input.
+
+Above 128 bits, `H` and `T` take SHA-512, and the other two SHA-256. SHA-2 comes from `noble_blood.hashes`, and SHAKE256 from `std.crypto`.
+
+- **A tree is a list of all its leaves,** which is hashed level by level in place. That needs at most 512 KB, and the code has no stack of nodes that somebody could get wrong.
+- **SHA-2 reads `PK.seed` once.** Every hash of a node starts with the same block, so `Sha256.fork` and `Sha512.fork` copy the state after it. That is why they are public. Without them SHA-256 would read two blocks each time and not one.
+- **One function makes a one-time key and signs with it.** The tree needs the end of each hash chain anyway, so the value for the signature is only copied on the way.
+
+#### The digest of the message becomes public
+
+The signer calls `declassify_bytes` on the digest that picks the leaves, and on no other value.
+
+That digest is `H_msg` over the first part of the signature, the public key, and the message, so everybody who gets the signature computes it too.
+
+The leaves have to be public before the signer computes the trees, because they decide which nodes go into the signature.
+
+The roots of the trees become public with the signature too, but they are not on this list. They decide how far each hash chain goes, and `slh_chains_sign` looks at all 16 steps and selects without a branch. That costs no hash more, because the chain has to reach its end anyway.
+
+#### The signer makes each signature twice
+
+FIPS 205 does not ask for a check. We compute the whole signature two times and compare, because one wrong bit in memory can let others forge signatures. When the two differ, `SigningFailed` is the error, and zeros replace both.
+
+Each key pair in the trees may sign only one value. When a node of a tree is wrong, the next layer signs a wrong root with the same key pair as always. That signature and a correct one together show more of its hash chains, and an attacker builds an own tree below it.
+
+**A verification is not enough.** A wrong node that is also in the authentication path gives a signature that is valid. We flipped one bit in each of 4,800 runs of a signer without the check. It gave out 655 wrong signatures, 397 of them used a key pair for another value, and 336 of these were valid.
+
+- **It finds an error in any step of one of the two:** the root, the randomness, the digest, the secret values, the trees, and the comparison of the two copies. The second run starts from the bytes of the key and the message again, with its own copy of the parameter set.
+- **It costs twice the time.** A cheaper check would have to know the root of each tree, and to compute them is almost all of the work.
+- **It does not find a key, a message, or extra randomness that was wrong from the start.** The signature then belongs to another key or another message. It uses no key pair for a second value, so it gives nothing away.
+- **It does not cover the same error in both,** such as a processor that is wrong each time. An error that stays in the program, such as in a constant of SHA-512, is the worst one: with 192 and 256 bits, the key pairs are then the right ones and sign wrong roots. A verification in the same program would not find it either.
+- **It does not cover the bytes after the comparison.** You then get a signature that is not valid.
+
+Extra randomness makes such an attack harder but does not stop it, so the check also runs with it.
+
 ### Where a value becomes public
 
-Two functions branch on a value that comes from the secret key or the randomness, and `tools/ctgrind/declassify.supp` allows both. For all other code, both stay secret until the public key or the ciphertext leaves the library.
+Two functions branch on a value that comes from the secret key or the randomness, and `tools/ctgrind/declassify.supp` allows both. For all other code, both stay secret until the public key, the ciphertext, or the signature leaves the library.
 
 - **`sample_ntt` in [[pkg/pq/taken.blood]]** draws the public matrix from `rho`, and throws numbers away that are too large. `rho` is the end of every public key. The function gets nothing but `rho` and two counters, so allowing all of it hides no other secret. The Valgrind of CI cannot name it where Clang inlines it, so a second entry allows it inside of `expand_matrix`, which gets only `rho` too.
-- **`declassify` in [[pkg/pq/declassify.blood]]** has one caller: whether X25519 gave zero. The public point of the other side decides that alone.
+- **`declassify` in [[pkg/pq/declassify.blood]]** has three callers: whether X25519 gave zero, which the public point of the other side decides alone, [[overview#The post-quantum algorithms#SLH-DSA#The digest of the message becomes public|the digest of SLH-DSA]], and whether the two signatures of SLH-DSA are equal. The caller gets the last answer as an error.
 
 Whether a ciphertext is forged is not on this list. It stays secret, because the caller does not learn it either.
 
@@ -301,11 +347,13 @@ They still had to go: they hide a real leak from Valgrind, and Clang removes oth
 
 ### The wipes of the post-quantum algorithms
 
-The copy wipes what has a name. The compiler leaves more on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call. The deepest call used 41 KB, in a build with `--dev`, and 31 KB in a release.
+The copy wipes what has a name. The compiler leaves more on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call. The deepest call of ML-KEM used 41 KB, in a build with `--dev`, and 31 KB in a release. SLH-DSA used less than 24 KB with `--dev`.
 
 Without it, the message of an encapsulation was there, which gives the shared secret away. So were noise, `sigma`, and products of the secret vector.
 
 [[development#The search of the memory]] looks for the values that FIPS 203 names, also for a forged ciphertext. The layers inside of the transforms were searched once by hand.
+
+For SLH-DSA it looks for the secret leaves and the parts of the hash chains that the signature does not show. Without the wipes a secret leaf was on the stack. Either the wipes of the names or the one of the stack is enough today, and we keep both.
 
 ### The test vectors of the post-quantum algorithms
 
@@ -313,11 +361,17 @@ The tests hold the vectors of Wycheproof with forged ciphertexts, one encapsulat
 
 An implementation that replaces this one has to pass everything that [[tools/vectors.sh]] runs for ML-KEM and X-Wing first, also the random input against noble-post-quantum. Two more checks passed once and are not in that script: the hash of Go over 10,000 keys, and Wycheproof's `x25519_test.json` as the second half of X-Wing.
 
+For SLH-DSA they hold one signature of NIST for each fast set, as its SHA-256, and the public keys for the small ones. A test build signs too slowly with a small set, so only [[tools/vectors.sh]] does that.
+
+The files of NIST have few vectors for an empty context. All their other ones, 1,091 signatures with a context, with a hashed message, or for the inner function, passed once against `slh_sign` and `slh_verify`. An implementation that replaces this one has to pass them too.
+
 ## The hashes
 
 The package `noble_blood.hashes` has the adapters in [[pkg/hashes/sha2.blood]] and [[pkg/hashes/sha3.blood]], which run the native `std.crypto`. HMAC and HKDF are our own code over the interface `Hash`, so they work with a hash of any package.
 
 An adapter checks the length of `out` itself. The native function takes a longer one too and fills only its start, but [[pkg/core/hash.blood]] promises a trap.
+
+`Sha256.fork` and `Sha512.fork` copy a running state, and only [[overview#The post-quantum algorithms#SLH-DSA#The hashes and the trees|SLH-DSA]] needs them. They are functions of these two types and no part of `Hash`, because no code over any hash needs them.
 
 BLAKE and SHAKE are not here. They have a key or a free output length, which `Hash` cannot say yet.
 

@@ -133,6 +133,18 @@ priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
         "ML-KEM-768" => call_kem<noble_blood.pq.MlKem768>(v)?,
         "ML-KEM-1024" => call_kem<noble_blood.pq.MlKem1024>(v)?,
         "X-Wing" => call_kem<noble_blood.pq.XWing>(v)?,
+        "SLH-DSA-SHA2-128s" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>>(v)?,
+        "SLH-DSA-SHA2-128f" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128f>>(v)?,
+        "SLH-DSA-SHA2-192s" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_192s>>(v)?,
+        "SLH-DSA-SHA2-192f" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_192f>>(v)?,
+        "SLH-DSA-SHA2-256s" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_256s>>(v)?,
+        "SLH-DSA-SHA2-256f" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_256f>>(v)?,
+        "SLH-DSA-SHAKE-128s" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_128s>>(v)?,
+        "SLH-DSA-SHAKE-128f" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_128f>>(v)?,
+        "SLH-DSA-SHAKE-192s" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_192s>>(v)?,
+        "SLH-DSA-SHAKE-192f" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_192f>>(v)?,
+        "SLH-DSA-SHAKE-256s" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_256s>>(v)?,
+        "SLH-DSA-SHAKE-256f" => call_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_256f>>(v)?,
         _ => fail std.Malformed { at: 0 },
     }
 }

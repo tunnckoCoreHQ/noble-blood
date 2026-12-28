@@ -16,10 +16,11 @@ extern service Memory {
 }
 
 /// The names are the ones of the program `calls`.
-priv const CALLS: [str; 26] = [
+priv const CALLS: [str; 29] = [
     "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
     "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
     "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
+    "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f",
     "leak on the stack", "leak on the heap",
 ]
 
@@ -257,6 +258,23 @@ priv fn add_x_wing() needs { Memory } fails { noble_blood.core.Error } {
     add_kem<noble_blood.pq.XWing>(key.view_of(), randomness.view_of(), noble_blood.pq.x_wing_values(key.view_of(), randomness.view_of()))?
 }
 
+/// `hash` is the one that HMAC has in this parameter set. SHAKE has no HMAC, so the padded keys are never there.
+priv fn add_slh_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: noble_blood.core.Hash>(name: str) needs { Memory } fails { noble_blood.core.Error } {
+    // The last third of the key is public.
+    let key: Vec<u8> = Vec.filled(noble_blood.core.Keyed.secret_key_len<S>(), 0u8)
+    Memory.secret("key", mut key.view_of_mut())
+    let n = key.len() / 3
+    let _ = secret("key", 2 * n)
+    let randomness = secret("randomness", n)
+    for extra in [Vec.filled(0, 0u8), randomness] {
+        let input = if extra.len() == 0 { key.view_of()[2 * n..3 * n].to_vec() } else { extra.clone() }
+        for byte in [0u8, 0] { input.push(byte) }
+        for _ in 0u64..32 { input.push(7) }
+        add_hmac<H>("SK.prf", key.view_of()[n..2 * n], input.view_of())
+        add_values(noble_blood.pq.slh_dsa_values(name, key.view_of(), extra.view_of(), [7u8; 32]), signature_of<S>(key.view_of(), extra.view_of())?)
+    }
+}
+
 priv fn add_secrets(call: str) needs { Memory } fails { noble_blood.core.Error } {
     match call {
         "SHA-256" => { add_hash<noble_blood.hashes.Sha256>(32)? },
@@ -282,6 +300,9 @@ priv fn add_secrets(call: str) needs { Memory } fails { noble_blood.core.Error }
         "ML-KEM-768" => { add_ml_kem<noble_blood.pq.MlKem768>(768)? },
         "ML-KEM-1024" => { add_ml_kem<noble_blood.pq.MlKem1024>(1024)? },
         "X-Wing" => { add_x_wing()? },
+        "SLH-DSA-SHA2-128f" => { add_slh_dsa<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128f>, noble_blood.hashes.Sha256>(call)? },
+        "SLH-DSA-SHA2-192f" => { add_slh_dsa<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_192f>, noble_blood.hashes.Sha512>(call)? },
+        "SLH-DSA-SHAKE-128f" => { add_slh_dsa<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_128f>, noble_blood.hashes.Sha256>(call)? },
         // The planted leaks and the wipes have only the key.
         _ => { let _ = secret("key", 32) },
     }

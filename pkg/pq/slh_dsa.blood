@@ -1,0 +1,191 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.pq
+
+/// SLH-DSA of FIPS 205 with one of its twelve parameter sets, such as `SlhDsa<Sha2_128s>`. It is the pure
+/// version with an empty context, for a message of any length.
+///
+/// The secret key is `SK.seed`, `SK.prf`, and `PK.seed`, which are the first three quarters of the secret key
+/// of FIPS 205. Without extra randomness, the same input always gives the same signature. A new signature
+/// leaves only after it was made a second time and both are equal, else signing fails.
+// @lat: [[overview#The post-quantum algorithms#SLH-DSA]]
+@derive(Copy)
+pub struct SlhDsa<P> {}
+
+/// The parameter sets. The number is the strength in bits, `s` has small signatures, and `f` signs fast.
+priv trait SlhSet { fn params() -> SlhParams; }
+
+/// SLH-DSA-SHA2-128s. The public key has 32 bytes, and the signature 7856.
+@derive(Copy)
+pub struct Sha2_128s {}
+/// SLH-DSA-SHA2-128f. The public key has 32 bytes, and the signature 17088.
+@derive(Copy)
+pub struct Sha2_128f {}
+/// SLH-DSA-SHA2-192s. The public key has 48 bytes, and the signature 16224.
+@derive(Copy)
+pub struct Sha2_192s {}
+/// SLH-DSA-SHA2-192f. The public key has 48 bytes, and the signature 35664.
+@derive(Copy)
+pub struct Sha2_192f {}
+/// SLH-DSA-SHA2-256s. The public key has 64 bytes, and the signature 29792.
+@derive(Copy)
+pub struct Sha2_256s {}
+/// SLH-DSA-SHA2-256f. The public key has 64 bytes, and the signature 49856.
+@derive(Copy)
+pub struct Sha2_256f {}
+/// SLH-DSA-SHAKE-128s, with the lengths of [[Sha2_128s]].
+@derive(Copy)
+pub struct Shake_128s {}
+/// SLH-DSA-SHAKE-128f, with the lengths of [[Sha2_128f]].
+@derive(Copy)
+pub struct Shake_128f {}
+/// SLH-DSA-SHAKE-192s, with the lengths of [[Sha2_192s]].
+@derive(Copy)
+pub struct Shake_192s {}
+/// SLH-DSA-SHAKE-192f, with the lengths of [[Sha2_192f]].
+@derive(Copy)
+pub struct Shake_192f {}
+/// SLH-DSA-SHAKE-256s, with the lengths of [[Sha2_256s]].
+@derive(Copy)
+pub struct Shake_256s {}
+/// SLH-DSA-SHAKE-256f, with the lengths of [[Sha2_256f]].
+@derive(Copy)
+pub struct Shake_256f {}
+
+// Table 2 of FIPS 205.
+impl SlhSet for Sha2_128s { fn params() -> SlhParams { SlhParams { shake: false, n: 16, layers: 7, height: 9, fors_height: 12, fors_trees: 14 } } }
+impl SlhSet for Sha2_128f { fn params() -> SlhParams { SlhParams { shake: false, n: 16, layers: 22, height: 3, fors_height: 6, fors_trees: 33 } } }
+impl SlhSet for Sha2_192s { fn params() -> SlhParams { SlhParams { shake: false, n: 24, layers: 7, height: 9, fors_height: 14, fors_trees: 17 } } }
+impl SlhSet for Sha2_192f { fn params() -> SlhParams { SlhParams { shake: false, n: 24, layers: 22, height: 3, fors_height: 8, fors_trees: 33 } } }
+impl SlhSet for Sha2_256s { fn params() -> SlhParams { SlhParams { shake: false, n: 32, layers: 8, height: 8, fors_height: 14, fors_trees: 22 } } }
+impl SlhSet for Sha2_256f { fn params() -> SlhParams { SlhParams { shake: false, n: 32, layers: 17, height: 4, fors_height: 9, fors_trees: 35 } } }
+impl SlhSet for Shake_128s { fn params() -> SlhParams { SlhParams { shake: true, ..Sha2_128s.params() } } }
+impl SlhSet for Shake_128f { fn params() -> SlhParams { SlhParams { shake: true, ..Sha2_128f.params() } } }
+impl SlhSet for Shake_192s { fn params() -> SlhParams { SlhParams { shake: true, ..Sha2_192s.params() } } }
+impl SlhSet for Shake_192f { fn params() -> SlhParams { SlhParams { shake: true, ..Sha2_192f.params() } } }
+impl SlhSet for Shake_256s { fn params() -> SlhParams { SlhParams { shake: true, ..Sha2_256s.params() } } }
+impl SlhSet for Shake_256f { fn params() -> SlhParams { SlhParams { shake: true, ..Sha2_256f.params() } } }
+
+impl<P: SlhSet> noble_blood.core.Keyed for SlhDsa<P> {
+    fn secret_key_len() -> u64 { 3 * P.params().n }
+
+    /// Every value is a secret key.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl<P: SlhSet> noble_blood.core.Signer for SlhDsa<P> {
+    fn public_key_len() -> u64 { 2 * P.params().n }
+    fn signature_len() -> u64 { slh_signature_len(P.params()) }
+    fn randomness_len() -> u64 { P.params().n }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        slh_public_key(P.params(), key.expose_bytes(), mut out)
+        noble_blood.core.wipe_stack()
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        defer noble_blood.core.wipe_stack()
+        slh_sign_twice<P>(key.expose_bytes(), [SLH_EMPTY_CONTEXT, message], randomness, mut out)?
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        slh_verify(P.params(), public_key, [SLH_EMPTY_CONTEXT, message], signature)
+    }
+}
+
+/// What the pure version puts before the message: a zero for "not hashed", and the length of the context.
+priv const SLH_EMPTY_CONTEXT: [u8; 2] = [0u8; 2]
+
+priv fn slh_signature_len(p: SlhParams) -> u64 { p.n + slh_fors_len(p) + p.layers * slh_layer_len(p) }
+
+/// `PK.seed` and then `PK.root`, the root of the only tree in the highest layer.
+@inline(never)
+priv fn slh_public_key(p: SlhParams, key: [u8], mut out: [u8]) {
+    let hasher = slh_hasher(p, key[2 * p.n..3 * p.n])
+    copy_bytes(mut out[0..p.n], key[2 * p.n..3 * p.n])
+    slh_layer_root(hasher, key[0..p.n], SlhAddress { layer: p.layers - 1 }, mut out[p.n..2 * p.n])
+}
+
+/// Makes the signature two times and gives it out only when both are equal. Each time has its own copy of the
+/// parameter set, because a wrong number there would make both signatures wrong in the same way.
+// @lat: [[overview#The post-quantum algorithms#SLH-DSA#The signer makes each signature twice]]
+@inline(never)
+priv fn slh_sign_twice<P: SlhSet>(key: [u8], message: [[u8]], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+    let again: Vec<u8> = Vec.filled(out.len(), 0u8)
+    slh_sign(P.params(), key, message, randomness, mut out)
+    slh_sign(P.params(), key, message, randomness, mut again.view_of_mut())
+    slh_compare(mut out, mut again)?
+}
+
+/// Refuses two signatures that differ, and leaves zeros in both. A wrong signature can let others forge more of
+/// them, also when it is valid.
+priv fn slh_compare(mut out: [u8], mut again: [u8]) fails { noble_blood.core.Error } requires out.len == again.len {
+    defer noble_blood.core.wipe(mut again)
+    let difference = 0u8
+    for i in 0..out.len() { difference = difference | (out[i] ^ again[i]) }
+    if !declassify(std.crypto.ct_is_zero_u64(difference.to_u64())) {
+        noble_blood.core.wipe(mut out)
+        fail .SigningFailed
+    }
+}
+
+/// Algorithm 19 of FIPS 205. The message is in parts.
+@inline(never)
+priv fn slh_sign(p: SlhParams, key: [u8], message: [[u8]], randomness: [u8], mut out: [u8]) {
+    let secret = key[0..p.n]
+    let public_seed = key[2 * p.n..3 * p.n]
+    let hasher = slh_hasher(p, public_seed)
+    let root = [0u8; 32]
+    slh_layer_root(hasher, secret, SlhAddress { layer: p.layers - 1 }, mut root[0..p.n])
+
+    let extra = if randomness.len() == 0 { public_seed } else { randomness }
+    slh_hash_randomness(p, key[p.n..2 * p.n], extra, message, mut out[0..p.n])
+    let digest = slh_hash_message(p, out[0..p.n], public_seed, root[0..p.n], message)
+    // Everybody computes this digest from the signature, the message, and the public key.
+    declassify_bytes(mut digest)
+    let (tree, leaf) = slh_position(p, digest)
+
+    let node = [0u8; 32]
+    let start = p.n + slh_fors_len(p)
+    slh_fors_sign(hasher, secret, SlhAddress { tree, pair: leaf }, digest, mut out[p.n..start], mut node[0..p.n])
+    for layer in 0..p.layers {
+        let end = start + slh_layer_len(p)
+        let digits = slh_digits(node[0..p.n])
+        slh_layer_sign(hasher, secret, SlhAddress { layer, tree }, leaf, digits[0..slh_chains(p)], mut out[start..end], mut node[0..p.n])
+        leaf = tree & ((1 << p.height) - 1)
+        tree = tree >> p.height
+        start = end
+    }
+}
+
+/// Algorithm 20 of FIPS 205. Everything here is public. It takes only the right lengths.
+priv fn slh_verify(p: SlhParams, public_key: [u8], message: [[u8]], signature: [u8]) -> bool {
+    let public_seed = public_key[0..p.n]
+    let public_root = public_key[p.n..2 * p.n]
+    let hasher = slh_hasher(p, public_seed)
+    let digest = slh_hash_message(p, signature[0..p.n], public_seed, public_root, message)
+    let (tree, leaf) = slh_position(p, digest)
+
+    let node = [0u8; 32]
+    let start = p.n + slh_fors_len(p)
+    slh_fors_root(hasher, SlhAddress { tree, pair: leaf }, digest, signature[p.n..start], mut node[0..p.n])
+    for layer in 0..p.layers {
+        let end = start + slh_layer_len(p)
+        let digits = slh_digits(node[0..p.n])
+        slh_layer_climb(hasher, SlhAddress { layer, tree, pair: leaf }, digits[0..slh_chains(p)], signature[start..end], mut node[0..p.n])
+        leaf = tree & ((1 << p.height) - 1)
+        tree = tree >> p.height
+        start = end
+    }
+    node[0..p.n] == public_root
+}
+
+/// Makes the bytes public, one bit at a time through [[declassify]].
+priv fn declassify_bytes(mut bytes: [u8]) {
+    for i in 0..bytes.len() {
+        let public = 0u8
+        for bit in 0u8..8 {
+            if declassify(((bytes[i] >> bit) & 1).to_u64()) { public = public | (1 << bit) }
+        }
+        bytes[i] = public
+    }
+}

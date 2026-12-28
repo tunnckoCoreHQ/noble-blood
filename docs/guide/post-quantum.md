@@ -1,12 +1,14 @@
 ---
-description: X-Wing and ML-KEM, how two sides agree on a secret, and what a forged ciphertext gives
+description: X-Wing and ML-KEM, how two sides agree on a secret, what a forged ciphertext gives, and signatures with SLH-DSA
 ---
 
 # Post-quantum
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble_blood.pq` lets two sides agree on a shared secret even when others read everything that they send. The algorithms are made to hold also against an attacker with a large quantum computer. Each one is a type for the functions of [noble_blood.core](interfaces.md#key-encapsulation).
+The package `noble_blood.pq` lets two sides agree on a shared secret even when others read everything that they send. It also [signs](#signatures). The algorithms are made to hold also against an attacker with a large quantum computer. Each one is a type for the functions of [noble_blood.core](interfaces.md).
+
+## Key encapsulation
 
 | Type | Secret key | Public key | Ciphertext | Specification |
 | --- | --- | --- | --- | --- |
@@ -67,7 +69,7 @@ Until then, send nothing that depends on the secret, and tell the sender only th
 
 ## Whose public key it is
 
-Nothing here proves who made a public key or a ciphertext. Somebody between the two sides can replace the public key with their own, and read everything. So get the public key over a way that you trust, or check a [signature](curves.md) over it.
+A key encapsulation does not prove who made a public key or a ciphertext. Somebody between the two sides can replace the public key with their own, and read everything. So get the public key over a way that you trust, or check a [signature](#signatures) over it.
 
 Who gets the secret key later can read every ciphertext that was made for it. Make a new key for each connection when that matters, and wipe it afterwards.
 
@@ -83,12 +85,76 @@ These errors depend only on bytes that everybody can see:
 
 - **The secret key of ML-KEM is the seed,** `d` and then `z` in the words of FIPS 203. Some libraries store the longer decapsulation key of 1632, 2400, or 3168 bytes. This library does not take it, and the seed cannot be computed from it.
 - **The secret key of X-Wing is the seed of 32 bytes** of the draft.
-- **Public keys and ciphertexts** have the bytes of the specification. In X-Wing, the part of ML-KEM-768 comes first, and then the 32 bytes of X25519.
+- **The secret key of SLH-DSA is `SK.seed`, `SK.prf`, and `PK.seed`** in the words of FIPS 205. The key of the standard has `PK.root` after them. To use such a key here, take its first three quarters. To get it back, add the second half of the public key.
+- **Public keys, ciphertexts, and signatures** have the bytes of the specification. In X-Wing, the part of ML-KEM-768 comes first, and then the 32 bytes of X25519.
 
 An encapsulation takes 32 random bytes in ML-KEM and 64 in X-Wing. Who knows them knows the shared secret. So `encapsulate` asks your source for them and wipes them, and you never hold them.
+
+## Signatures
+
+SLH-DSA of [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) signs with nothing but a hash. When the hash holds, so do the signatures. But the signatures are large, and it takes long to make one.
+
+```rust
+pub fn sign_and_verify(message: [u8]) -> bool needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+    let key = noble_blood.core.SecretKey.generate<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>>({ n => std.sys.Random.bytes(n)? })?
+    defer key.wipe()
+
+    let public = noble_blood.core.public_key(key)
+    let randomness = std.sys.Random.bytes(16)?
+    let signature = noble_blood.core.sign_with_randomness(key, message, randomness.view_of())?
+    noble_blood.core.verify<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>>(public.view_of(), message, signature.view_of())
+}
+```
+
+The type `SlhDsa` takes one of twelve parameter sets. The number is the strength in bits, `s` has small signatures, and `f` signs fast. Each has a version with SHA-2 and one with SHAKE256, which have the same lengths:
+
+| Parameter set | Secret key | Public key | Signature | Randomness |
+| --- | --- | --- | --- | --- |
+| `Sha2_128s`, `Shake_128s` | 48 bytes | 32 bytes | 7856 bytes | 16 bytes |
+| `Sha2_128f`, `Shake_128f` | 48 bytes | 32 bytes | 17088 bytes | 16 bytes |
+| `Sha2_192s`, `Shake_192s` | 72 bytes | 48 bytes | 16224 bytes | 24 bytes |
+| `Sha2_192f`, `Shake_192f` | 72 bytes | 48 bytes | 35664 bytes | 24 bytes |
+| `Sha2_256s`, `Shake_256s` | 96 bytes | 64 bytes | 29792 bytes | 32 bytes |
+| `Sha2_256f`, `Shake_256f` | 96 bytes | 64 bytes | 49856 bytes | 32 bytes |
+
+These are the times in milliseconds, on one core of an AMD Ryzen 5 5625U, which has instructions for SHA-256:
+
+| Set | Public key, SHA-2 | Sign, SHA-2 | Verify, SHA-2 | Public key, SHAKE | Sign, SHAKE | Verify, SHAKE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `128s` | 26 | 460 | 0.2 | 95 | 1700 | 0.7 |
+| `128f` | 0.4 | 21 | 0.6 | 1.4 | 70 | 1.9 |
+| `192s` | 41 | 920 | 0.4 | 136 | 2800 | 1.0 |
+| `192f` | 0.6 | 36 | 0.9 | 2.2 | 117 | 3.0 |
+| `256s` | 26 | 770 | 0.5 | 89 | 2400 | 1.5 |
+| `256f` | 1.6 | 72 | 0.9 | 5.7 | 245 | 2.9 |
+
+- **Take an `s` set** when somebody signs seldom and many verify or store the signatures, such as for a release of a program. It also verifies faster.
+- **Take an `f` set** when signing has to be quick.
+- **Take SHA-2** when the processor has instructions for it, because it is faster there.
+
+The message can have any length. A signature is over the whole message, so do not hash it first.
+
+### Extra randomness
+
+The function `sign` gives the same signature each time. FIPS 205 allows that, and its default is extra randomness, which `sign_with_randomness` takes. It makes errors of the computer and measurements of its power use harder to exploit. Use it when you have a source of random bytes. A bad source does not make the signature weaker than the one of `sign`.
+
+### When the computer makes an error
+
+One wrong bit in memory while signing can give a signature that lets others forge more of them, and `verify` can call it valid. So the signer makes each signature twice and compares the two. When they differ, you get `SigningFailed` and no signature. The times above have both.
+
+It does not find a secret key or a message that was already wrong before the call. It also does not find an error that is the same both times, such as one that stays in the memory of the program, and such a signature can still let others forge.
+
+### What verify refuses
+
+The function `verify` is true only for the exact message, public key, and parameter set. It is false for a wrong length and for every changed bit, and it never fails.
+
+### What it does not do
+
+- **No context.** FIPS 205 lets a signer add a context of up to 255 bytes. Here it is always empty, so a signature with another one is refused.
+- **No signature of a digest.** The version "HashSLH-DSA" is not here, and its signatures are refused.
 
 ## Secrets in memory
 
 The type `SharedSecret` must end in `wipe()` on every path, or the code does not compile, like a [secret key](interfaces.md#secret-keys). The library wipes the keys that it derives, and the stack that it used. Registers are not wiped, and a trap ends the program without a wipe.
 
-Each call needs about 64 KB of stack, and about 130 KB in a build with `--dev`.
+Each call needs about 64 KB of stack, and about 130 KB in a build with `--dev`. Signing with SLH-DSA also takes up to 600 KB of the heap and a copy of the message.
