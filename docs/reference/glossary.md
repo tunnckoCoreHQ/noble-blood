@@ -17,7 +17,7 @@ The code that runs an algorithm underneath the API: the native `std.crypto` of B
 _Avoid_: Backend, provider, engine
 
 **Interface**:
-A trait of `noble.core` that says what every algorithm of one kind supplies, such as `Hash` and `Signer`.
+A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash` and `Signer`.
 _Avoid_: Protocol, contract
 
 **Digest**:

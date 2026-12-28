@@ -1,8 +1,8 @@
-namespace noble.hashes
+namespace noble_blood.hashes
 
 struct HkdfVector { id: u64, input_key: str, salt: str, info: str, out: str }
 
-fn check_hkdf<H: noble.core.Hash>(vectors: [HkdfVector]) needs { std.r#test.Asserts } fails { std.Malformed, noble.core.Error } {
+fn check_hkdf<H: noble_blood.core.Hash>(vectors: [HkdfVector]) needs { std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
     for v in vectors {
         let want = hex(v.out)?
         let out = hkdf<H>(hex(v.salt)?.view_of(), hex(v.input_key)?.view_of(), hex(v.info)?.view_of(), want.len())?
@@ -54,25 +54,25 @@ test "HKDF gives the keys of Wycheproof" {
 }
 
 test "HKDF refuses the invalid test vectors of Wycheproof, which ask for one byte too many" {
-    assert (try hkdf<Sha256>(hex("d5efc88adf3d5afc970284aab51690bdfedfa40be98e374efa3060ccf97fc650")?.view_of(), hex("db89f54af757f8c7e57248a1718105b1")?.view_of(), hex("134f085797b1ae2e")?.view_of(), 8161)).err() == .Some(noble.core.Error.OutputTooLong { max: 8160, got: 8161 })
-    assert (try hkdf<Sha256>(hex("32aaa81e238e101845eb2698ee271b9bbb832fc5c94f426fb65dbef3fd267dc1")?.view_of(), hex("b9e48330280338d38dc0d52493d0c83c2f705e73")?.view_of(), hex("8c5bce0a3200271a")?.view_of(), 8161)).err() == .Some(noble.core.Error.OutputTooLong { max: 8160, got: 8161 })
-    assert (try hkdf<Sha256>(hex("b1d1b4ab7025f412dd46fedd0b9ae1c82d45796f1d9ec7ed9ae2c5c6cf9adad8")?.view_of(), hex("ec106ebf89b6f25180d59b38861f2ad71b68957dc19098dbccffe888b67eebe6")?.view_of(), hex("37f1b3e4f615a76f")?.view_of(), 8161)).err() == .Some(noble.core.Error.OutputTooLong { max: 8160, got: 8161 })
-    assert (try hkdf<Sha384>(hex("519ba8ec8bbccca06a7dbb54ea2dd6fc7074a7caa700101092272ec85113d0fff39a32d960d4ccc4990a3467ec935bd8")?.view_of(), hex("2ea7f38feeb05b81dcae938af2f8e5ab")?.view_of(), hex("7bd521a6fc9c4e24")?.view_of(), 12241)).err() == .Some(noble.core.Error.OutputTooLong { max: 12240, got: 12241 })
-    assert (try hkdf<Sha384>(hex("d9d493c21b80bdbb684b78b28baf39121416f8ca40c51f03039e700156a49e43e50f8f2b186b479bcc353ff2405f4b70")?.view_of(), hex("66683e47d2c3961c3000dc31c5a91dacd6fe40b4")?.view_of(), hex("ce8a7506d996c474")?.view_of(), 12241)).err() == .Some(noble.core.Error.OutputTooLong { max: 12240, got: 12241 })
-    assert (try hkdf<Sha384>(hex("c1ad98d3e98fc97d906d738b215ffc82c3c921b87d7bf0af200b9eb97ff29f5831f4f8355589b4a1c8285a9980e743c3")?.view_of(), hex("1af5bad5973f44912d10a573d3f49e682f850453121e71d4d63bdc990951fcff")?.view_of(), hex("68bc905009adcbbe")?.view_of(), 12241)).err() == .Some(noble.core.Error.OutputTooLong { max: 12240, got: 12241 })
-    assert (try hkdf<Sha512>(hex("c4aed79aa346a7914b43668ddc839a249652dcf11b8aa051bcd1796d1ef5e5f766380b4349333359a1177d0c082b1f0de90bdff1fb60646ede4f08a2b1f63786")?.view_of(), hex("68563b0e902eb3cc65fbf7f115845b12")?.view_of(), hex("b0aaceb3b0b8c885")?.view_of(), 16321)).err() == .Some(noble.core.Error.OutputTooLong { max: 16320, got: 16321 })
-    assert (try hkdf<Sha512>(hex("4e9cdbfe449915347ce68713d9715cf8d0b255323310b086b9f49cc19c37107aae89cc732ea70cd0d7ab5dbb77fda8f5f6e081de737d8675db5373d8fa34b327")?.view_of(), hex("b20178d1f3663371d5d347d7aded2fbce4a9c17d")?.view_of(), hex("02f69f053fbe2102")?.view_of(), 16321)).err() == .Some(noble.core.Error.OutputTooLong { max: 16320, got: 16321 })
-    assert (try hkdf<Sha512>(hex("64600a75d1efe1f475218428fe0f93cbb935e5e3023b09a75fb422f5b1ad6865e2bee1d77943583337354e507eb5bb43c532bb4072d88428d73f72d9e5f3e83d")?.view_of(), hex("27d5dad26540e3f65798c7b74b9157fe3593a5ab618648713d7d28df3c7c9c0c")?.view_of(), hex("3d9732f5268f673d")?.view_of(), 16321)).err() == .Some(noble.core.Error.OutputTooLong { max: 16320, got: 16321 })
+    assert (try hkdf<Sha256>(hex("d5efc88adf3d5afc970284aab51690bdfedfa40be98e374efa3060ccf97fc650")?.view_of(), hex("db89f54af757f8c7e57248a1718105b1")?.view_of(), hex("134f085797b1ae2e")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
+    assert (try hkdf<Sha256>(hex("32aaa81e238e101845eb2698ee271b9bbb832fc5c94f426fb65dbef3fd267dc1")?.view_of(), hex("b9e48330280338d38dc0d52493d0c83c2f705e73")?.view_of(), hex("8c5bce0a3200271a")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
+    assert (try hkdf<Sha256>(hex("b1d1b4ab7025f412dd46fedd0b9ae1c82d45796f1d9ec7ed9ae2c5c6cf9adad8")?.view_of(), hex("ec106ebf89b6f25180d59b38861f2ad71b68957dc19098dbccffe888b67eebe6")?.view_of(), hex("37f1b3e4f615a76f")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
+    assert (try hkdf<Sha384>(hex("519ba8ec8bbccca06a7dbb54ea2dd6fc7074a7caa700101092272ec85113d0fff39a32d960d4ccc4990a3467ec935bd8")?.view_of(), hex("2ea7f38feeb05b81dcae938af2f8e5ab")?.view_of(), hex("7bd521a6fc9c4e24")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
+    assert (try hkdf<Sha384>(hex("d9d493c21b80bdbb684b78b28baf39121416f8ca40c51f03039e700156a49e43e50f8f2b186b479bcc353ff2405f4b70")?.view_of(), hex("66683e47d2c3961c3000dc31c5a91dacd6fe40b4")?.view_of(), hex("ce8a7506d996c474")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
+    assert (try hkdf<Sha384>(hex("c1ad98d3e98fc97d906d738b215ffc82c3c921b87d7bf0af200b9eb97ff29f5831f4f8355589b4a1c8285a9980e743c3")?.view_of(), hex("1af5bad5973f44912d10a573d3f49e682f850453121e71d4d63bdc990951fcff")?.view_of(), hex("68bc905009adcbbe")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
+    assert (try hkdf<Sha512>(hex("c4aed79aa346a7914b43668ddc839a249652dcf11b8aa051bcd1796d1ef5e5f766380b4349333359a1177d0c082b1f0de90bdff1fb60646ede4f08a2b1f63786")?.view_of(), hex("68563b0e902eb3cc65fbf7f115845b12")?.view_of(), hex("b0aaceb3b0b8c885")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
+    assert (try hkdf<Sha512>(hex("4e9cdbfe449915347ce68713d9715cf8d0b255323310b086b9f49cc19c37107aae89cc732ea70cd0d7ab5dbb77fda8f5f6e081de737d8675db5373d8fa34b327")?.view_of(), hex("b20178d1f3663371d5d347d7aded2fbce4a9c17d")?.view_of(), hex("02f69f053fbe2102")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
+    assert (try hkdf<Sha512>(hex("64600a75d1efe1f475218428fe0f93cbb935e5e3023b09a75fb422f5b1ad6865e2bee1d77943583337354e507eb5bb43c532bb4072d88428d73f72d9e5f3e83d")?.view_of(), hex("27d5dad26540e3f65798c7b74b9157fe3593a5ab618648713d7d28df3c7c9c0c")?.view_of(), hex("3d9732f5268f673d")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
 }
 
 test "hkdf_expand refuses a key that is shorter than the digest" {
     let refused = try hkdf_expand<Sha256>([7u8; 31], [], 32)
-    assert refused.err() == .Some(noble.core.Error.WrongLength { want: 32, got: 31 })
+    assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
     assert hkdf_expand<Sha256>([7u8; 32], [], 32)?.len() == 32
     assert hkdf_expand<Sha256>([7u8; 33], [], 32)?.len() == 32
 }
 
-fn check_lengths<H: noble.core.Hash>(native: |[u8], [u8], u64| -> Vec<u8>) fails { noble.core.Error } {
+fn check_lengths<H: noble_blood.core.Hash>(native: |[u8], [u8], u64| -> Vec<u8>) fails { noble_blood.core.Error } {
     let digest_len = H.digest_len()
     let key = std.rand.stream_bytes(1, digest_len)
     let info = std.rand.stream_bytes(2, 90)

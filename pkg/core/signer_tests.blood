@@ -1,4 +1,4 @@
-namespace noble.core
+namespace noble_blood.core
 
 @derive(Copy)
 struct Ed25519 {}

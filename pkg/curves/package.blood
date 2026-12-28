@@ -1,7 +1,7 @@
-/// `noble.curves`: signatures over elliptic curves.
+/// `noble_blood.curves`: signatures over elliptic curves.
 Package {
-    name: "noble.curves"
+    name: "noble_blood.curves"
     version: "0.0.0"
     caps: []
-    deps: [Dep { name: "noble.core", caps: [] }]
+    deps: [Dep { name: "noble_blood.core", caps: [] }]
 }

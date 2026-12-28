@@ -1,31 +1,31 @@
 /// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
-namespace noble.hashes
+namespace noble_blood.hashes
 
 /// Derives `len` bytes from the secret `input_key` with HKDF of RFC 5869. The caller wipes the result.
 ///
 /// Fails with `OutputTooLong` for more than 255 digests.
-pub fn hkdf<H: noble.core.Hash>(salt: [u8], input_key: [u8], info: [u8], len: u64) -> Vec<u8> fails { noble.core.Error } {
+pub fn hkdf<H: noble_blood.core.Hash>(salt: [u8], input_key: [u8], info: [u8], len: u64) -> Vec<u8> fails { noble_blood.core.Error } {
     let key = hkdf_extract<H>(salt, input_key)
     defer wipe(mut key)
     hkdf_expand<H>(key.view_of(), info, len)?
 }
 
 /// The first step of HKDF: one key of the length of the digest. An empty `salt` is the same as none.
-pub fn hkdf_extract<H: noble.core.Hash>(salt: [u8], input_key: [u8]) -> Vec<u8> {
+pub fn hkdf_extract<H: noble_blood.core.Hash>(salt: [u8], input_key: [u8]) -> Vec<u8> {
     hmac<H>(salt, input_key)
 }
 
 /// The second step of HKDF: `len` bytes from a `key` of [[hkdf_extract]].
 ///
 /// Fails with `WrongLength` for a `key` that is shorter than the digest, which RFC 5869 does not allow.
-pub fn hkdf_expand<H: noble.core.Hash>(key: [u8], info: [u8], len: u64) -> Vec<u8> fails { noble.core.Error } {
+pub fn hkdf_expand<H: noble_blood.core.Hash>(key: [u8], info: [u8], len: u64) -> Vec<u8> fails { noble_blood.core.Error } {
     let digest_len = H.digest_len()
     if key.len() < digest_len {
-        fail noble.core.Error.WrongLength { want: digest_len, got: key.len() }
+        fail noble_blood.core.Error.WrongLength { want: digest_len, got: key.len() }
     }
     let max = 255 * digest_len
     if len > max {
-        fail noble.core.Error.OutputTooLong { max, got: len }
+        fail noble_blood.core.Error.OutputTooLong { max, got: len }
     }
 
     let out: Vec<u8> = Vec.filled(len, 0u8)

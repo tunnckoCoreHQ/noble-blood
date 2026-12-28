@@ -6,7 +6,7 @@ description: The hashes, HMAC with its check, and HKDF
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble.hashes` has hash algorithms, and the functions that work with any of them. Each algorithm is a type for the interface [Hash](interfaces.md#hash) of `noble.core`.
+The package `noble_blood.hashes` has hash algorithms, and the functions that work with any of them. Each algorithm is a type for the interface [Hash](interfaces.md#hash) of `noble_blood.core`.
 
 | Type | Digest | Block | Specification |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ The package `noble.hashes` has hash algorithms, and the functions that work with
 
 ```rust
 pub fn digest(data: [u8]) -> Vec<u8> {
-    noble.core.hash<noble.hashes.Sha256>(data)
+    noble_blood.core.hash<noble_blood.hashes.Sha256>(data)
 }
 ```
 
@@ -40,7 +40,7 @@ HMAC of [RFC 2104](https://www.rfc-editor.org/rfc/rfc2104) gives an authenticati
 
 ```rust
 pub fn is_from_partner(key: [u8], message: [u8], code: [u8]) -> bool {
-    noble.hashes.verify_hmac<noble.hashes.Sha256>(key, message, code)
+    noble_blood.hashes.verify_hmac<noble_blood.hashes.Sha256>(key, message, code)
 }
 ```
 
@@ -59,8 +59,8 @@ HKDF of [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) derives keys from one
 | `hkdf_expand<H>(key, info, len)` | The second step: `len` bytes from a key of the first step |
 
 ```rust
-pub fn session_key(shared: [u8], salt: [u8]) -> Vec<u8> fails { noble.core.Error } {
-    noble.hashes.hkdf<noble.hashes.Sha256>(salt, shared, "my-app session", 32)?
+pub fn session_key(shared: [u8], salt: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+    noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>(salt, shared, "my-app session", 32)?
 }
 ```
 

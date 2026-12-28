@@ -1,6 +1,6 @@
 # Linear secret keys
 
-A secret key is `noble.core.SecretKey<S>`, a linear type over the algorithm `S`. The compiler refuses code that drops it, so a forgotten wipe does not compile, also in generic code.
+A secret key is `noble_blood.core.SecretKey<S>`, a linear type over the algorithm `S`. The compiler refuses code that drops it, so a forgotten wipe does not compile, also in generic code.
 
 Rejected were a plain type with a method to wipe it, and a function that lends the key to a closure. The first forgets silently. The second always wipes, but a key could then not live in a struct, and a closure in Blood cannot be stored.
 

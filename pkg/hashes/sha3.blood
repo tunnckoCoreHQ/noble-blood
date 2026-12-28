@@ -3,12 +3,12 @@
 /// The SHA-3 hashes of FIPS 202, and the older Keccak-256. The block length is the rate of the sponge,
 /// as FIPS 202 says for HMAC.
 // @lat: [[overview#The hashes]]
-namespace noble.hashes
+namespace noble_blood.hashes
 
 /// SHA3-224.
 pub struct Sha3_224 { priv state: std.crypto.Sha3_224 }
 
-impl noble.core.Hash for Sha3_224 {
+impl noble_blood.core.Hash for Sha3_224 {
     fn block_len() -> u64 { std.crypto.SHA3_224_RATE }
     fn digest_len() -> u64 { std.crypto.SHA3_224_LEN }
     fn start() -> Self { Sha3_224 { state: std.crypto.Sha3_224.new() } }
@@ -22,7 +22,7 @@ impl noble.core.Hash for Sha3_224 {
 /// SHA3-256.
 pub struct Sha3_256 { priv state: std.crypto.Sha3_256 }
 
-impl noble.core.Hash for Sha3_256 {
+impl noble_blood.core.Hash for Sha3_256 {
     fn block_len() -> u64 { std.crypto.SHA3_256_RATE }
     fn digest_len() -> u64 { std.crypto.SHA3_256_LEN }
     fn start() -> Self { Sha3_256 { state: std.crypto.Sha3_256.new() } }
@@ -36,7 +36,7 @@ impl noble.core.Hash for Sha3_256 {
 /// SHA3-384.
 pub struct Sha3_384 { priv state: std.crypto.Sha3_384 }
 
-impl noble.core.Hash for Sha3_384 {
+impl noble_blood.core.Hash for Sha3_384 {
     fn block_len() -> u64 { std.crypto.SHA3_384_RATE }
     fn digest_len() -> u64 { std.crypto.SHA3_384_LEN }
     fn start() -> Self { Sha3_384 { state: std.crypto.Sha3_384.new() } }
@@ -50,7 +50,7 @@ impl noble.core.Hash for Sha3_384 {
 /// SHA3-512.
 pub struct Sha3_512 { priv state: std.crypto.Sha3_512 }
 
-impl noble.core.Hash for Sha3_512 {
+impl noble_blood.core.Hash for Sha3_512 {
     fn block_len() -> u64 { std.crypto.SHA3_512_RATE }
     fn digest_len() -> u64 { std.crypto.SHA3_512_LEN }
     fn start() -> Self { Sha3_512 { state: std.crypto.Sha3_512.new() } }
@@ -64,7 +64,7 @@ impl noble.core.Hash for Sha3_512 {
 /// Keccak-256, the hash of Ethereum. It pads its input in another way than SHA3-256, so the digests differ.
 pub struct Keccak256 { priv state: std.crypto.Keccak256 }
 
-impl noble.core.Hash for Keccak256 {
+impl noble_blood.core.Hash for Keccak256 {
     fn block_len() -> u64 { std.crypto.KECCAK256_RATE }
     fn digest_len() -> u64 { std.crypto.KECCAK256_LEN }
     fn start() -> Self { Keccak256 { state: std.crypto.Keccak256.new() } }

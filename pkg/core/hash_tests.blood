@@ -1,4 +1,4 @@
-namespace noble.core
+namespace noble_blood.core
 
 struct Sha256 { priv state: std.crypto.Sha256 }
 

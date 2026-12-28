@@ -17,9 +17,9 @@ Inspired by the noble libraries. Not affiliated with Paul Miller, and not audite
 
 There is no release yet. These packages are on `master`:
 
-- `noble.core` has the interfaces for hashes and signatures, the secret key, and the errors that the other packages share.
-- `noble.curves` has signatures over elliptic curves: Ed25519.
-- `noble.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
+- `noble_blood.core` has the interfaces for hashes and signatures, the secret key, and the errors that the other packages share.
+- `noble_blood.curves` has signatures over elliptic curves: Ed25519.
+- `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
 
 The page [Install](docs/guide/install.md) says how to add it to a project, [Interfaces](docs/guide/interfaces.md) how to use it, [Curves](docs/guide/curves.md) what the signatures accept and refuse, and [Hashes](docs/guide/hashes.md) how to use HMAC and HKDF.
 

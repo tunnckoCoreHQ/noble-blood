@@ -1,5 +1,5 @@
 /// The test vectors of Ed25519, one on a line. They are data of other projects, see THIRD-PARTY-NOTICES.md.
-namespace noble.curves
+namespace noble_blood.curves
 
 /// RFC 8032, section 7.1, all five: name, secret key, public key, message, signature.
 /// https://www.rfc-editor.org/rfc/rfc8032#section-7.1

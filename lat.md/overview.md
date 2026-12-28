@@ -12,9 +12,9 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 
 | Part | What it is |
 | --- | --- |
-| `pkg/core` | The package `noble.core`: the interfaces, the secret key, and the errors that the other packages share. |
-| `pkg/curves` | The package `noble.curves`: signatures over elliptic curves, with Ed25519 as the only algorithm so far. |
-| `pkg/hashes` | The package `noble.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
+| `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
+| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves, with Ed25519 as the only algorithm so far. |
+| `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
 
@@ -26,13 +26,15 @@ Each comes in a pull request of its own. They are separate packages, because Blo
 
 ### The names of the packages
 
-Each package is named `noble.<folder>`, such as `noble.core` in `pkg/core`, and its namespace is the same.
+Each package is named `noble_blood.<folder>`, such as `noble_blood.core` in `pkg/core`, and its namespace is the same.
+
+The prefix is never only `noble`, because that name stands for the libraries of Paul Miller, and this repo has no part in them. It has an underscore, because a namespace cannot hold the hyphen of `noble-blood`.
 
 Blood reserves the name `core`. A package called `core` passes `blood check` in this workspace, but `blood pkg lock` refuses it in every project outside. Blood also lets a fetched package use only its own name as namespace, so all packages have the prefix.
 
 ## The core
 
-The package `noble.core` lets generic code work with any algorithm. A type names the algorithm, such as in `hmac<Sha256>(key, data)`.
+The package `noble_blood.core` lets generic code work with any algorithm. A type names the algorithm, such as in `hmac<Sha256>(key, data)`.
 
 ### The interfaces
 
@@ -70,13 +72,13 @@ It draws again only for `InvalidSecretKey`, at most 128 times. A source that giv
 
 The file [[pkg/core/error.blood]] has the one error type of the library, and the check that every fixed-size format needs.
 
-An error of `std.crypto` or of another package never reaches a user, so each package turns it into `noble.core.Error`. A new way to fail is a new case there.
+An error of `std.crypto` or of another package never reaches a user, so each package turns it into `noble_blood.core.Error`. A new way to fail is a new case there.
 
 A signature that is not valid is no error: `verify` answers false for it, for a wrong length, and for malformed bytes. So a caller cannot mistake a failure for a valid signature.
 
 ## The curves
 
-The package `noble.curves` has a folder for each curve, such as `pkg/curves/ed25519`, with its code, its tests, and its test vectors. All of them share the namespace `noble.curves`, so a private name carries the name of its curve.
+The package `noble_blood.curves` has a folder for each curve, such as `pkg/curves/ed25519`, with its code, its tests, and its test vectors. All of them share the namespace `noble_blood.curves`, so a private name carries the name of its curve.
 
 What two curves share goes to the root of the package, once the second one needs it.
 
@@ -96,7 +98,7 @@ A non-canonical public key has no vector that shows its check alone. Every such 
 
 ## The hashes
 
-The package `noble.hashes` has the adapters in [[pkg/hashes/sha2.blood]] and [[pkg/hashes/sha3.blood]], which run the native `std.crypto`. HMAC and HKDF are our own code over the interface `Hash`, so they work with a hash of any package.
+The package `noble_blood.hashes` has the adapters in [[pkg/hashes/sha2.blood]] and [[pkg/hashes/sha3.blood]], which run the native `std.crypto`. HMAC and HKDF are our own code over the interface `Hash`, so they work with a hash of any package.
 
 An adapter checks the length of `out` itself. The native function takes a longer one too and fills only its start, but [[pkg/core/hash.blood]] promises a trap.
 
