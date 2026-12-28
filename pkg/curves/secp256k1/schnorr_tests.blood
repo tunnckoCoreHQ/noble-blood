@@ -73,13 +73,22 @@ test "a Schnorr signature that is not valid does not leave the signer" {
     assert out == [0u8; 64]
 }
 
-/// A signature with such a number and a public key that fits it are unknown, so the test vectors do not
-/// show these two checks alone. Here the point of the owner is picked to fit, and only the bytes of its
-/// public key do not.
-test "a Schnorr signature with a number that is not reduced is refused, also when the equation holds" {
+/// The point of an owner whose equation holds for the signature, as if `r` and `s` were reduced. The nonce
+/// point has x = 1, and `s` is 5. Nobody knows the secret key of the owner.
+fn bip340_fitting_owner(e: Modular<Secp256k1N>) -> Secp256k1Point fails { std.Malformed } {
     let nonce_point = secp256k1_point("020000000000000000000000000000000000000000000000000000000000000001")?
     let opposite = Secp256k1Point { x: modular_copy(nonce_point.x), y: modular_negate(nonce_point.y), z: modular_one() }
-    let sum = secp256k1_add(secp256k1_mul(secp256k1_generator(), secp256k1_scalar("0000000000000000000000000000000000000000000000000000000000000005")?), opposite)
+    let s = secp256k1_scalar("0000000000000000000000000000000000000000000000000000000000000005")?
+    let sum = secp256k1_add(secp256k1_mul(secp256k1_generator(), s), opposite)
+    let (x, y) = secp256k1_affine(secp256k1_mul(sum, modular_inverse(e)))
+    Secp256k1Point { x, y, z: modular_one() }
+}
+
+/// Such a signature for a known public key is not public, so the test vectors do not show these two
+/// checks alone.
+test "a Schnorr signature with a number that is not reduced is refused, also when the equation holds" {
+    let e = secp256k1_scalar("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+    let owner = bip340_fitting_owner(e)?
 
     // The first line has r = 1 and s = 5. The others add the prime of the curve to r, or its order to s.
     for (signature, valid) in [
@@ -87,9 +96,17 @@ test "a Schnorr signature with a number that is not reduced is refused, also whe
         ("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc300000000000000000000000000000000000000000000000000000000000000005", 0u64),
         ("0000000000000000000000000000000000000000000000000000000000000001fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364146", 0u64),
     ] {
-        let bytes = std.text.from_hex(signature)?
-        let e = bip340_challenge(bytes.view_of()[0..32], [0u8; 32], [1, 2, 3])
-        let owner = secp256k1_mul(sum, modular_inverse(e))
-        assert bip340_matches(owner, [0u8; 32], [1, 2, 3], bytes.view_of()) == valid
+        assert bip340_equation_holds(owner, e, std.text.from_hex(signature)?.view_of()) == valid
     }
+}
+
+/// With a changed byte of the public key, the signer makes a wrong `e` that fits its own equation. That
+/// signature and the correct one of the same message give the secret key away.
+test "the check of the Schnorr signer refuses a public key that is not the one of its point" {
+    let signature = std.text.from_hex("00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000005")?
+    let changed = [0u8; 32]
+    let e = bip340_challenge(signature.view_of()[0..32], changed, [1, 2, 3])
+    let owner = bip340_fitting_owner(e)?
+    assert bip340_equation_holds(owner, e, signature.view_of()) == 1
+    assert bip340_matches(owner, changed, [1, 2, 3], signature.view_of()) == 0
 }

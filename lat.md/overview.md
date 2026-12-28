@@ -122,7 +122,7 @@ The type in [[pkg/curves/secp256k1/schnorr.blood]] follows BIP 340 byte for byte
 
 A key and a nonce stand for the point with the even `y`. One function, `bip340_even_y`, makes the point and negates the scalar for both. It selects and never branches, because the parity before that is a secret of the signer.
 
-BIP 340 leaves the length of the message free since 2022, and so do we. A type for a digest would add nothing, because a digest is only a message of 32 bytes.
+BIP 340 leaves the length of the message free, and so do we. A type for a digest would add nothing, because a digest is only a message of 32 bytes.
 
 ##### The signer checks its signature
 
@@ -132,8 +132,9 @@ Without extra randomness the nonce depends only on the key and the message. So w
 
 - **It costs about two times the time.** Signing alone makes two multiplications of a point, and the check two more. Correct comes before fast here.
 - **It is the check of `verify`.** Both call `bip340_matches`, which does not branch, because the signer runs it before the signature is public.
+- **It compares the public key with its point.** The signer has both already, and only `verify` makes the point from the bytes. Without the comparison, a changed bit in the bytes gives a wrong `e` that fits its own signature.
 - **It also covers the nonce zero,** which BIP 340 refuses. The point is then neutral, and the check fails.
-- **It does not cover every error.** The public key comes from the same computation, and an error in the secret key itself gives a valid signature of another key.
+- **It does not cover every error.** When the message changes in memory after the nonce is made, the signature is valid for the changed message. Together with one of the original message it gives the key away. Extra randomness prevents that, because the nonces then differ.
 
 ECDSA has no such check. Neither RFC 6979 nor SEC 1 asks for it.
 
@@ -171,7 +172,7 @@ The same search after a Schnorr signature found nothing either. There the wipes 
 
 The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomness, and the sums of points, two files of Wycheproof, and all vectors of BIP 340.
 
-No public vector shows alone that Schnorr refuses an `r` at or above the prime or an `s` at or above the order. A test picks the point of the owner to fit, which only the inner function allows.
+No public vector shows alone that Schnorr refuses an `r` at or above the prime or an `s` at or above the order. A test picks the point of the owner to fit a chosen `e`, which only the inner function allows.
 
 An implementation that replaces this one has to pass all 11 files `ecdsa_secp256k1_*` of Wycheproof first. The files with DER count only where the signature is valid DER with numbers of at most 32 bytes, because we have no DER.
 

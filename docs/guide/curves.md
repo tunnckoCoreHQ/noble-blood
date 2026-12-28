@@ -110,7 +110,7 @@ The public key is not the one of ECDSA, which has one byte more in front. A secr
 
 The function `sign` uses 32 zero bytes as the extra randomness, which BIP 340 allows. So the same input always gives the same signature. BIP 340 recommends fresh randomness when you have it, so prefer `sign_with_randomness`. A bad source of randomness there does not make the signature weaker than one of `sign`.
 
-Both functions check the new signature as `verify` does before they give it to you. When the computer made an error, they fail with `SigningFailed`, because a wrong signature can give the secret key away.
+Both functions check the new signature as `verify` does before they give it to you. When the check fails, the computer made an error, and they fail with `SigningFailed`, because a wrong signature can give the secret key away. The check does not find every error, and `sign_with_randomness` protects better against the rest.
 
 Use one secret key for one purpose. When the same key signs messages of different kinds, put a fixed prefix for each kind in front, or a signature for one can count for another.
 
