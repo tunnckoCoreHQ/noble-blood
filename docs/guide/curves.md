@@ -123,7 +123,16 @@ The public key is not the one of ECDSA, which has one byte more in front. A secr
 
 The function `sign` uses 32 zero bytes as the extra randomness, which BIP 340 allows. So the same input always gives the same signature. BIP 340 recommends fresh randomness when you have it, so prefer `sign_with_randomness`. A bad source of randomness there does not make the signature weaker than one of `sign`.
 
-Both functions check the new signature as `verify` does before they give it to you. When the check fails, the computer made an error, and they fail with `SigningFailed`, because a wrong signature can give the secret key away. The check does not find every error, and `sign_with_randomness` protects better against the rest.
+Both functions check the new signature before they give it to you. When the check fails, the computer made an error, and they fail with `SigningFailed`, because a wrong signature can give the secret key away. The check makes the public key and the nonce again from your secret key, message, and randomness, and then does what `verify` does.
+
+| Wrong bit in memory | Result |
+| --- | --- |
+| In the nonce, in `r`, or in `s`, while it signs | `SigningFailed` |
+| In the secret key, the message, or the randomness, after the first read | `SigningFailed` when it changes the signature |
+| In the secret key, the message, or the randomness, before the first read | A valid signature for the changed input. It does not give the key away. |
+| In the signature, after the check read it | You get the wrong signature. It does not give the key away. |
+
+The check finds one error, not every combination of two. To find a secret key that changed before, call `verify` with a public key that you stored.
 
 Use one secret key for one purpose. When the same key signs messages of different kinds, put a fixed prefix for each kind in front, or a signature for one can count for another.
 

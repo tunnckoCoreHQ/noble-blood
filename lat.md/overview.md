@@ -150,11 +150,20 @@ BIP 340 recommends that a signer verifies its signature before it gives it out, 
 
 Without extra randomness the nonce depends only on the key and the message. So who gets one correct and one wrong signature of the same message, after an error in the hash `e`, can compute the secret key. It takes one error of the computer, and the caller cannot see it.
 
-- **It costs about two times the time.** Signing alone makes two multiplications of a point, and the check two more. Correct comes before fast here.
-- **It is the check of `verify`.** Both call `bip340_matches`, which does not branch, because the signer runs it before the signature is public.
-- **It compares the public key with its point.** The signer has both already, and only `verify` makes the point from the bytes. Without the comparison, a changed bit in the bytes gives a wrong `e` that fits its own signature.
+BIP 340 asks only for the verification, and that is not enough. A bit of the nonce that changes before its first use gives a valid signature, and so does a message that changes after the nonce is made. Each of them gives the key away next to the correct signature.
+
+So the function `bip340_is_right` takes only the nonce and the signature from the signer, and makes the rest again:
+
+- **The public key.** It comes from the bytes of the secret key, not from the number that signed. Else a wrong key would fit its own signature.
+- **The nonce.** The check hashes the key, the message, and the randomness again, and compares. It does not make the point of the nonce again, so it accepts the nonce and its negation. The verification refuses the wrong one of the two, because its point has the odd `y`.
+- **The challenge.** It comes from the message and the public key of the check.
+
+The verification itself is `bip340_matches`, the same as in `verify`. It does not branch, and it wipes `s` and the last point, because a wrong `s` is a secret.
+
+- **It costs about 2.5 times the time.** Signing alone makes two multiplications of a point, and the check three more. Correct comes before fast here.
 - **It also covers the nonce zero,** which BIP 340 refuses. The point is then neutral, and the check fails.
-- **It does not cover every error.** When the message changes in memory after the nonce is made, the signature is valid for the changed message. Together with one of the original message it gives the key away. A bit of the nonce that changes before its first use does the same. Extra randomness prevents both, because the nonces then differ.
+- **It does not find an input that was wrong from the start.** A secret key or a message that changed before both reads gives a valid signature for that input. Its nonce is another one too, so it gives nothing away.
+- **It does not cover two errors at once,** such as one in the signature and one in the result of the check.
 
 #### The arithmetic
 
@@ -180,11 +189,11 @@ The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the on
 
 Each secret with a name has a wipe that runs on every path. The compiler also keeps values without a name on the stack, so `secp256k1_wipe_stack` overwrites 16 KB there afterwards.
 
-In a build with `--dev`, ECDSA uses at most 11 KB of it and Schnorr 14 KB. A release uses less than 5 KB for each.
+In a build with `--dev`, ECDSA uses at most 11 KB of it and Schnorr 7 KB. A release uses less than 5 KB for each.
 
 A test sees that a wipe leaves zeros, but not that a function calls it. So we searched the memory of a release build after it signed. We looked for the key, the nonce, its inverse, the states of RFC 6979, and the last points, and found none. The points and the products of the check were not there either, and nothing was left after a signature that failed. Without the wipe of the stack, the refused `s` was there, which can give the key away.
 
-The same search after a Schnorr signature found nothing. There the wipes of the names alone are enough, and so is the wipe of the stack alone. Without both, the key and the nonce were there.
+The same search after a Schnorr signature found nothing, also after one that failed. There the wipe of the stack alone is enough. The wipes of the names alone are not: the key and the nonce were still there.
 
 #### The test vectors of secp256k1
 

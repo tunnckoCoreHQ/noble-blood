@@ -100,13 +100,59 @@ test "a Schnorr signature with a number that is not reduced is refused, also whe
     }
 }
 
-/// With a changed byte of the public key, the signer makes a wrong `e` that fits its own equation. That
-/// signature and the correct one of the same message give the secret key away.
-test "the check of the Schnorr signer refuses a public key that is not the one of its point" {
-    let signature = std.text.from_hex("00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000005")?
-    let changed = [0u8; 32]
-    let e = bip340_challenge(signature.view_of()[0..32], changed, [1, 2, 3])
-    let owner = bip340_fitting_owner(e)?
-    assert bip340_equation_holds(owner, e, signature.view_of()) == 1
-    assert bip340_matches(owner, changed, [1, 2, 3], signature.view_of()) == 0
+/// Each line is a signature that a signer makes after one wrong bit. The ones with a wrong nonce or a wrong
+/// key are valid for some public key, and `sound` is what the check has to say.
+test "the check of the Schnorr signer refuses a wrong nonce, key, public key, message, r, and s" {
+    let (messages, odd, even) = ([[1u8, 2, 3], [1u8, 2, 4], [1u8, 2, 5], [1u8, 2, 6]], 0u64, 0u64)
+    let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+    let (d, _) = secp256k1_read_scalar(secret.view_of())
+
+    for message in messages {
+        for (wrong, sound) in [
+            ("nothing", 1u64), ("the nonce", 0u64), ("the nonce after its point", 0u64), ("the key", 0u64), ("the key after its point", 0u64),
+            ("the public key", 0u64), ("the message", 0u64), ("the message after the nonce", 0u64), ("r", 0u64), ("s", 0u64),
+        ] {
+            let used_d = modular_copy(d)
+            if wrong == "the key" { used_d.limbs[1] = used_d.limbs[1] ^ 4 }
+            let (key, owner) = bip340_even_y(used_d)
+            if wrong == "the key after its point" { key.limbs[1] = key.limbs[1] ^ 4 }
+            if wrong == "the public key" { owner.x.limbs[1] = owner.x.limbs[1] ^ 4 }
+
+            let used = message
+            if wrong == "the message" { used[1] = used[1] ^ 4 }
+            let candidate = bip340_nonce(key, owner, used, [])
+            if wrong == "the message after the nonce" { used[1] = used[1] ^ 4 }
+            if wrong == "the nonce" { candidate.limbs[1] = candidate.limbs[1] ^ 4 }
+            let (k, point) = bip340_even_y(candidate)
+            if wrong == "nothing" {
+                if modular_equal(k, candidate) == 1 { even = even + 1 } else { odd = odd + 1 }
+            }
+            if wrong == "the nonce after its point" { k.limbs[1] = k.limbs[1] ^ 4 }
+
+            let signature = [0u8; 64]
+            modular_write(point.x, mut signature, 0)
+            if wrong == "r" { signature[9] = signature[9] ^ 4 }
+            modular_write(modular_add(k, modular_mul(bip340_challenge(signature[0..32], owner, used), key)), mut signature, 32)
+            if wrong == "s" { signature[41] = signature[41] ^ 4 }
+
+            if bip340_is_right(k, secret.view_of(), message, [], signature) != sound {
+                std.r#test.fail_msg("the check is wrong about a signature with a change of $wrong")
+            }
+            if wrong == "the nonce" { assert bip340_matches(owner, message, signature) == 1 }
+        }
+    }
+    // Both signs of the nonce were there.
+    assert odd > 0 && even > 0
+}
+
+test "the check of the Schnorr signer makes the nonce from the same randomness" {
+    let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+    let (d, _) = secp256k1_read_scalar(secret.view_of())
+    let (key, owner) = bip340_even_y(d)
+    let (k, _) = bip340_even_y(bip340_nonce(key, owner, [1, 2, 3], [5u8; 32]))
+    let signature = [0u8; 64]
+    assert bip340_sign(secret.view_of(), [1, 2, 3], [5u8; 32], mut signature)
+
+    assert bip340_is_right(k, secret.view_of(), [1, 2, 3], [5u8; 32], signature) == 1
+    assert bip340_is_right(k, secret.view_of(), [1, 2, 3], [4u8; 32], signature) == 0
 }
