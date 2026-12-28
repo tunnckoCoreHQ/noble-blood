@@ -13,12 +13,13 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | Part | What it is |
 | --- | --- |
 | `pkg/core` | The package `noble.core`: the interfaces, the secret key, and the errors that the other packages share. |
+| `pkg/curves` | The package `noble.curves`: signatures over elliptic curves, with Ed25519 as the only algorithm so far. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
 
 ### The packages to come
 
-`pkg/core` is the only package so far. It has interfaces and no algorithm: the ones that prove them are in its tests. Four more are planned: `pkg/hashes`, `pkg/ciphers`, `pkg/curves`, and `pkg/pq` for post-quantum algorithms.
+Three more packages are planned: `pkg/hashes`, `pkg/ciphers`, and `pkg/pq` for post-quantum algorithms. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
 
 Each comes in a pull request of its own. They are separate packages, because Blood checks a whole package, so a project approves the rights of code that it never calls.
 
@@ -56,6 +57,14 @@ Extra randomness is a separate function. An algorithm without a place for it tak
 
 The only type for a secret key is in [[pkg/core/secret_key.blood]]. The reason for its form is in [[0002-linear-secret-keys]].
 
+### A new secret key
+
+`SecretKey.generate` in [[pkg/core/secret_key.blood]] makes a key for any algorithm. The caller hands it the source of randomness, for the reason in [[0003-randomness-from-the-caller]].
+
+It gives the drawn bytes only to `from_mut`, which wipes them also when it refuses the key. So a draw that is no valid key leaves nothing behind.
+
+It draws again only for `InvalidSecretKey`, at most 128 times. A source that gives only zeros would else never end in an algorithm that refuses zero. An algorithm that allows less than half of all values has to raise that number.
+
 ### The errors
 
 The file [[pkg/core/error.blood]] has the one error type of the library, and the check that every fixed-size format needs.
@@ -63,3 +72,23 @@ The file [[pkg/core/error.blood]] has the one error type of the library, and the
 An error of `std.crypto` or of another package never reaches a user, so each package turns it into `noble.core.Error`. A new way to fail is a new case there.
 
 A signature that is not valid is no error: `verify` answers false for it, for a wrong length, and for malformed bytes. So a caller cannot mistake a failure for a valid signature.
+
+## The curves
+
+The package `noble.curves` has a folder for each curve, such as `pkg/curves/ed25519`, with its code, its tests, and its test vectors. All of them share the namespace `noble.curves`, so a private name carries the name of its curve.
+
+What two curves share goes to the root of the package, once the second one needs it.
+
+### Ed25519
+
+The adapter in [[pkg/curves/ed25519/ed25519.blood]] runs the native `std.crypto`. It adds no check of its own, because the native one is already the strict one that we want.
+
+The page [[docs/guide/curves.md]] lists what it refuses. That list is a promise and not only a description: an implementation that replaces the native one has to refuse the same, and also accept the same.
+
+These test vectors hold it to that, in [[pkg/curves/ed25519/ed25519_tests.blood]]:
+
+- **RFC 8032 and Wycheproof** are complete. The 29 "acceptable" vectors of Wycheproof count as refused.
+- **ed25519-speccheck** adds public keys that are not canonical, and more signatures that fit only the cofactored equation.
+- **Four signatures** have an odd `R` under a normal public key, which no public collection has. The algorithm of the RFC in Python made them, not our code.
+
+A non-canonical public key has no vector that shows its check alone. Every such encoding is a point of small or mixed order, so the check of the order refuses it too.

@@ -15,9 +15,12 @@ Inspired by the noble libraries. Not affiliated with Paul Miller, and not audite
 
 ## What is there
 
-There is no algorithm yet, and no release. The only package is `noble.core`, with the interfaces for hashes and signatures, the secret key, and the errors that the later packages share.
+There is no release yet. These packages are on `master`:
 
-The page [Install](docs/guide/install.md) says how to add it to a project, and [Interfaces](docs/guide/interfaces.md) how to use it.
+- `noble.core` has the interfaces for hashes and signatures, the secret key, and the errors that the other packages share.
+- `noble.curves` has signatures over elliptic curves: Ed25519.
+
+The page [Install](docs/guide/install.md) says how to add it to a project, [Interfaces](docs/guide/interfaces.md) how to use it, and [Curves](docs/guide/curves.md) what the signatures accept and refuse.
 
 ## Work on it
 

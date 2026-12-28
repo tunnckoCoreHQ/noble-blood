@@ -12,8 +12,12 @@ Inspired by the noble libraries. Not affiliated with Paul Miller, and not audite
 
 noble-blood is one crypto API for [Blood](https://blood-lang.org). You write against its types. Underneath runs the native `std.crypto` of Blood, another package, or our own code, and noble-blood picks which one. When that changes, your code does not.
 
-There is no algorithm yet. The only package is `noble.core`, with the interfaces for hashes and signatures, the secret key, and the errors that the later packages share.
+There is no release yet. These packages are on `master`:
+
+- `noble.core` has the interfaces for hashes and signatures, the secret key, and the errors that the other packages share.
+- `noble.curves` has signatures over elliptic curves: Ed25519.
 
 - [Install](guide/install.md): how to add noble-blood to a Blood project
 - [Interfaces](guide/interfaces.md): code that works with any algorithm
+- [Curves](guide/curves.md): Ed25519, and which signatures it refuses
 - [Glossary](reference/glossary.md): the terms, one meaning each

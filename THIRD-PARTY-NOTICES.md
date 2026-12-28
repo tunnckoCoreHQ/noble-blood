@@ -1,9 +1,11 @@
 # Third-party notices
 
-The license of this repo is in [LICENSE](LICENSE). Two parts come from other projects.
+The license of this repo is in [LICENSE](LICENSE). These parts come from other projects.
 
 - **blood-nix**, https://github.com/grisetio/blood-nix: the way that `flake.nix` patches Blood and seals its standard library again. Copyright (c) 2026 grisetio. MIT License, below.
-- **Wycheproof**, https://github.com/C2SP/wycheproof: the invalid test vectors in `pkg/core/signer_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).
+- **Wycheproof**, https://github.com/C2SP/wycheproof: the invalid test vectors in `pkg/core/signer_tests.blood`, and the test vectors of Ed25519 in `pkg/curves/ed25519/vectors_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).
+- **ed25519-speccheck**, https://github.com/novifinancial/ed25519-speccheck: test vectors in `pkg/curves/ed25519/vectors_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).
+- **RFC 8032**, https://www.rfc-editor.org/rfc/rfc8032: the test vectors of its section 7.1, in the same two files. Copyright (c) 2017 IETF Trust and the persons identified as the document authors.
 
 ## MIT License
 

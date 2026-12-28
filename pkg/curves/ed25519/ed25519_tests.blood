@@ -1,0 +1,87 @@
+namespace noble.curves
+
+fn ed25519_accepts(public_key: str, message: str, signature: str) -> bool fails { std.Malformed } {
+    let key = std.text.from_hex(public_key)?
+    let text = std.text.from_hex(message)?
+    let bytes = std.text.from_hex(signature)?
+    noble.core.verify<Ed25519>(key.view_of(), text.view_of(), bytes.view_of())
+}
+
+test "Ed25519 gives the keys and signatures of RFC 8032, section 7.1" {
+    let count = 0u64
+    for line in ed25519_rfc8032().split("\n") {
+        let v = line.split(",")
+        let secret = std.text.from_hex(v[1])?
+        let public = std.text.from_hex(v[2])?
+        let message = std.text.from_hex(v[3])?
+        let signature = std.text.from_hex(v[4])?
+        let key = noble.core.SecretKey.from_mut<Ed25519>(mut secret.view_of_mut())?
+        defer key.wipe()
+
+        assert noble.core.public_key(key) == public
+        assert noble.core.sign(key, message.view_of())? == signature
+        assert noble.core.verify<Ed25519>(public.view_of(), message.view_of(), signature.view_of())
+        count = count + 1
+    }
+    assert count == 5
+}
+
+/// The result "acceptable" leaves the choice to the implementation. All of them have a public key
+/// outside the group of prime order, and we refuse them.
+test "Ed25519 accepts the valid test vectors of Wycheproof, and refuses the invalid and the acceptable ones" {
+    let valid = 0u64
+    let refused = 0u64
+    for line in ed25519_wycheproof().split("\n") {
+        let v = line.split(",")
+        let accepted = ed25519_accepts(v[2], v[3], v[4])?
+        if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
+        if accepted { valid = valid + 1 } else { refused = refused + 1 }
+    }
+    assert valid == 117
+    assert refused == 93
+}
+
+test "Ed25519 refuses small, mixed, and non-canonical points, and large numbers, in the test vectors of ed25519-speccheck" {
+    let count = 0u64
+    for line in ed25519_speccheck().split("\n") {
+        let v = line.split(",")
+        if ed25519_accepts(v[1], v[2], v[3])? { std.r#test.fail_msg("vector ${v[0]} was accepted") }
+        count = count + 1
+    }
+    assert count == 12
+}
+
+/// No public collection has a point R of these kinds under a public key of prime order. The
+/// algorithm of RFC 8032 in Python, not our code, made these for the key and the message of its test 3.
+test "Ed25519 takes the identity as the point R only in its canonical form, and refuses a point R that only a cofactored check takes" {
+    let key = "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
+    let identity = "010000000000000000000000000000000000000000000000000000000000000089653588ead4771e2326253c8cc167ed5f891f0c238314c9d136bb6e54f2f206"
+    let not_canonical = "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f620ae1280170f1ff1b92660606e73b8834b78fac04b1f3d6e438a19ae49b220f"
+    let small = "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f019f25e027fa8b51bcf1f4da4ae8a7929546930315ad8def6168a2e74318390f"
+    let mixed = "20f47b388dba54ff83a1faf8505735794cdc51d875a2ab08b0a1ee9f5705fd5a3a75b407b8c403fcd42717a1c9665dd82aa8e870bbd9ef13a3a98050a82ac90f"
+    assert ed25519_accepts(key, "af82", identity)?
+    assert !ed25519_accepts(key, "af82", not_canonical)?
+    assert !ed25519_accepts(key, "af82", small)?
+    assert !ed25519_accepts(key, "af82", mixed)?
+}
+
+test "a new Ed25519 key signs, and only its own public key verifies the signature" {
+    provide { std.sys.Random.Fixed } {
+        let key = noble.core.SecretKey.generate<Ed25519>({ n => std.sys.Random.bytes(n)? })?
+        defer key.wipe()
+        let public = noble.core.public_key(key)
+        let signature = noble.core.sign(key, [1, 2, 3])?
+
+        assert noble.core.verify<Ed25519>(public.view_of(), [1, 2, 3], signature.view_of())
+        assert !noble.core.verify<Ed25519>(public.view_of(), [1, 2, 4], signature.view_of())
+        assert !ed25519_accepts("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "010203", std.text.to_hex(signature))?
+    }
+}
+
+test "Ed25519 takes no extra randomness" {
+    let bytes = [7u8; 32]
+    let key = noble.core.SecretKey.from_mut<Ed25519>(mut bytes)?
+    defer key.wipe()
+    let refused = try noble.core.sign_with_randomness(key, [1, 2, 3], [9u8; 32])
+    assert refused.err() == .Some(noble.core.Error.WrongLength { want: 0, got: 32 })
+}

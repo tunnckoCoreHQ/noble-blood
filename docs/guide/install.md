@@ -16,19 +16,30 @@ Dep {
 }
 ```
 
+A package with algorithms is another `Dep` beside it, because your code calls the functions of `noble.core`:
+
+```rust
+Dep {
+    name: "noble.curves"
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", branch: "master", path: "pkg/curves" }
+    caps: []
+}
+```
+
 Then pin the exact commit in `package.lock`:
 
 ```sh
 blood pkg lock
 ```
 
-The empty `caps` say that the package gets no access to files, the network or anything else of the machine.
+The empty `caps` say that the package gets no access to files, the network, randomness or anything else of the machine. Only a program that makes [new secret keys](interfaces.md#a-new-secret-key) needs `.Random`, and it needs it for itself.
 
 ## The packages
 
 | Package | What it has |
 | --- | --- |
 | `noble.core` | The [interfaces](interfaces.md) `Hash` and `Signer`, `SecretKey`, `Error`, and `check_length`, which refuses bytes of the wrong length |
+| `noble.curves` | Signatures over elliptic curves: [Ed25519](curves.md) |
 
 A call that refuses its input fails with `noble.core.Error`:
 
