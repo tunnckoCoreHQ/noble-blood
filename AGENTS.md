@@ -21,6 +21,7 @@ blood check
 blood lint
 blood test
 bash tools/ctgrind.sh  # a change to code that handles a secret
+bash tools/vectors.sh  # a change to an algorithm, or to its test vectors
 ```
 
 A change to `lat.md`, `docs`, or `site` also runs these commands in the folder `site`:
@@ -37,6 +38,7 @@ pnpm build
 - The folder `docs` holds the documents for users and their agents, and the site publishes it. A change to what a user types or sees updates them in the same commit.
 - The folder `lat.md` is the knowledge base of this repo, in the format of lat.md. A change to the behavior, the architecture, or a decision updates it in the same commit.
 - A page in `lat.md` or `docs` carries no date and no change log. The Git history is the log.
+- A pull request that adds an algorithm adds its sources of test vectors to `tools/vectors`, and its row to the table in the README. The page `lat.md/development.md` says how.
 - Never name an algorithm in the README, `docs`, or `site` before its code is on `master`. Never call this library safe, audited, or ready for production.
 - A package in `pkg/<name>` has the name and the namespace `noble_blood.<name>`. Never use only `noble`, which reads as a library of Paul Miller. It starts with the version of `pkg/core`, and with `caps: []` unless it needs more.
 - Read `blood guide` before you write Blood. Blood is pre-alpha: look up a signature with `blood map --sig`, do not recall it.

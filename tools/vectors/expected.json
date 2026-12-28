@@ -1,0 +1,635 @@
+{
+  "NIST CAVP": {
+    "SHA-256": {
+      "passed": 129,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 1,000 hashes": 100
+      }
+    },
+    "SHA-384": {
+      "passed": 257,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 1,000 hashes": 100
+      }
+    },
+    "SHA-512": {
+      "passed": 257,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 1,000 hashes": 100
+      }
+    },
+    "SHA3-224": {
+      "passed": 245,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 1,000 hashes": 100
+      }
+    },
+    "SHA3-256": {
+      "passed": 237,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 1,000 hashes": 100
+      }
+    },
+    "SHA3-384": {
+      "passed": 205,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 1,000 hashes": 100
+      }
+    },
+    "SHA3-512": {
+      "passed": 173,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 1,000 hashes": 100
+      }
+    },
+    "HMAC": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 675
+      }
+    },
+    "AES-128-GCM": {
+      "passed": 750,
+      "failed": 0,
+      "leftOut": {
+        "a nonce or a tag of a length that we do not have": 15000
+      }
+    },
+    "AES-192-GCM": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a key of 192 bits": 15750
+      }
+    },
+    "AES-256-GCM": {
+      "passed": 750,
+      "failed": 0,
+      "leftOut": {
+        "a nonce or a tag of a length that we do not have": 15000
+      }
+    },
+    "HMAC-SHA-256": {
+      "passed": 225,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-384": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-512": {
+      "passed": 375,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "NIST ACVP": {
+    "SHA-256": {
+      "passed": 512,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 100,000 hashes": 1,
+        "a message of gigabytes": 4
+      }
+    },
+    "SHA-384": {
+      "passed": 132,
+      "failed": 0,
+      "leftOut": {
+        "a message that ends inside of a byte": 892,
+        "Monte Carlo, a chain of 100,000 hashes": 1,
+        "a message of gigabytes": 4
+      }
+    },
+    "SHA-512": {
+      "passed": 1024,
+      "failed": 0,
+      "leftOut": {
+        "Monte Carlo, a chain of 100,000 hashes": 1,
+        "a message of gigabytes": 4
+      }
+    },
+    "SHA3-224": {
+      "passed": 163,
+      "failed": 0,
+      "leftOut": {
+        "a message that ends inside of a byte": 1095,
+        "Monte Carlo, a chain of 100,000 hashes": 1,
+        "a message of gigabytes": 4
+      }
+    },
+    "SHA3-256": {
+      "passed": 151,
+      "failed": 0,
+      "leftOut": {
+        "a message that ends inside of a byte": 1043,
+        "Monte Carlo, a chain of 100,000 hashes": 1,
+        "a message of gigabytes": 4
+      }
+    },
+    "SHA3-384": {
+      "passed": 118,
+      "failed": 0,
+      "leftOut": {
+        "a message that ends inside of a byte": 820,
+        "Monte Carlo, a chain of 100,000 hashes": 1,
+        "a message of gigabytes": 4
+      }
+    },
+    "SHA3-512": {
+      "passed": 86,
+      "failed": 0,
+      "leftOut": {
+        "a message that ends inside of a byte": 596,
+        "Monte Carlo, a chain of 100,000 hashes": 1,
+        "a message of gigabytes": 4
+      }
+    },
+    "HKDF": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 900
+      }
+    },
+    "AES-128-GCM": {
+      "passed": 30,
+      "failed": 0,
+      "leftOut": {
+        "a nonce or a tag of a length that we do not have": 30
+      }
+    },
+    "Ed448": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "Ed448": 101
+      }
+    },
+    "Ed25519": {
+      "passed": 50,
+      "failed": 0,
+      "leftOut": {
+        "a check of a public key alone": 4,
+        "Ed25519 with a context or a hashed message": 47
+      }
+    },
+    "HMAC-SHA-256": {
+      "passed": 1125,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-384": {
+      "passed": 1125,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-512": {
+      "passed": 1125,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-224": {
+      "passed": 1125,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-256": {
+      "passed": 1125,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-384": {
+      "passed": 1125,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-512": {
+      "passed": 1125,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-256": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-384": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-512": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-224": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-256": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-384": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-512": {
+      "passed": 300,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "Wycheproof": {
+    "AES-128-GCM": {
+      "passed": 69,
+      "failed": 0,
+      "leftOut": {
+        "a nonce or a tag of a length that we do not have": 39
+      }
+    },
+    "AES-192-GCM": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a key of 192 bits": 103
+      }
+    },
+    "AES-256-GCM": {
+      "passed": 68,
+      "failed": 0,
+      "leftOut": {
+        "a nonce or a tag of a length that we do not have": 37
+      }
+    },
+    "Ed25519": {
+      "passed": 207,
+      "failed": 0,
+      "leftOut": {
+        "the same input as another vector": 3
+      }
+    },
+    "ECDSA": {
+      "passed": 1788,
+      "failed": 0,
+      "leftOut": {
+        "an invalid signature in malformed DER, or with a number above 32 bytes": 1636,
+        "the same input as another vector": 1230
+      }
+    },
+    "HMAC-SHA-256": {
+      "passed": 174,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-384": {
+      "passed": 174,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-512": {
+      "passed": 174,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-224": {
+      "passed": 172,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-256": {
+      "passed": 174,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-384": {
+      "passed": 174,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-512": {
+      "passed": 174,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-256": {
+      "passed": 86,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-384": {
+      "passed": 83,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-512": {
+      "passed": 83,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ChaCha20-Poly1305": {
+      "passed": 325,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "XChaCha20-Poly1305": {
+      "passed": 315,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "Keccak team": {
+    "Keccak-256": {
+      "passed": 321,
+      "failed": 0,
+      "leftOut": {
+        "a message that ends inside of a byte": 2240,
+        "Monte Carlo, a chain of 1,000 hashes": 100,
+        "a message of gigabytes": 1
+      }
+    }
+  },
+  "RFC 4231, 5869, 8032, and 8439": {
+    "HMAC": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 7
+      }
+    },
+    "HKDF": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 4
+      }
+    },
+    "Ed25519ctx": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "Ed25519 with a context or a hashed message": 4
+      }
+    },
+    "Ed25519ph": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "Ed25519 with a context or a hashed message": 1
+      }
+    },
+    "Ed448": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "Ed448": 9
+      }
+    },
+    "Ed448ph": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "Ed448": 2
+      }
+    },
+    "HMAC-SHA-256": {
+      "passed": 7,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-384": {
+      "passed": 7,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-512": {
+      "passed": 7,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-256": {
+      "passed": 3,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Ed25519": {
+      "passed": 5,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ChaCha20-Poly1305": {
+      "passed": 2,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "XChaCha draft": {
+    "XChaCha20-Poly1305": {
+      "passed": 1,
+      "failed": 0,
+      "leftOut": {
+        "HChaCha20, a step inside of the algorithm": 1
+      }
+    }
+  },
+  "BIP 340": {
+    "Schnorr": {
+      "passed": 19,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "ed25519-speccheck": {
+    "Ed25519": {
+      "passed": 12,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "noble-secp256k1": {
+    "ECDSA": {
+      "passed": 4082,
+      "failed": 0,
+      "leftOut": {
+        "a public key that is not compressed": 11,
+        "the same input as another vector": 6
+      }
+    }
+  },
+  "noble-curves 2.5.2": {
+    "Schnorr": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDSA": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Ed25519": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "noble-hashes 2.5.1": {
+    "SHA-256": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SHA-384": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SHA-512": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SHA3-224": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SHA3-256": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SHA3-384": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SHA3-512": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Keccak-256": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-256": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-384": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA-512": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-224": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-256": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-384": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-SHA3-512": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HMAC-Keccak-256": {
+      "passed": 2000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-256": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-384": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA-512": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-224": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-256": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-384": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-SHA3-512": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "HKDF-Keccak-256": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
+  "noble-ciphers 2.5.0": {
+    "AES-128-GCM": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "AES-256-GCM": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ChaCha20-Poly1305": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "XChaCha20-Poly1305": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    }
+  }
+}

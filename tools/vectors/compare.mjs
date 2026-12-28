@@ -1,0 +1,203 @@
+// Random input for our library and for the noble libraries. The seed is the name of the algorithm and
+// the part, so every run has the same input. The objects are like the ones of `sources.mjs`.
+import { createCipheriv, createHash } from "node:crypto";
+import { noble, nobleVersion } from "./fetch.mjs";
+
+const toHex = (bytes) => Buffer.from(bytes).toString("hex");
+const hex = (bytes) => toHex(bytes) || "-";
+
+// The stream of AES in counter mode for a key that is the hash of the seed.
+function random(seed) {
+  const stream = createCipheriv("aes-256-ctr", createHash("sha256").update(seed).digest(), Buffer.alloc(16));
+  const bytes = (length) => new Uint8Array(stream.update(Buffer.alloc(length)));
+  const below = (limit) => Buffer.from(bytes(6)).readUIntBE(0, 6) % limit;
+  return { bytes, below };
+}
+
+function flipped(bytes, bit) {
+  const changed = Uint8Array.from(bytes);
+  changed[bit >> 3] ^= 1 << (bit & 7);
+  return changed;
+}
+
+async function hashes() {
+  const { sha256, sha384, sha512 } = await noble("hashes/sha2.js");
+  const { sha3_224, sha3_256, sha3_384, sha3_512, keccak_256 } = await noble("hashes/sha3.js");
+  return {
+    "SHA-256": sha256, "SHA-384": sha384, "SHA-512": sha512,
+    "SHA3-224": sha3_224, "SHA3-256": sha3_256, "SHA3-384": sha3_384, "SHA3-512": sha3_512, "Keccak-256": keccak_256,
+  };
+}
+
+// Every length up to 600 bytes, which is more than four blocks of each hash, and then random ones.
+// These are not shorter than 16 bytes, so no input comes two times.
+async function* compareHash(name) {
+  const { bytes, below } = random(name);
+  const hash = (await hashes())[name];
+  for (let i = 0; i < 6000; i++) {
+    const data = bytes(i <= 600 ? i : 16 + below(585));
+    yield { algorithm: name, calls: [[`hash ${name} ${hex(data)}`, toHex(hash(data))]] };
+  }
+}
+
+async function* compareHmac() {
+  const { hmac } = await noble("hashes/hmac.js");
+  for (const [name, hash] of Object.entries(await hashes())) {
+    const { bytes, below } = random(`HMAC-${name}`);
+    for (let i = 0; i < 2000; i++) {
+      const [key, data] = [bytes(below(300)), bytes(below(300))];
+      const code = hmac(hash, key, data);
+      const input = `${name} ${hex(key)} ${hex(data)}`;
+      yield {
+        algorithm: `HMAC-${name}`,
+        calls: [
+          [`hmac ${input}`, toHex(code)],
+          [`verify_hmac ${input} ${hex(code)}`, "true"],
+          [`verify_hmac ${input} ${hex(flipped(code, below(8 * code.length)))}`, "false"],
+        ],
+      };
+    }
+  }
+}
+
+async function* compareHkdf() {
+  const { hkdf } = await noble("hashes/hkdf.js");
+  for (const [name, hash] of Object.entries(await hashes())) {
+    const { bytes, below } = random(`HKDF-${name}`);
+    for (let i = 0; i < 1000; i++) {
+      const [salt, inputKey, info, length] = [bytes(below(200)), bytes(below(200)), bytes(below(200)), 1 + below(500)];
+      const input = `${name} ${hex(salt)} ${hex(inputKey)} ${hex(info)} ${length}`;
+      yield { algorithm: `HKDF-${name}`, calls: [[`hkdf ${input}`, toHex(hkdf(hash, inputKey, salt, info, length))]] };
+    }
+  }
+}
+
+// One key with its signature, and three answers of `verify`: for the signature, for one with a changed
+// bit, and for another message.
+function signerVector(algorithm, { below }, type, message, randomness, secret, theirs) {
+  const publicKey = theirs.publicKey(secret);
+  const signature = theirs.sign(message, secret, randomness);
+  const verify = (changed, other) =>
+    [`verify ${type} ${hex(publicKey)} ${hex(other)} ${hex(changed)}`, `${theirs.verify(changed, other, publicKey)}`];
+  const other = message.length === 0 ? new Uint8Array(1) : flipped(message, below(8 * message.length));
+  const sign = randomness
+    ? `sign_with_randomness ${type} ${hex(secret)} ${hex(message)} ${hex(randomness)}`
+    : `sign ${type} ${hex(secret)} ${hex(message)}`;
+  return {
+    algorithm,
+    calls: [
+      [`public_key ${type} ${hex(secret)}`, toHex(publicKey)],
+      [sign, toHex(signature)],
+      verify(signature, message),
+      verify(flipped(signature, below(8 * signature.length)), message),
+      verify(signature, type === "ECDSA-digest" ? flipped(message, below(256)) : other),
+    ],
+  };
+}
+
+async function* compareEd25519(part) {
+  const { ed25519 } = await noble("curves/ed25519.js");
+  const source = random(`Ed25519 ${part}`);
+  const theirs = {
+    publicKey: (secret) => ed25519.getPublicKey(secret),
+    sign: (message, secret) => ed25519.sign(message, secret),
+    verify: (signature, message, publicKey) => ed25519.verify(signature, message, publicKey, { zip215: false }),
+  };
+  for (let i = 0; i < 1500; i++) {
+    yield signerVector("Ed25519", source, "Ed25519", source.bytes(source.below(300)), undefined, source.bytes(32), theirs);
+  }
+}
+
+// Keys at both ends of the allowed range come first in each part, then random ones.
+const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const edges = [1n, 2n, 3n, order / 2n, order / 2n + 1n, order - 3n, order - 2n, order - 1n]
+  .map((scalar) => Uint8Array.from(Buffer.from(scalar.toString(16).padStart(64, "0"), "hex")));
+
+async function* compareEcdsa(part) {
+  const { secp256k1 } = await noble("curves/secp256k1.js");
+  const source = random(`ECDSA ${part}`);
+  for (let i = 0; i < 1500; i++) {
+    const digest = i % 2 === 0;
+    const theirs = {
+      publicKey: (secret) => secp256k1.getPublicKey(secret),
+      sign: (message, secret, extraEntropy) => secp256k1.sign(message, secret, { prehash: !digest, extraEntropy }),
+      verify: (signature, message, publicKey) => secp256k1.verify(signature, message, publicKey, { prehash: !digest }),
+    };
+    const message = source.bytes(digest ? 32 : source.below(300));
+    const randomness = i % 4 < 2 ? source.bytes(32) : undefined;
+    yield signerVector("ECDSA", source, digest ? "ECDSA-digest" : "ECDSA", message, randomness, edges[i >> 2] ?? source.bytes(32), theirs);
+  }
+}
+
+async function* compareSchnorr(part) {
+  const { schnorr } = await noble("curves/secp256k1.js");
+  const source = random(`Schnorr ${part}`);
+  const theirs = {
+    publicKey: (secret) => schnorr.getPublicKey(secret),
+    // Without randomness, ours signs with 32 zero bytes, and noble-curves would draw its own.
+    sign: (message, secret, randomness = new Uint8Array(32)) => schnorr.sign(message, secret, randomness),
+    verify: (signature, message, publicKey) => schnorr.verify(signature, message, publicKey),
+  };
+  for (let i = 0; i < 1500; i++) {
+    const randomness = i % 2 === 0 ? source.bytes(32) : undefined;
+    yield signerVector("Schnorr", source, "Schnorr", source.bytes(source.below(300)), randomness, edges[i >> 1] ?? source.bytes(32), theirs);
+  }
+}
+
+async function* compareCipher(name, load, keyLength, nonceLength) {
+  const cipher = await load();
+  const { bytes, below } = random(name);
+  for (let i = 0; i < 6000; i++) {
+    // Every length up to 600 bytes, and ten long ones.
+    const length = i < 5990 ? i % 601 : 1 + below(2 ** 20);
+    const [key, nonce, extraData, message] = [bytes(keyLength), bytes(nonceLength), bytes(i % 3 === 0 ? 0 : below(100)), bytes(length)];
+    const ciphertext = cipher(key, nonce, extraData).encrypt(message);
+    const input = `${name} ${hex(key)} ${hex(nonce)} ${hex(extraData)}`;
+    yield {
+      algorithm: name,
+      calls: [
+        [`encrypt ${input} ${hex(message)}`, toHex(ciphertext)],
+        [`decrypt ${input} ${hex(ciphertext)}`, toHex(message)],
+        [`decrypt ${input} ${hex(flipped(ciphertext, below(8 * ciphertext.length)))}`, "!Error.DecryptionFailed"],
+      ],
+    };
+  }
+}
+
+const gcm = async () => (await noble("ciphers/aes.js")).gcm;
+const chacha = async () => (await noble("ciphers/chacha.js")).chacha20poly1305;
+const xchacha = async () => (await noble("ciphers/chacha.js")).xchacha20poly1305;
+
+async function* chain(...parts) {
+  for (const part of parts) {
+    yield* part;
+  }
+}
+
+const library = (name) => ({
+  title: `noble-${name} ${nobleVersion(name)}`,
+  link: `[noble-${name} ${nobleVersion(name)}](https://github.com/paulmillr/noble-${name})`,
+});
+
+// The curves are slow in JavaScript, so four jobs share each algorithm.
+const inParts = (name, compare) =>
+  Object.fromEntries([1, 2, 3, 4].map((part) => [`noble-curves: ${name}, part ${part}`, { ...library("curves"), vectors: () => compare(part) }]));
+
+const hashNames = ["SHA-256", "SHA-384", "SHA-512", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512", "Keccak-256"];
+
+// The key names the job. Jobs of one library share a row of the table.
+export const comparisons = {
+  ...inParts("Schnorr", compareSchnorr),
+  ...inParts("ECDSA", compareEcdsa),
+  ...inParts("Ed25519", compareEd25519),
+  "noble-hashes: hashes": { ...library("hashes"), vectors: () => chain(...hashNames.map(compareHash)) },
+  "noble-hashes: HMAC and HKDF": { ...library("hashes"), vectors: () => chain(compareHmac(), compareHkdf()) },
+  "noble-ciphers: AES-GCM": {
+    ...library("ciphers"),
+    vectors: () => chain(compareCipher("AES-128-GCM", gcm, 16, 12), compareCipher("AES-256-GCM", gcm, 32, 12)),
+  },
+  "noble-ciphers: ChaCha20-Poly1305": {
+    ...library("ciphers"),
+    vectors: () => chain(compareCipher("ChaCha20-Poly1305", chacha, 32, 12), compareCipher("XChaCha20-Poly1305", xchacha, 32, 24)),
+  },
+};

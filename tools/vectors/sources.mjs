@@ -1,0 +1,510 @@
+// The published test vectors: where each file is, and how to read it.
+//
+// `vectors` of a source gives one object for each vector. It has the calls of the public API with the
+// results that they must have, or `leftOut` with the reason. A result is text, or a function that judges it.
+import { createHash } from "node:crypto";
+import { download, readJson, readText, unzip } from "./fetch.mjs";
+
+const lower = (text) => text.toLowerCase();
+const hex = (text) => lower(text) || "-";
+const refused = (result) => result.startsWith("!");
+const wrongLength = (result) => result.startsWith("!Error.WrongLength");
+const wrongTag = "!Error.DecryptionFailed";
+
+const hashNames = {
+  "SHA-256": "SHA-256", "SHA-384": "SHA-384", "SHA-512": "SHA-512",
+  "SHA2-256": "SHA-256", "SHA2-384": "SHA-384", "SHA2-512": "SHA-512",
+  "SHA3-224": "SHA3-224", "SHA3-256": "SHA3-256", "SHA3-384": "SHA3-384", "SHA3-512": "SHA3-512",
+};
+const digestLengths = { "SHA-256": 32, "SHA-384": 48, "SHA-512": 64, "SHA3-224": 28, "SHA3-256": 32, "SHA3-384": 48, "SHA3-512": 64 };
+
+function hashVector(algorithm, message, digest) {
+  return { algorithm, calls: [[`hash ${algorithm} ${hex(message)}`, lower(digest)]] };
+}
+
+// `verify_hmac` takes only a whole code. So a shorter one of a vector is compared with the start of ours.
+function hmacVector(hash, key, message, code, valid = true) {
+  const input = `${hash} ${hex(key)} ${hex(message)}`;
+  const whole = code.length === 2 * digestLengths[hash];
+  return {
+    algorithm: `HMAC-${hash}`,
+    calls: [
+      [`hmac ${input}`, (result) => /^[0-9a-f]+$/.test(result) && result.startsWith(lower(code)) === valid],
+      [`verify_hmac ${input} ${hex(code)}`, `${valid && whole}`],
+    ],
+  };
+}
+
+function hkdfVector(hash, salt, inputKey, info, length, output) {
+  return { algorithm: `HKDF-${hash}`, calls: [[`hkdf ${hash} ${hex(salt)} ${hex(inputKey)} ${hex(info)} ${length}`, output]] };
+}
+
+function encryptVector(algorithm, key, nonce, extraData, message, ciphertext) {
+  return { algorithm, calls: [[`encrypt ${algorithm} ${hex(key)} ${hex(nonce)} ${hex(extraData)} ${hex(message)}`, lower(ciphertext)]] };
+}
+
+function decryptVector(algorithm, key, nonce, extraData, message, ciphertext) {
+  return { algorithm, calls: [[`decrypt ${algorithm} ${hex(key)} ${hex(nonce)} ${hex(extraData)} ${hex(ciphertext)}`, message]] };
+}
+
+function signVector(algorithm, input, secret, publicKey, message, randomness, signature) {
+  const calls = [
+    randomness === undefined
+      ? [`sign ${input} ${hex(secret)} ${hex(message)}`, lower(signature)]
+      : [`sign_with_randomness ${input} ${hex(secret)} ${hex(message)} ${hex(randomness)}`, lower(signature)],
+  ];
+  if (publicKey) {
+    calls.push([`public_key ${input} ${hex(secret)}`, lower(publicKey)]);
+    calls.push([`verify ${input} ${hex(publicKey)} ${hex(message)} ${hex(signature)}`, "true"]);
+  }
+  return { algorithm, calls };
+}
+
+function verifyVector(algorithm, input, publicKey, message, signature, valid) {
+  return { algorithm, calls: [[`verify ${input} ${hex(publicKey)} ${hex(message)} ${hex(signature)}`, `${valid}`]] };
+}
+
+// The blocks `Name = value` of the files of NIST and the Keccak team. A line `[Name = value]` holds for all blocks after it.
+function* responses(text) {
+  let group = {};
+  let block = {};
+  for (const line of [...text.split(/\r?\n/), ""]) {
+    const [, open, name, value] = line.match(/^(\[?)(\w+)(?: ?= ?([^\]]*))?\]?$/) ?? [];
+    if (open) {
+      group = { ...group, [name]: value };
+    } else if (name) {
+      // The long files of the Keccak team have no empty line between two blocks.
+      if (name === "Len" && block.MD) {
+        yield { ...group, ...block };
+        block = {};
+      }
+      block[name] = value ?? "";
+    } else if (Object.keys(block).length > 0) {
+      yield { ...group, ...block };
+      block = {};
+    }
+  }
+}
+
+const cavp = "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents";
+
+async function* cavpVectors() {
+  const sha2 = await download(`${cavp}/shs/shabytetestvectors.zip`, "sha256-929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8");
+  const sha3 = await download(`${cavp}/sha3/sha-3bytetestvectors.zip`, "sha256-cd07701af2e47f5cc889d642528b4bf11f8b6eb55797c7307a96828ed8d8fc8c");
+  const files = [
+    ...["256", "384", "512"].map((size) => [sha2, `shabytetestvectors/SHA${size}`, `SHA-${size}`]),
+    ...["224", "256", "384", "512"].map((size) => [sha3, `SHA3_${size}`, `SHA3-${size}`]),
+  ];
+  for (const [archive, prefix, algorithm] of files) {
+    for (const part of ["ShortMsg", "LongMsg"]) {
+      for (const v of responses(unzip(archive, `${prefix}${part}.rsp`))) {
+        yield hashVector(algorithm, v.Msg.slice(0, v.Len / 4), v.MD);
+      }
+    }
+    for (const v of responses(unzip(archive, `${prefix}Monte.rsp`))) {
+      if (v.MD) {
+        yield { algorithm, leftOut: "Monte Carlo, a chain of 1,000 hashes" };
+      }
+    }
+  }
+
+  const hmac = await download(`${cavp}/mac/hmactestvectors.zip`, "sha256-418c3837d38f249d6668146bd0090db24dd3c02d2e6797e3de33860a387ae4bd");
+  for (const v of responses(unzip(hmac, "HMAC.rsp"))) {
+    const hash = { 32: "SHA-256", 48: "SHA-384", 64: "SHA-512" }[v.L];
+    yield hash ? hmacVector(hash, v.Key, v.Msg, v.Mac) : { algorithm: "HMAC", leftOut: "a hash that we do not have" };
+  }
+
+  const gcm = await download(`${cavp}/mac/gcmtestvectors.zip`, "sha256-f9fc479e134cde2980b3bb7cddbcb567b2cd96fd753835243ed067699f26a023");
+  for (const size of ["128", "192", "256"]) {
+    for (const file of [`gcmEncryptExtIV${size}.rsp`, `gcmDecrypt${size}.rsp`]) {
+      for (const v of responses(unzip(gcm, file))) {
+        yield gcmVector(file.startsWith("gcmEncrypt"), size, v.IVlen, v.Taglen, v.Key, v.IV, v.AAD, v.CT + v.Tag, "FAIL" in v ? undefined : v.PT);
+      }
+    }
+  }
+}
+
+// A vector of NIST for AES-GCM. A wrong tag has no message.
+function gcmVector(encrypts, keyBits, nonceBits, tagBits, key, nonce, extraData, ciphertext, message) {
+  const algorithm = `AES-${keyBits}-GCM`;
+  if (keyBits === "192") {
+    return { algorithm, leftOut: "a key of 192 bits" };
+  }
+  if (nonceBits !== "96" || tagBits !== "128") {
+    return { algorithm, leftOut: "a nonce or a tag of a length that we do not have" };
+  }
+  return encrypts
+    ? encryptVector(algorithm, key, nonce, extraData, message, ciphertext)
+    : decryptVector(algorithm, key, nonce, extraData, message === undefined ? wrongTag : lower(message), ciphertext);
+}
+
+const acvp = "https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files";
+
+async function* acvpVectors() {
+  const read = async (name) => (await readJson(`${acvp}/${name}/internalProjection.json`)).testGroups;
+
+  for (const name of ["SHA2-256-1.0", "SHA2-384-1.0", "SHA2-512-1.0", "SHA3-224-2.0", "SHA3-256-2.0", "SHA3-384-2.0", "SHA3-512-2.0"]) {
+    const algorithm = hashNames[name.slice(0, -4)];
+    for (const { testType, tests } of await read(name)) {
+      for (const t of tests) {
+        if (testType === "MCT") {
+          yield { algorithm, leftOut: "Monte Carlo, a chain of 100,000 hashes" };
+        } else if (testType === "LDT") {
+          yield { algorithm, leftOut: "a message of gigabytes" };
+        } else if (t.len % 8 !== 0) {
+          yield { algorithm, leftOut: "a message that ends inside of a byte" };
+        } else {
+          yield hashVector(algorithm, t.msg.slice(0, t.len / 4), t.md);
+        }
+      }
+    }
+  }
+
+  for (const hash of ["SHA2-256", "SHA2-384", "SHA2-512", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512"]) {
+    for (const version of ["1.0", "2.0"]) {
+      for (const { tests } of await read(`HMAC-${hash}-${version}`)) {
+        for (const t of tests) {
+          yield hmacVector(hashNames[hash], t.key, t.msg, t.mac);
+        }
+      }
+    }
+  }
+
+  for (const version of ["Cr1", "Cr2"]) {
+    for (const { tests } of await read(`KDA-HKDF-Sp800-56${version}`)) {
+      for (const t of tests) {
+        yield kdaVector(t);
+      }
+    }
+  }
+
+  for (const g of await read("ACVP-AES-GCM-1.0")) {
+    for (const t of g.tests) {
+      yield gcmVector(g.direction === "encrypt", `${g.keyLen}`, `${g.ivLen}`, `${g.tagLen}`, t.key, t.iv, t.aad, t.ct + t.tag, t.testPassed === false ? undefined : t.pt);
+    }
+  }
+
+  for (const part of ["KeyGen", "KeyVer", "SigGen", "SigVer"]) {
+    for (const g of await read(`EDDSA-${part}-1.0`)) {
+      for (const t of g.tests) {
+        if (g.curve !== "ED-25519") {
+          yield { algorithm: "Ed448", leftOut: "Ed448" };
+        } else if (g.preHash) {
+          yield { algorithm: "Ed25519", leftOut: "Ed25519 with a context or a hashed message" };
+        } else if (part === "KeyVer") {
+          yield { algorithm: "Ed25519", leftOut: "a check of a public key alone" };
+        } else if (part === "KeyGen") {
+          yield { algorithm: "Ed25519", calls: [[`public_key Ed25519 ${hex(t.d)}`, lower(t.q)]] };
+        } else if (part === "SigGen") {
+          yield signVector("Ed25519", "Ed25519", g.d, g.q, t.message, undefined, t.signature);
+        } else {
+          yield verifyVector("Ed25519", "Ed25519", t.q, t.message, t.signature, t.testPassed);
+        }
+      }
+    }
+  }
+}
+
+// HKDF as NIST SP 800-56C uses it: the info has both parties and the length in bits. A vector with
+// `testPassed: false` has a wrong output on purpose.
+function kdaVector(t) {
+  const p = t.kdfParameter ?? t.kdfMultiExpansionParameter;
+  const hash = hashNames[p.hmacAlg];
+  if (!hash) {
+    return { algorithm: "HKDF", leftOut: "a hash that we do not have" };
+  }
+
+  const party = ({ partyId, ephemeralData }) => partyId + (ephemeralData ?? "");
+  const bits = (l) => l.toString(16).padStart(8, "0");
+  const outputs = t.kdfParameter
+    ? [{ l: p.l, info: party(t.fixedInfoPartyU) + party(t.fixedInfoPartyV) + bits(p.l), dkm: t.dkm }]
+    : p.iterationParameters.map(({ l, fixedInfo }, i) => ({ l, info: fixedInfo, dkm: t.dkms[i] }));
+  const calls = outputs.map(({ l, info }) => `hkdf ${hash} ${hex(p.salt)} ${hex(p.z + (p.t ?? ""))} ${hex(info)} ${l / 8}`);
+  const want = outputs.map(({ dkm }) => lower(dkm));
+
+  if (t.testPassed !== false) {
+    return { algorithm: `HKDF-${hash}`, calls: calls.map((call, i) => [call, want[i]]) };
+  }
+  return { algorithm: `HKDF-${hash}`, calls: calls.map((call) => [call, (result) => /^[0-9a-f]+$/.test(result)]), judge: (results) => results.some((result, i) => result !== want[i]) };
+}
+
+const wycheproof = "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1";
+
+async function* wycheproofVectors() {
+  const read = async (name) => (await readJson(`${wycheproof}/${name}_test.json`)).testGroups.flatMap((g) => g.tests.map((t) => ({ ...t, group: g })));
+
+  for (const hash of ["SHA-256", "SHA-384", "SHA-512", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512"]) {
+    for (const t of await read(`hmac_${hash.toLowerCase().replace("sha-", "sha").replace("-", "_")}`)) {
+      yield hmacVector(hash, t.key, t.msg, t.tag, t.result === "valid");
+    }
+  }
+  for (const hash of ["SHA-256", "SHA-384", "SHA-512"]) {
+    for (const t of await read(`hkdf_${hash.toLowerCase().replace("-", "")}`)) {
+      yield hkdfVector(hash, t.salt, t.ikm, t.info, t.size, t.result === "valid" ? t.okm : refused);
+    }
+  }
+
+  for (const [file, name] of [["aes_gcm", "AES"], ["chacha20_poly1305", "ChaCha20-Poly1305"], ["xchacha20_poly1305", "XChaCha20-Poly1305"]]) {
+    for (const t of await read(file)) {
+      yield aeadVector(name === "AES" ? `AES-${t.group.keySize}-GCM` : name, t);
+    }
+  }
+
+  // The 29 "acceptable" ones leave the choice to the library, and we refuse them.
+  for (const t of await read("ed25519")) {
+    yield verifyVector("Ed25519", "Ed25519", t.group.publicKey.pk, t.msg, t.sig, t.result === "valid");
+  }
+
+  for (const file of ["sha256", "sha256_bitcoin", "sha256_p1363", "sha512", "sha512_p1363", "sha3_256", "sha3_512", "shake128", "shake128_p1363", "shake256", "shake256_p1363"]) {
+    for (const t of await read(`ecdsa_secp256k1_${file}`)) {
+      yield ecdsaVector(file, t);
+    }
+  }
+}
+
+function aeadVector(algorithm, t) {
+  const ciphertext = t.ct + t.tag;
+  if (algorithm === "AES-192-GCM") {
+    return { algorithm, leftOut: "a key of 192 bits" };
+  }
+  if (t.group.ivSize !== (algorithm === "XChaCha20-Poly1305" ? 192 : 96)) {
+    if (t.result === "valid") {
+      return { algorithm, leftOut: "a nonce or a tag of a length that we do not have" };
+    }
+    const encrypted = encryptVector(algorithm, t.key, t.iv, t.aad, t.msg, "").calls[0][0];
+    const [decrypted] = decryptVector(algorithm, t.key, t.iv, t.aad, "", ciphertext).calls[0];
+    return { algorithm, calls: [[encrypted, wrongLength], [decrypted, wrongLength]] };
+  }
+
+  const decrypted = decryptVector(algorithm, t.key, t.iv, t.aad, t.result === "valid" ? t.msg : wrongTag, ciphertext);
+  if (t.result === "valid") {
+    decrypted.calls.push(...encryptVector(algorithm, t.key, t.iv, t.aad, t.msg, ciphertext).calls);
+  }
+  return decrypted;
+}
+
+const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+
+// A valid signature with a high `s` is refused, as in Bitcoin.
+function ecdsaVector(file, t) {
+  const [, hash] = file.match(/^(sha3_\d+|sha\d+|shake\d+)/);
+  const signature = file.endsWith("p1363") ? t.sig : fromDer(t.sig);
+  if (signature === undefined) {
+    if (t.result === "valid") {
+      throw new Error(`the script cannot read the valid signature ${t.tcId} of ${file}`);
+    }
+    return { algorithm: "ECDSA", leftOut: "an invalid signature in malformed DER, or with a number above 32 bytes" };
+  }
+
+  const { uncompressed } = t.group.publicKey;
+  const publicKey = (/[13579bdf]$/.test(uncompressed) ? "03" : "02") + uncompressed.slice(2, 66);
+  const high = signature.length === 128 && BigInt(`0x${signature.slice(64)}`) > order / 2n;
+  const valid = t.result === "valid" && !high;
+  if (hash === "sha256") {
+    return verifyVector("ECDSA", "ECDSA", publicKey, t.msg, signature, valid);
+  }
+
+  // SEC 1 takes the first 32 bytes of a longer digest.
+  const options = { shake128: { outputLength: 32 }, shake256: { outputLength: 64 } }[hash];
+  const digest = createHash(hash.replace("_", "-"), options).update(t.msg, "hex").digest("hex").slice(0, 64);
+  return verifyVector("ECDSA", "ECDSA-digest", publicKey, digest, signature, valid);
+}
+
+// `r || s` from strict DER, or nothing when it is no DER or a number does not fit into 32 bytes.
+function fromDer(signature) {
+  const bytes = Buffer.from(signature, "hex");
+  if (bytes[0] !== 0x30 || bytes[1] !== bytes.length - 2) {
+    return undefined;
+  }
+
+  const numbers = [];
+  for (let at = 2; at < bytes.length; at += 2 + bytes[at + 1]) {
+    const length = bytes[at + 1];
+    const number = bytes.subarray(at + 2, at + 2 + length);
+    if (bytes[at] !== 2 || !length || number.length !== length || number[0] >= 0x80) {
+      return undefined;
+    }
+    if (number[0] === 0 && length > 1 && number[1] < 0x80) {
+      return undefined;
+    }
+    numbers.push(number.toString("hex").replace(/^00(?=.{64}$)/, "").padStart(64, "0"));
+  }
+  return numbers.length === 2 && numbers.every((number) => number.length === 64) ? numbers.join("") : undefined;
+}
+
+async function* bip340Vectors() {
+  const text = await readText("https://raw.githubusercontent.com/bitcoin/bips/200f9b26fe0a2f235a2af8b30c4be9f12f6bc9cb/bip-0340/test-vectors.csv");
+  for (const line of text.trim().split(/\r?\n/).slice(1)) {
+    const [, secret, publicKey, randomness, message, signature, result] = line.split(",");
+    yield secret
+      ? signVector("Schnorr", "Schnorr", secret, publicKey, message, randomness, signature)
+      : verifyVector("Schnorr", "Schnorr", publicKey, message, signature, result === "TRUE");
+  }
+}
+
+async function* keccakVectors() {
+  const archive = await download("https://keccak.team/obsolete/KeccakKAT-3.zip", "sha256-af92d22d23527a0d168a6bbe70b28c840a43bba5bcea828a6d9a5e7ad79378ce");
+  for (const part of ["ShortMsg", "LongMsg"]) {
+    for (const v of responses(unzip(archive, `KeccakKAT/${part}KAT_256.txt`))) {
+      yield v.Len % 8 === 0
+        ? hashVector("Keccak-256", v.Msg.slice(0, v.Len / 4), v.MD)
+        : { algorithm: "Keccak-256", leftOut: "a message that ends inside of a byte" };
+    }
+  }
+  for (const v of responses(unzip(archive, "KeccakKAT/MonteCarlo_256.txt"))) {
+    if (v.MD) {
+      yield { algorithm: "Keccak-256", leftOut: "Monte Carlo, a chain of 1,000 hashes" };
+    }
+  }
+  yield { algorithm: "Keccak-256", leftOut: "a message of gigabytes" };
+}
+
+async function* speccheckVectors() {
+  for (const v of await readJson("https://raw.githubusercontent.com/novifinancial/ed25519-speccheck/65519336fda78a3d016e947df6d82848aca0c9da/cases.json")) {
+    yield verifyVector("Ed25519", "Ed25519", v.pub_key, v.message, v.signature, false);
+  }
+}
+
+// An RFC without the lines at the end and the start of a page.
+async function readRfc(url, hash) {
+  return (await readText(url, hash)).replace(/.*\[Page \d+\]\s+.*\n/g, "\n");
+}
+
+const section = (text, from, to) => text.split(from).at(-1).split(to)[0];
+
+// The bytes below a title, in lines such as `016  65 6d 65  eme`, `65:6d:65`, or `656d65`.
+function bytesBelow(text, title) {
+  const lines = text.split(new RegExp(`\\n *${title}:*\\s*\\n`))[1].split("\n");
+  return takeHex(lines, /^ *(?:\d{3}  )?((?:[0-9a-f]{2}[ :]?)+)(?:  .*)?$/);
+}
+
+// The bytes after `Name =`, also on the next lines. A text in parentheses can follow each line.
+// Test case 3 of RFC 4231 has no `=` after the key.
+function bytesAfter(text, name) {
+  const lines = text.split(new RegExp(`\\n *${name} *=? *(?:0x)?`))[1].split("\n");
+  return takeHex(lines, /^ *((?:[0-9a-f]{2})*)(?: *\(.*| *not provided.*)?$/);
+}
+
+function takeHex(lines, pattern) {
+  let bytes = "";
+  for (const line of lines) {
+    const found = line.match(pattern);
+    if (!found && line.trim() !== "") {
+      break;
+    }
+    bytes += found?.[1].replace(/[ :]/g, "") ?? "";
+  }
+  return bytes;
+}
+
+async function* rfcVectors() {
+  const rfc4231 = await readRfc("https://www.rfc-editor.org/rfc/rfc4231.txt", "sha256-72178527ce93500e730bc8eb182b857e583096d652b64ece0879c52ba1df973b");
+  for (const part of section(rfc4231, /\n4\.1\. .*\n/, /\n5\. /).split(/Test Case \d\n/).slice(1)) {
+    for (const hash of ["SHA-224", "SHA-256", "SHA-384", "SHA-512"]) {
+      yield hash === "SHA-224"
+        ? { algorithm: "HMAC", leftOut: "a hash that we do not have" }
+        : hmacVector(hash, bytesAfter(part, "Key"), bytesAfter(part, "Data"), bytesAfter(part, `HMAC-${hash}`));
+    }
+  }
+
+  const rfc5869 = await readRfc("https://www.rfc-editor.org/rfc/rfc5869.txt", "sha256-7a40eb3835b35fc947eb12a2ed614db079d43b26e50dbc537c31fba16397089c");
+  for (const part of rfc5869.split(/\nA\.\d\.  Test Case \d\n/).slice(1)) {
+    const length = Number(part.match(/ L += (\d+)/)[1]);
+    yield part.includes("Hash = SHA-256")
+      ? hkdfVector("SHA-256", bytesAfter(part, "salt"), bytesAfter(part, "IKM"), bytesAfter(part, "info"), length, bytesAfter(part, "OKM"))
+      : { algorithm: "HKDF", leftOut: "a hash that we do not have" };
+  }
+
+  const rfc8032 = await readRfc("https://www.rfc-editor.org/rfc/rfc8032.txt", "sha256-ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3");
+  for (const part of section(rfc8032, /\n7\. .*\n/, /\n8\. /).split(/ALGORITHM:\n/).slice(1)) {
+    const algorithm = part.trim().split("\n")[0];
+    yield algorithm === "Ed25519"
+      ? signVector("Ed25519", "Ed25519", bytesBelow(part, "SECRET KEY"), bytesBelow(part, "PUBLIC KEY"), bytesBelow(part, "MESSAGE .*"), undefined, bytesBelow(part, "SIGNATURE"))
+      : { algorithm, leftOut: algorithm.startsWith("Ed448") ? "Ed448" : "Ed25519 with a context or a hashed message" };
+  }
+
+  const rfc8439 = await readRfc("https://www.rfc-editor.org/rfc/rfc8439.txt", "sha256-25bef70fbf7a07ff45c2fe4cb7c6ce954eac687413d8610603268b4e4415324c");
+  const example = section(rfc8439, /\n2\.8\.2\. .*\n/, /\n3\. /);
+  const nonce = bytesBelow(example, "32-bit fixed-common part") + bytesBelow(example, "IV");
+  yield printedCipher("ChaCha20-Poly1305", example, "Key", nonce, "AAD", "Tag");
+  const appendix = section(rfc8439, /\nA\.5\. .*\n/, /\nAppendix B/);
+  yield printedCipher("ChaCha20-Poly1305", appendix, "The ChaCha20 Key", bytesBelow(appendix, "The nonce"), "The AAD", "Received Tag");
+}
+
+function printedCipher(algorithm, text, key, nonce, extraData, tag) {
+  return aeadVector(algorithm, {
+    key: bytesBelow(text, key),
+    iv: nonce,
+    aad: bytesBelow(text, extraData),
+    msg: bytesBelow(text, "Plaintext"),
+    ct: bytesBelow(text, "Ciphertext"),
+    tag: bytesBelow(text, tag),
+    group: { ivSize: nonce.length * 4 },
+    result: "valid",
+  });
+}
+
+async function* draftVectors() {
+  const text = await readRfc("https://www.ietf.org/archive/id/draft-irtf-cfrg-xchacha-03.txt", "sha256-fa796b50265eeee383d40e82fed880267c7835e1b3d64c50c4f06162adaa1cfd");
+  const example = section(text, /\nA\.3\.1\. .*\n/, /\nA\.3\.2\. /);
+  yield printedCipher("XChaCha20-Poly1305", example, "Key", bytesBelow(example, "IV"), "AAD", "Tag");
+  yield { algorithm: "XChaCha20-Poly1305", leftOut: "HChaCha20, a step inside of the algorithm" };
+}
+
+const nobleSecp256k1 = "https://raw.githubusercontent.com/paulmillr/noble-secp256k1/71a37f7865b6ab725cf3c019c60dcc177c148d8c/test/vectors/secp256k1";
+
+async function* nobleVectors() {
+  const ecdsa = await readJson(`${nobleSecp256k1}/ecdsa.json`);
+  for (const v of ecdsa.valid) {
+    yield signVector("ECDSA", "ECDSA-digest", v.d, undefined, v.m, undefined, v.signature);
+  }
+  // The file has only the names of the extra randomness. Its values are in the tests of noble-secp256k1.
+  const randomness = {
+    extraEntropy0: "0".repeat(64),
+    extraEntropy1: "1".padStart(64, "0"),
+    extraEntropyRand: "6e723d3fd94ed5d2b6bdd4f123364b0f3ca52af829988a63f8afe91d29db1c33",
+    extraEntropyN: order.toString(16),
+    extraEntropyMax: "f".repeat(64),
+  };
+  for (const v of ecdsa.extraEntropy) {
+    for (const [name, bytes] of Object.entries(randomness)) {
+      yield signVector("ECDSA", "ECDSA-digest", v.d, undefined, v.m, bytes, v[name]);
+    }
+  }
+  for (const v of ecdsa.invalid.sign) {
+    yield { algorithm: "ECDSA", calls: [[`sign ECDSA-digest ${hex(v.d)} ${hex(v.m)}`, refused]] };
+  }
+  for (const v of ecdsa.invalid.verify) {
+    yield v.Q.length === 66
+      ? verifyVector("ECDSA", "ECDSA-digest", v.Q, v.m, v.signature, false)
+      : { algorithm: "ECDSA", leftOut: "a public key that is not compressed" };
+  }
+
+  const keys = await readJson(`${nobleSecp256k1}/privates.json`);
+  for (const v of keys.valid.isPrivate) {
+    yield { algorithm: "ECDSA", calls: [[`public_key ECDSA-digest ${hex(v.d)}`, (result) => refused(result) !== v.expected]] };
+  }
+  const points = await readJson(`${nobleSecp256k1}/points.json`);
+  for (const v of points.valid.pointFromScalar) {
+    yield { algorithm: "ECDSA", calls: [[`public_key ECDSA-digest ${hex(v.d)}`, v.expected]] };
+  }
+  for (const v of points.invalid.pointFromScalar) {
+    yield { algorithm: "ECDSA", calls: [[`public_key ECDSA-digest ${hex(v.d)}`, refused]] };
+  }
+}
+
+export const sources = {
+  "nist-cavp": { title: "NIST CAVP", link: "[NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program)", vectors: cavpVectors },
+  "nist-acvp": { title: "NIST ACVP", link: "[NIST ACVP](https://github.com/usnistgov/ACVP-Server)", vectors: acvpVectors },
+  wycheproof: { title: "Wycheproof", link: "[Wycheproof](https://github.com/C2SP/wycheproof)", vectors: wycheproofVectors },
+  keccak: { title: "Keccak team", link: "[Keccak team](https://keccak.team/archives.html)", vectors: keccakVectors },
+  rfc: {
+    title: "RFC 4231, 5869, 8032, and 8439",
+    link: "RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439)",
+    vectors: rfcVectors,
+  },
+  "xchacha-draft": { title: "XChaCha draft", link: "[XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03)", vectors: draftVectors },
+  bip340: { title: "BIP 340", link: "[BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki)", vectors: bip340Vectors },
+  "ed25519-speccheck": { title: "ed25519-speccheck", link: "[ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck)", vectors: speccheckVectors },
+  "noble-secp256k1": { title: "noble-secp256k1", link: "[noble-secp256k1](https://github.com/paulmillr/noble-secp256k1)", vectors: nobleVectors },
+};

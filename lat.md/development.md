@@ -103,9 +103,26 @@ It watches one run on one machine, and it proves nothing about the paths that th
 - AES runs with the instructions of the processor, so the native version for a processor without them is not checked.
 - A build with `--dev` is not checked.
 
+## The published test vectors
+
+The script [[tools/vectors.sh]] runs the complete published files against the public API in a release build, and compares random input with the noble libraries. The tests of the packages hold only a part of these files.
+
+The table in the README has its counts. The page [[docs/guide/vectors.md]] says for users what it runs, what it leaves out, and why.
+
+- **The program knows no result.** [[tools/vectors/main.blood]] gets one call on each line and answers it. The scripts beside it are in JavaScript and judge the answers, so a mistake in our code cannot hide itself.
+- **Each count is pinned.** The file `tools/vectors/expected.json` has them, and a run fails on any other. It also fails when the README or the page has other rows.
+- **Each source is pinned,** by a commit in its URL or by a checksum. The noble libraries come from npm by the checksum of the registry, without an install step, so nothing of them runs before the comparison.
+- **It is not a part of `ci / test`,** because it takes longer and depends on servers of others. An error that only it finds shows up in its next run, so run it before you change an algorithm.
+
+### Adding a source
+
+A new algorithm gets a case in `call` of `main.blood`, its sources in `sources.mjs`, and a comparison in `compare.mjs`. A vector that does not fit is left out with a reason, and never skipped in silence.
+
+Then `bash tools/vectors.sh --update` writes `expected.json` and prints the rows that the README and the page need. Read the difference of `expected.json` before you commit it. The option never writes while a vector fails.
+
 ## Workflows
 
-Six workflows run on Depot CI. Each lists only its own jobs, and a check is named `<workflow> / <job>`.
+Seven workflows run on Depot CI. Each lists only its own jobs, and a check is named `<workflow> / <job>`.
 
 | Workflow | On | Does |
 | --- | --- | --- |
@@ -114,6 +131,7 @@ Six workflows run on Depot CI. Each lists only its own jobs, and a check is name
 | [[.depot/workflows/release.yml]] | A push to `master` | Ships the nightly or prod |
 | [[.depot/workflows/auto-release.yml]] | Every 6 hours, and by hand | Releases `master` when a user gets something new |
 | [[.depot/workflows/blood.yml]] | Every 12 hours, and by hand | Moves the repo to a new release of Blood |
+| [[.depot/workflows/vectors.yml]] | Every Monday, a push to `master` that moves Blood, and by hand | Runs [[development#The published test vectors]] |
 | [[.depot/workflows/hold.yml]] | A pull request and the queue | Holds a pull request with the label "do not merge" |
 
 A new name of a workflow or a job changes the name of its check, and the branch rules require some of them by name. The required checks are:

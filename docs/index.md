@@ -24,4 +24,5 @@ There is no release yet. These packages are on `master`:
 - [Ciphers](guide/ciphers.md): AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305, and how to pick a nonce
 - [Curves](guide/curves.md): Ed25519, and ECDSA and Schnorr over secp256k1, and which signatures they refuse
 - [Hashes](guide/hashes.md): the hashes, HMAC with its check, and HKDF
+- [Test vectors](guide/vectors.md): the published vectors that noble-blood passes, and how to run them
 - [Glossary](reference/glossary.md): the terms, one meaning each

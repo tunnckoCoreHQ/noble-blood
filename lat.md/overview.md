@@ -190,7 +190,7 @@ The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomne
 
 No public vector shows alone that Schnorr refuses an `r` at or above the prime or an `s` at or above the order. A test picks the point of the owner to fit a chosen `e`, which only the inner function allows.
 
-An implementation that replaces this one has to pass all 11 files `ecdsa_secp256k1_*` of Wycheproof first. The files with DER count only where the signature is valid DER with numbers of at most 32 bytes, because we have no DER.
+An implementation that replaces this one has to pass all 11 files `ecdsa_secp256k1_*` of Wycheproof first, which [[tools/vectors.sh]] runs. The files with DER count only where the signature is valid DER with numbers of at most 32 bytes, because we have no DER.
 
 Random numbers almost never reach the last carries of a reduction. So `secp256k1_reductions` has numbers that are chosen for them.
 
@@ -224,7 +224,7 @@ The deepest call used 33 KB, in a build with `--dev`. Registers are not wiped. A
 
 The tests hold the Wycheproof files of all four, without AES-192, which we do not have. They also hold the vectors of RFC 8439 and of the draft of XChaCha20, with the one for HChaCha20 alone.
 
-From `gcmtestvectors.zip` of NIST they hold a part, two vectors for each combination of lengths. An implementation that replaces the native one has to pass all 1,500 vectors with a key of 128 or 256 bits, a nonce of 96 bits, and a tag of 128 bits.
+From `gcmtestvectors.zip` of NIST they hold a part, two vectors for each combination of lengths. An implementation that replaces the native one has to pass all 1,500 vectors with a key of 128 or 256 bits, a nonce of 96 bits, and a tag of 128 bits. The script [[tools/vectors.sh]] runs them.
 
 ## The hashes
 
@@ -254,4 +254,4 @@ The tests in `pkg/hashes` hold a part of the published files, because all of the
 
 For the hashes the part is the borders of a block. For HMAC and HKDF it has valid and invalid vectors of each file. It leaves out the ones of the largest output, which the tests compare with the native function.
 
-An implementation that replaces the native one has to pass the complete files first: the byte vectors of the NIST CAVP, the Keccak team's `KeccakKAT-3.zip`, and the `hmac_*` and `hkdf_*` files of Wycheproof.
+An implementation that replaces the native one has to pass the complete files first: the byte vectors of the NIST CAVP, the Keccak team's `KeccakKAT-3.zip`, and the `hmac_*` and `hkdf_*` files of Wycheproof. The script [[tools/vectors.sh]] runs them.
