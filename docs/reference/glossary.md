@@ -17,7 +17,7 @@ The code that runs an algorithm underneath the API: the native `std.crypto` of B
 _Avoid_: Backend, provider, engine
 
 **Interface**:
-A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash`, `Signer`, and `Aead`.
+A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash`, `Signer`, `Aead`, and `Kem`.
 _Avoid_: Protocol, contract
 
 **Digest**:
@@ -29,7 +29,7 @@ The bytes that HMAC gives for a key and its input. Who has the key can check the
 _Avoid_: MAC, signature
 
 **Secret key**:
-The bytes that only their owners know, and that sign, encrypt, or decrypt.
+The bytes that only their owners know, and that sign, encrypt, decrypt, or decapsulate.
 _Avoid_: Private key, seed
 
 **Cipher**:
@@ -37,8 +37,20 @@ An algorithm that encrypts a message and authenticates it with a secret key. Its
 _Avoid_: Encryption scheme
 
 **Ciphertext**:
-What a cipher gives for a message: the encrypted message and then the tag.
+What a cipher gives for a message: the encrypted message and then the tag. In a key encapsulation, the bytes that carry the shared secret to the owner of the public key.
 _Avoid_: Sealed message, box
+
+**Forged ciphertext**:
+A ciphertext that nobody made with `encrypt` or `encapsulate` for this key, such as a changed one.
+_Avoid_: Bad ciphertext, tampered ciphertext
+
+**Key encapsulation**:
+An algorithm that gives two sides the same shared secret: one makes it from a public key, together with a ciphertext, and the other one gets it from that ciphertext. Its interface is `Kem`.
+_Avoid_: Key agreement, handshake
+
+**Shared secret**:
+The bytes that both sides have after a key encapsulation. Keys are derived from them.
+_Avoid_: Session key, master secret
 
 **Tag**:
 The last bytes of a ciphertext, which prove that nobody changed it or its extra data.

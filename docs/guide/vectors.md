@@ -30,6 +30,7 @@ It prints the counts for each source and each algorithm. It fails when a result 
 - **A refusal is a pass** when the source says that the input is invalid.
 - **We refuse more than two sources do.** Wycheproof calls an ECDSA signature with a high `s` valid, and leaves 29 vectors of Ed25519 to the library. The page [Curves](curves.md) lists both, and for these a refusal is a pass too.
 - **A shorter authentication code** is compared with the start of ours. The function `verify_hmac` must refuse it, because it takes only whole codes.
+- **A wrong secret for a forged ciphertext is a pass** when it is the one of the source. The page [Post-quantum](post-quantum.md#a-forged-ciphertext-gives-no-error) says why there is no error.
 
 ## Random input
 
@@ -40,6 +41,7 @@ The seeds are fixed, so each run has the same input. One input is one of these:
 - **A hash, HMAC, or HKDF:** both sides give the same bytes. The messages for the hashes have every length up to 600 bytes. For HMAC, a code with a changed bit is refused.
 - **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message.
 - **A cipher:** both sides give the same ciphertext, and ours decrypts it. With a changed bit, it is refused. The messages have every length up to 600 bytes, and a few have up to 1 MB.
+- **A key encapsulation:** both sides give the same public key, ciphertext, and shared secret. For a changed ciphertext and for a random one, both give the same wrong secret. For a changed public key, both give the same result or both refuse it.
 
 ## What is left out
 
@@ -59,10 +61,12 @@ These vectors are in the files that the command reads, and it does not run them:
 | NIST ACVP | 101 | Ed448 |
 | NIST ACVP | 4 | A check of a public key alone |
 | NIST ACVP | 47 | Ed25519 with a context or a hashed message |
+| NIST ACVP | 60 | A secret key in the expanded form, without its seed |
 | Wycheproof | 76 | A nonce or a tag of a length that we do not have |
 | Wycheproof | 103 | A key of 192 bits |
 | Wycheproof | 1,233 | The same input as another vector |
 | Wycheproof | 1,636 | An invalid signature in malformed DER, or with a number above 32 bytes |
+| Wycheproof | 27 | A secret key in the expanded form, without its seed |
 | Keccak team | 2,240 | A message that ends inside of a byte |
 | Keccak team | 100 | Monte Carlo, a chain of 1,000 hashes |
 | Keccak team | 1 | A message of gigabytes |
@@ -72,5 +76,6 @@ These vectors are in the files that the command reads, and it does not run them:
 | XChaCha draft | 1 | HChaCha20, a step inside of the algorithm |
 | noble-secp256k1 | 11 | A public key that is not compressed |
 | noble-secp256k1 | 6 | The same input as another vector |
+| CCTV | 5 | The same input as another vector |
 
 The command does not read the files for algorithms that noble-blood does not have, such as SHA-1, SHAKE, or ECDSA over P-256.

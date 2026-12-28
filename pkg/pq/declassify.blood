@@ -1,0 +1,15 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.pq
+
+/// Makes a bit public that comes from a secret, and that the caller of the library learns anyway. In
+/// our own code it is the only way from a secret to a branch.
+///
+/// Both arms give a constant that the compiler cannot see through, so it has to branch here, and the
+/// result no longer depends on the secret for Valgrind. The check for timing leaks allows a branch in
+/// this function, and in `sample_ntt` of the copy.
+// @lat: [[overview#The post-quantum algorithms#Where a value becomes public]]
+@inline(never)
+priv fn declassify(bit: u64) -> bool {
+    let public = if bit.black_box() == 1 { 1u64.black_box() } else { 0u64.black_box() }
+    public == 1
+}

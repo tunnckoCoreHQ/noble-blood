@@ -1,0 +1,113 @@
+/// `encapsulate` and `decapsulate` promise the same for every implementation, so the one here is no
+/// cryptography. It checks the lengths that reach it, and refuses what starts with 9.
+namespace noble_blood.core
+
+@derive(Copy)
+struct FakeKem {}
+
+impl Keyed for FakeKem {
+    fn secret_key_len() -> u64 { 1 }
+    fn check_secret_key(bytes: [u8]) fails { Error } {}
+}
+
+impl Kem for FakeKem {
+    fn public_key_len() -> u64 { 2 }
+    fn ciphertext_len() -> u64 { 3 }
+    fn shared_secret_len() -> u64 { 4 }
+    fn randomness_len() -> u64 { 5 }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) {
+        assert out.len() == 2
+        out[1] = key.expose_bytes()[0]
+    }
+    fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { Error } {
+        assert public_key.len() == 2 && randomness.len() == 5 && ciphertext.len() == 3 && shared_secret.len() == 4
+        ciphertext[0] = public_key[0]
+        shared_secret[0] = randomness[0]
+        if public_key[0] == 9 { fail .InvalidPublicKey }
+    }
+    fn write_shared_secret(key: SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { Error } {
+        assert ciphertext.len() == 3 && out.len() == 4
+        out[0] = ciphertext[2]
+        if ciphertext[0] == 9 { fail .InvalidCiphertext }
+    }
+}
+
+fn fake_kem_key() -> SecretKey<FakeKem> fails { Error } {
+    let bytes = [8u8]
+    SecretKey.from_mut<FakeKem>(mut bytes)?
+}
+
+/// What an encapsulation gives, as bytes or as its error, from a source that gives `drawn` each time.
+fn sent_to(public_key: [u8], drawn: [u8]) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    try {
+        let (ciphertext, secret) = encapsulate<FakeKem>(public_key, { _ => drawn.to_vec() })?
+        defer secret.wipe()
+        (ciphertext, secret.expose_bytes().to_vec())
+    }
+}
+
+fn received_from(ciphertext: [u8]) -> Result<Vec<u8>, Error> {
+    try {
+        let key = fake_kem_key()?
+        defer key.wipe()
+        let secret = decapsulate(key, ciphertext)?
+        defer secret.wipe()
+        secret.expose_bytes().to_vec()
+    }
+}
+
+test "an encapsulation gives the ciphertext and the secret, and a decapsulation the secret" {
+    let key = fake_kem_key()?
+    defer key.wipe()
+    assert kem_public_key(key) == [0, 8]
+    assert sent_to([1, 2], [3, 0, 0, 0, 0]).ok() == .Some(([1u8, 0, 0].to_vec(), [3u8, 0, 0, 0].to_vec()))
+    assert received_from([1, 0, 3]).ok() == .Some([3u8, 0, 0, 0].to_vec())
+}
+
+test "an encapsulation asks its source one time, for the length of the algorithm" {
+    let asked: Vec<u64> = Vec.new()
+    let (_, secret) = encapsulate<FakeKem>([1, 2], { n =>
+        asked.push(n)
+        Vec.filled(n, 0u8)
+    })?
+    secret.wipe()
+    assert asked == [5]
+}
+
+test "a wrong length is refused before the implementation sees it" {
+    let short: [[u8]] = [[], [1], [1, 2, 3]]
+    for public_key in short {
+        assert sent_to(public_key, [0, 0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 2, got: public_key.len() })
+    }
+    assert sent_to([1, 2], [0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 5, got: 4 })
+    assert sent_to([1, 2], [0, 0, 0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 5, got: 6 })
+    assert received_from([1, 2]).err() == .Some(Error.WrongLength { want: 3, got: 2 })
+    assert received_from([1, 2, 3, 4]).err() == .Some(Error.WrongLength { want: 3, got: 4 })
+}
+
+test "an error of the implementation goes to the caller" {
+    assert sent_to([9, 2], [3, 0, 0, 0, 0]).err() == .Some(Error.InvalidPublicKey)
+    assert received_from([9, 0, 3]).err() == .Some(Error.InvalidCiphertext)
+}
+
+test "a failure of the source goes to the caller, and no secret is made" {
+    let failed = try {
+        let (_, secret) = encapsulate<FakeKem>([1, 2], { _ => fail NoSource {} })?
+        secret.wipe()
+        false
+    } catch {
+        NoSource {} => true,
+        Error.WrongLength { .. } | Error.InvalidSecretKey | Error.SigningFailed | Error.OutputTooLong { .. } | Error.MessageTooLong { .. } | Error.DecryptionFailed | Error.InvalidPublicKey | Error.InvalidCiphertext => false,
+    }
+    assert failed
+}
+
+test "the bytes of a secret are zero after it is taken, also when the implementation failed" {
+    let bytes: Vec<u8> = [1u8, 2, 3].to_vec()
+    let refused = try shared_secret_of(.Err(Error.InvalidCiphertext), mut bytes)
+    match move refused {
+        .Ok(secret) => { secret.wipe(); assert false },
+        .Err(e) => { assert e == Error.InvalidCiphertext },
+    }
+    assert bytes == [0, 0, 0]
+}

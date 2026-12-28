@@ -16,6 +16,11 @@ pub enum Error {
     /// The ciphertext is not the one that somebody with this key made for this nonce and this extra data.
     /// The error never says which part is wrong, because that would help an attacker.
     DecryptionFailed,
+    /// The bytes have the length of a public key, and no secret key has this one.
+    InvalidPublicKey,
+    /// The bytes have the length of a ciphertext of a key encapsulation, and no sender makes this one. A forged
+    /// ciphertext almost never gives this error: it gives a wrong shared secret and no error.
+    InvalidCiphertext,
 }
 
 /// Refuses bytes that do not have the length of their format, such as a key that is cut off.

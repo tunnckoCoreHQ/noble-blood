@@ -45,6 +45,27 @@ priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(v: [str])
     fail std.Malformed { at: 0 }
 }
 
+/// The result of an encapsulation is the ciphertext, and after it the shared secret.
+priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+    if v[0] == "encapsulate" {
+        let randomness = bytes(v[3])?
+        let (ciphertext, secret) = noble_blood.core.encapsulate<K>(bytes(v[2])?.view_of(), { _ => randomness.clone() })?
+        defer secret.wipe()
+        return "${std.text.to_hex(ciphertext)}${std.text.to_hex(secret.expose_bytes().to_vec())}"
+    }
+
+    let bytes_of_key = bytes(v[2])?
+    let key = noble_blood.core.SecretKey.from_mut<K>(mut bytes_of_key.view_of_mut())?
+    defer key.wipe()
+    if v[0] == "kem_public_key" { return std.text.to_hex(noble_blood.core.kem_public_key(key)) }
+    if v[0] == "decapsulate" {
+        let secret = noble_blood.core.decapsulate(key, bytes(v[3])?.view_of())?
+        defer secret.wipe()
+        return std.text.to_hex(secret.expose_bytes().to_vec())
+    }
+    fail std.Malformed { at: 0 }
+}
+
 priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
     let v = line.split(" ")
     match v[1] {
@@ -64,6 +85,10 @@ priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
         "AES-256-GCM" => call_cipher<noble_blood.ciphers.Aes256Gcm>(v)?,
         "ChaCha20-Poly1305" => call_cipher<noble_blood.ciphers.ChaCha20Poly1305>(v)?,
         "XChaCha20-Poly1305" => call_cipher<noble_blood.ciphers.XChaCha20Poly1305>(v)?,
+        "ML-KEM-512" => call_kem<noble_blood.pq.MlKem512>(v)?,
+        "ML-KEM-768" => call_kem<noble_blood.pq.MlKem768>(v)?,
+        "ML-KEM-1024" => call_kem<noble_blood.pq.MlKem1024>(v)?,
+        "X-Wing" => call_kem<noble_blood.pq.XWing>(v)?,
         _ => fail std.Malformed { at: 0 },
     }
 }

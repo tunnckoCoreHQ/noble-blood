@@ -1,0 +1,572 @@
+/// The arithmetic of ML-KEM and the combiner of X-Wing, UNAUDITED, copied by `take.ts`, which adds only
+/// `@overflow(wrap)` to 6 functions. Do not edit it.
+///
+/// From https://github.com/thevilledev/blood-pq at the commit 8054e659f5f6f955a65acf3f5885ef78c89e1c58.
+///
+/// MIT License
+///
+/// Copyright (c) 2026 thevilledev
+///
+/// Permission is hereby granted, free of charge, to any person obtaining a copy
+/// of this software and associated documentation files (the "Software"), to deal
+/// in the Software without restriction, including without limitation the rights
+/// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+/// copies of the Software, and to permit persons to whom the Software is
+/// furnished to do so, subject to the following conditions:
+///
+/// The above copyright notice and this permission notice shall be included in all
+/// copies or substantial portions of the Software.
+///
+/// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+/// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+/// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+/// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+/// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+/// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+/// SOFTWARE.
+namespace noble_blood.pq
+
+// From mlkem/src/field.blood
+
+priv const Q: u64 = 3329
+
+/// `floor(q / 2)`, added before dividing to round to the nearest integer.
+priv const HALF_Q: u64 = 1664
+
+/// `floor(2^40 / q)`. Multiplying by this and shifting right by 40 divides by q.
+priv const Q_RECIPROCAL: u64 = 330282856
+priv const Q_RECIPROCAL_BITS: u64 = 40
+
+/// Returns `(x / q, x mod q)` for any `x` below 2^32.
+///
+/// The multiply-and-shift estimate is the true quotient or one less, so the
+/// remainder it leaves is below `2q` and one masked correction finishes it.
+@overflow(wrap)
+priv fn div_rem_q(x: u64) -> (u64, u64) {
+    let quotient = (x * Q_RECIPROCAL) >> Q_RECIPROCAL_BITS
+    let rest = x - quotient * Q
+    // `rest - q` wraps around exactly when `rest` is already below q.
+    let lowered = rest - Q
+    let was_below = std.crypto.ct_mask_u64(lowered >> 63)
+    (quotient + (~was_below & 1), lowered + (Q & was_below))
+}
+
+/// `x mod q` for any `x` below 2^32.
+priv fn fq_reduce(x: u64) -> u16 {
+    let (_, rest) = div_rem_q(x)
+    rest.to_u16()
+}
+
+@overflow(wrap)
+priv fn fq_add(a: u16, b: u16) -> u16 { fq_reduce(a.to_u64() + b.to_u64()) }
+
+@overflow(wrap)
+priv fn fq_sub(a: u16, b: u16) -> u16 { fq_reduce(a.to_u64() + Q - b.to_u64()) }
+
+@overflow(wrap)
+priv fn fq_mul(a: u16, b: u16) -> u16 { fq_reduce(a.to_u64() * b.to_u64()) }
+
+/// Compress_d (FIPS 203 §4.2.1): `round(x * 2^d / q) mod 2^d`, halves rounded up.
+@overflow(wrap)
+priv fn compress(d: u64, x: u16) -> u16 {
+    let (quotient, _) = div_rem_q((x.to_u64() << d) + HALF_Q)
+    (quotient & ((1 << d) - 1)).to_u16()
+}
+
+/// Decompress_d (FIPS 203 §4.2.1): `round(y * q / 2^d)`, halves rounded up.
+@overflow(wrap)
+priv fn decompress(d: u64, y: u16) -> u16 {
+    ((y.to_u64() * Q + (1 << (d - 1))) >> d).to_u16()
+}
+
+// From mlkem/src/ntt.blood
+
+priv const N: u64 = 256
+
+priv const POLY_ZERO: [u16; 256] = [0u16; 256]
+
+/// `17^BitRev7(i) mod q`: the powers of the root of unity 17, in the order the
+/// transform uses them. `tools/vectors.py --tables` prints this and `GAMMAS`.
+priv const ZETAS: [u16; 128] = [
+    1u16, 1729, 2580, 3289, 2642,  630, 1897,  848, 1062, 1919,  193,  797, 2786, 3260,  569, 1746,
+     296, 2447, 1339, 1476, 3046,   56, 2240, 1333, 1426, 2094,  535, 2882, 2393, 2879, 1974,  821,
+     289,  331, 3253, 1756, 1197, 2304, 2277, 2055,  650, 1977, 2513,  632, 2865,   33, 1320, 1915,
+    2319, 1435,  807,  452, 1438, 2868, 1534, 2402, 2647, 2617, 1481,  648, 2474, 3110, 1227,  910,
+      17, 2761,  583, 2649, 1637,  723, 2288, 1100, 1409, 2662, 3281,  233,  756, 2156, 3015, 3050,
+    1703, 1651, 2789, 1789, 1847,  952, 1461, 2687,  939, 2308, 2437, 2388,  733, 2337,  268,  641,
+    1584, 2298, 2037, 3220,  375, 2549, 2090, 1645, 1063,  319, 2773,  757, 2099,  561, 2466, 2594,
+    2804, 1092,  403, 1026, 1143, 2150, 2775,  886, 1722, 1212, 1874, 1029, 2110, 2935,  885, 2154,
+]
+
+/// `17^(2 * BitRev7(i) + 1) mod q`: pair `i` of an NTT-form polynomial is a
+/// remainder modulo `X^2 - GAMMAS[i]`.
+priv const GAMMAS: [u16; 128] = [
+    17u16, 3312, 2761,  568,  583, 2746, 2649,  680, 1637, 1692,  723, 2606, 2288, 1041, 1100, 2229,
+    1409, 1920, 2662,  667, 3281,   48,  233, 3096,  756, 2573, 2156, 1173, 3015,  314, 3050,  279,
+    1703, 1626, 1651, 1678, 2789,  540, 1789, 1540, 1847, 1482,  952, 2377, 1461, 1868, 2687,  642,
+     939, 2390, 2308, 1021, 2437,  892, 2388,  941,  733, 2596, 2337,  992,  268, 3061,  641, 2688,
+    1584, 1745, 2298, 1031, 2037, 1292, 3220,  109,  375, 2954, 2549,  780, 2090, 1239, 1645, 1684,
+    1063, 2266,  319, 3010, 2773,  556,  757, 2572, 2099, 1230,  561, 2768, 2466,  863, 2594,  735,
+    2804,  525, 1092, 2237,  403, 2926, 1026, 2303, 1143, 2186, 2150, 1179, 2775,  554,  886, 2443,
+    1722, 1607, 1212, 2117, 1874, 1455, 1029, 2300, 2110, 1219, 2935,  394,  885, 2444, 2154, 1175,
+]
+
+/// `128^-1 mod q`, the scaling that ends the inverse transform.
+priv const INVERSE_OF_128: u16 = 3303
+
+/// Algorithm 9: transforms `f` into NTT form, in place.
+///
+/// Layer `l` splits the polynomial into `2^l` blocks of `2 * len` coefficients
+/// and uses `ZETAS[2^l + block]`, which is the standard's running index `i`.
+priv fn ntt(mut f: [u16; 256]) {
+    for layer in 0..7 {
+        let len: u64 = 128 >> layer
+        for block in 0..(1 << layer) {
+            let start: u64 = 2 * len * block
+            let zeta = ZETAS[(1 << layer) + block]
+            for j in start..start + len {
+                let t = fq_mul(zeta, f[j + len])
+                f[j + len] = fq_sub(f[j], t)
+                f[j] = fq_add(f[j], t)
+            }
+        }
+    }
+}
+
+/// Algorithm 10: transforms `f_hat` back out of NTT form, in place.
+///
+/// Undoes the layers of [[ntt]] last to first, walking `ZETAS` downward.
+priv fn ntt_inverse(mut f: [u16; 256]) {
+    for step in 0..7 {
+        let layer: u64 = 6 - step
+        let len: u64 = 128 >> layer
+        for block in 0..(1 << layer) {
+            let start: u64 = 2 * len * block
+            let zeta = ZETAS[(2 << layer) - 1 - block]
+            for j in start..start + len {
+                let t = f[j]
+                f[j] = fq_add(t, f[j + len])
+                f[j + len] = fq_mul(zeta, fq_sub(f[j + len], t))
+            }
+        }
+    }
+    for j in 0..N { f[j] = fq_mul(f[j], INVERSE_OF_128) }
+}
+
+/// Algorithms 11 and 12: the product of two polynomials in NTT form.
+///
+/// Each pair of coefficients is multiplied as a degree-one polynomial modulo
+/// `X^2 - GAMMAS[i]`.
+priv fn multiply_ntts(f: [u16; 256], g: [u16; 256]) -> [u16; 256] {
+    let h = POLY_ZERO
+    for i in 0..128 {
+        let a0 = f[2 * i]
+        let a1 = f[2 * i + 1]
+        let b0 = g[2 * i]
+        let b1 = g[2 * i + 1]
+        h[2 * i] = fq_add(fq_mul(a0, b0), fq_mul(fq_mul(a1, b1), GAMMAS[i]))
+        h[2 * i + 1] = fq_add(fq_mul(a0, b1), fq_mul(a1, b0))
+    }
+    h
+}
+
+/// `f += g`.
+priv fn poly_add(mut f: [u16; 256], g: [u16; 256]) {
+    for i in 0..N { f[i] = fq_add(f[i], g[i]) }
+}
+
+/// `f -= g`.
+priv fn poly_sub(mut f: [u16; 256], g: [u16; 256]) {
+    for i in 0..N { f[i] = fq_sub(f[i], g[i]) }
+}
+
+// From mlkem/src/sampling.blood
+
+/// Bytes SHAKE128 produces per block.
+priv const SHAKE128_BLOCK: u64 = 168
+
+/// Algorithm 7, SampleNTT: a uniformly random polynomial in NTT form, derived
+/// from the public seed `rho` and two index bytes.
+///
+/// Reads the stream three bytes at a time as two 12-bit numbers and keeps the
+/// ones below q. How many it throws away depends only on public data.
+priv fn sample_ntt(rho: [u8], first: u8, second: u8) -> [u16; 256] requires rho.len == 32 {
+    let seed: [u8; 34] = [0u8; 34]
+    copy_bytes(mut seed[0..32], rho)
+    seed[32] = first
+    seed[33] = second
+    let xof = std.crypto.Shake128.new()
+    xof.update(seed)
+
+    let a_hat = POLY_ZERO
+    let found: u64 = 0
+    let block: [u8; 168] = [0u8; 168]
+    while found < N {
+        xof.squeeze(mut block)
+        for triple in 0..SHAKE128_BLOCK / 3 {
+            let c0 = block[3 * triple].to_u64()
+            let c1 = block[3 * triple + 1].to_u64()
+            let c2 = block[3 * triple + 2].to_u64()
+            let d1 = c0 | ((c1 & 0x0f) << 8)
+            let d2 = (c1 >> 4) | (c2 << 4)
+            if d1 < Q && found < N {
+                a_hat[found] = d1.to_u16()
+                found += 1
+            }
+            if d2 < Q && found < N {
+                a_hat[found] = d2.to_u16()
+                found += 1
+            }
+        }
+    }
+    a_hat
+}
+
+/// Algorithm 8, SamplePolyCBD: a polynomial with small coefficients. Each one
+/// is the number of ones in `eta` bits minus the number in the next `eta`
+/// bits, so it lies in `-eta..=eta`. `data` must be `64 * eta` bytes.
+@overflow(wrap)
+priv fn sample_poly_cbd(eta: u64, data: [u8]) -> [u16; 256] requires data.len == 64 * eta {
+    let f = POLY_ZERO
+    for i in 0..N {
+        let x: u64 = 0
+        let y: u64 = 0
+        for j in 0..eta {
+            x += bit_at(data, 2 * i * eta + j)
+            y += bit_at(data, 2 * i * eta + eta + j)
+        }
+        f[i] = fq_sub(x.to_u16(), y.to_u16())
+    }
+    f
+}
+
+priv fn bit_at(data: [u8], index: u64) -> u64 { (data[index / 8].to_u64() >> (index % 8)) & 1 }
+
+/// One secret small polynomial: `SamplePolyCBD_eta(PRF_eta(seed, counter))`,
+/// where PRF is SHAKE256 over the 32-byte seed followed by the counter byte.
+priv fn sample_noise(eta: u64, seed: [u8], counter: u8) -> [u16; 256] requires seed.len == 32 {
+    let input: [u8; 33] = [0u8; 33]
+    copy_bytes(mut input[0..32], seed)
+    input[32] = counter
+    let stream: [u8; 192] = [0u8; 192] // room for the widest case, eta = 3
+    std.crypto.shake256_into(input, mut stream[0..64 * eta])
+    let f = sample_poly_cbd(eta, stream[0..64 * eta])
+    std.mem.volatile_zero_slice(mut input)
+    std.mem.volatile_zero_slice(mut stream)
+    f
+}
+
+// From mlkem/src/encoding.blood
+
+/// Algorithm 5: writes the low `d` bits of each coefficient, one after another,
+/// lowest bit first. `out` must be `32 * d` bytes.
+priv fn byte_encode(d: u64, f: [u16; 256], mut out: [u8]) requires out.len == 32 * d {
+    let pending: u64 = 0 // bits not yet written, lowest first
+    let pending_bits: u64 = 0
+    let at: u64 = 0
+    for i in 0..N {
+        pending |= f[i].to_u64() << pending_bits
+        pending_bits += d
+        while pending_bits >= 8 {
+            out[at] = (pending & 0xff).to_u8()
+            at += 1
+            pending >>= 8
+            pending_bits -= 8
+        }
+    }
+}
+
+/// Algorithm 6: reads 256 coefficients of `d` bits each from `32 * d` bytes.
+///
+/// Twelve-bit values can exceed q, and the standard reduces them; narrower
+/// values are already below q, so the reduction leaves them alone.
+priv fn byte_decode(d: u64, data: [u8]) -> [u16; 256] requires data.len == 32 * d {
+    let f = POLY_ZERO
+    let pending: u64 = 0
+    let pending_bits: u64 = 0
+    let at: u64 = 0
+    for i in 0..N {
+        while pending_bits < d {
+            pending |= data[at].to_u64() << pending_bits
+            at += 1
+            pending_bits += 8
+        }
+        f[i] = fq_reduce(pending & ((1 << d) - 1))
+        pending >>= d
+        pending_bits -= d
+    }
+    f
+}
+
+/// Compress_d on every coefficient: keeps roughly the top `d` bits of each.
+priv fn poly_compress(d: u64, f: [u16; 256]) -> [u16; 256] {
+    let c = POLY_ZERO
+    for i in 0..N { c[i] = compress(d, f[i]) }
+    c
+}
+
+/// Decompress_d on every coefficient: the closest undo of [[poly_compress]].
+priv fn poly_decompress(d: u64, c: [u16; 256]) -> [u16; 256] {
+    let f = POLY_ZERO
+    for i in 0..N { f[i] = decompress(d, c[i]) }
+    f
+}
+
+/// Copies `src` over `dst`; the two must be the same length.
+priv fn copy_bytes(mut dst: [u8], src: [u8]) requires dst.len == src.len {
+    for i in 0..dst.len() { dst[i] = src[i] }
+}
+
+// From mlkem/src/kpke.blood
+
+/// The numbers that tell the three parameter sets apart (FIPS 203 Table 2).
+@derive(Copy)
+priv struct Params {
+    /// Rows and columns of the matrix: 2, 3 or 4.
+    k: u64
+    /// Width of the noise in the secret key and in the encryption randomness.
+    eta1: u64
+    /// Bits kept per coefficient of the ciphertext's vector part.
+    du: u64
+    /// Bits kept per coefficient of the ciphertext's polynomial part.
+    dv: u64
+}
+
+/// Width of the noise added to the ciphertext. The same in every parameter set.
+priv const ETA2: u64 = 2
+
+/// Bytes of one polynomial encoded with 12 bits per coefficient.
+priv const POLY_BYTES: u64 = 384
+
+priv const VEC_ZERO: [[u16; 256]; 4] = [[0u16; 256]; 4]
+
+priv fn wipe_vec(mut v: [[u16; 256]; 4]) {
+    for i in 0..4 { std.mem.volatile_zero_slice(mut v[i]) }
+}
+
+/// The public matrix A in NTT form: entry `[i][j]` is `SampleNTT(rho, j, i)`.
+priv fn expand_matrix(k: u64, rho: [u8]) -> [[[u16; 256]; 4]; 4] {
+    let a_hat: [[[u16; 256]; 4]; 4] = [VEC_ZERO; 4]
+    for i in 0..k {
+        for j in 0..k { a_hat[i][j] = sample_ntt(rho, j.to_u8(), i.to_u8()) }
+    }
+    a_hat
+}
+
+/// The inner product of two vectors in NTT form.
+priv fn dot(k: u64, u_hat: [[u16; 256]; 4], v_hat: [[u16; 256]; 4]) -> [u16; 256] {
+    let sum = POLY_ZERO
+    for i in 0..k { poly_add(mut sum, multiply_ntts(u_hat[i], v_hat[i])) }
+    sum
+}
+
+/// Algorithm 13, K-PKE.KeyGen: from the seed `d`, writes the encryption key
+/// (`384k + 32` bytes) to `ek` and the decryption key (`384k` bytes) to `dk`.
+priv fn kpke_keygen(p: Params, d: [u8], mut ek: [u8], mut dk: [u8]) {
+    // (rho, sigma) = G(d || k)
+    let g_input: [u8; 33] = [0u8; 33]
+    copy_bytes(mut g_input[0..32], d)
+    g_input[32] = p.k.to_u8()
+    let seeds = std.crypto.sha3_512(g_input)
+    let rho = seeds[0..32]
+    let sigma = seeds[32..64]
+
+    let a_hat = expand_matrix(p.k, rho)
+    let s_hat = VEC_ZERO
+    let e_hat = VEC_ZERO
+    for i in 0..p.k {
+        s_hat[i] = sample_noise(p.eta1, sigma, i.to_u8())
+        e_hat[i] = sample_noise(p.eta1, sigma, (p.k + i).to_u8())
+        ntt(mut s_hat[i])
+        ntt(mut e_hat[i])
+    }
+
+    // t_hat = A_hat * s_hat + e_hat
+    for i in 0..p.k {
+        let t_hat = dot(p.k, a_hat[i], s_hat)
+        poly_add(mut t_hat, e_hat[i])
+        byte_encode(12, t_hat, mut ek[POLY_BYTES * i..POLY_BYTES * (i + 1)])
+        byte_encode(12, s_hat[i], mut dk[POLY_BYTES * i..POLY_BYTES * (i + 1)])
+    }
+    copy_bytes(mut ek[POLY_BYTES * p.k..POLY_BYTES * p.k + 32], rho)
+
+    wipe_vec(mut s_hat)
+    wipe_vec(mut e_hat)
+    std.mem.volatile_zero_slice(mut g_input)
+    std.mem.volatile_zero_slice(mut seeds)
+}
+
+/// Algorithm 14, K-PKE.Encrypt: encrypts the 32-byte message `m` to the key
+/// `ek` using the 32 bytes of randomness `r`, writing the ciphertext to `c`.
+priv fn kpke_encrypt(p: Params, ek: [u8], m: [u8], r: [u8], mut c: [u8]) {
+    let t_hat = VEC_ZERO
+    for i in 0..p.k { t_hat[i] = byte_decode(12, ek[POLY_BYTES * i..POLY_BYTES * (i + 1)]) }
+    let a_hat = expand_matrix(p.k, ek[POLY_BYTES * p.k..POLY_BYTES * p.k + 32])
+
+    let y_hat = VEC_ZERO
+    for i in 0..p.k {
+        y_hat[i] = sample_noise(p.eta1, r, i.to_u8())
+        ntt(mut y_hat[i])
+    }
+
+    // u = NTT^-1(transpose(A_hat) * y_hat) + e1, one row at a time.
+    let u_bytes = 32 * p.du
+    for i in 0..p.k {
+        let u = POLY_ZERO
+        for j in 0..p.k { poly_add(mut u, multiply_ntts(a_hat[j][i], y_hat[j])) }
+        ntt_inverse(mut u)
+        poly_add(mut u, sample_noise(ETA2, r, (p.k + i).to_u8()))
+        byte_encode(p.du, poly_compress(p.du, u), mut c[u_bytes * i..u_bytes * (i + 1)])
+        std.mem.volatile_zero_slice(mut u)
+    }
+
+    // v = NTT^-1(t_hat . y_hat) + e2 + mu, where mu carries the message:
+    // each bit becomes 0 or (q + 1) / 2.
+    let v = dot(p.k, t_hat, y_hat)
+    ntt_inverse(mut v)
+    poly_add(mut v, sample_noise(ETA2, r, (2 * p.k).to_u8()))
+    poly_add(mut v, poly_decompress(1, byte_decode(1, m)))
+    byte_encode(p.dv, poly_compress(p.dv, v), mut c[u_bytes * p.k..u_bytes * p.k + 32 * p.dv])
+
+    wipe_vec(mut y_hat)
+    std.mem.volatile_zero_slice(mut v)
+}
+
+/// Algorithm 15, K-PKE.Decrypt: recovers the 32-byte message from `c`.
+priv fn kpke_decrypt(p: Params, dk: [u8], c: [u8]) -> [u8; 32] {
+    let u_bytes = 32 * p.du
+
+    // w = v - NTT^-1(s_hat . NTT(u))
+    let product = POLY_ZERO
+    for i in 0..p.k {
+        let u_hat = poly_decompress(p.du, byte_decode(p.du, c[u_bytes * i..u_bytes * (i + 1)]))
+        ntt(mut u_hat)
+        let s_hat = byte_decode(12, dk[POLY_BYTES * i..POLY_BYTES * (i + 1)])
+        poly_add(mut product, multiply_ntts(s_hat, u_hat))
+        std.mem.volatile_zero_slice(mut s_hat)
+    }
+    ntt_inverse(mut product)
+    let w = poly_decompress(p.dv, byte_decode(p.dv, c[u_bytes * p.k..u_bytes * p.k + 32 * p.dv]))
+    poly_sub(mut w, product)
+
+    // Each coefficient is near 0 for a zero bit and near q / 2 for a one bit.
+    let m: [u8; 32] = [0u8; 32]
+    byte_encode(1, poly_compress(1, w), mut m)
+
+    std.mem.volatile_zero_slice(mut product)
+    std.mem.volatile_zero_slice(mut w)
+    m
+}
+
+// From mlkem/src/mlkem.blood
+
+/// Where the parts of a decapsulation key start. In order they are the K-PKE
+/// decryption key, the encapsulation key, its SHA3-256 hash, and `z`, the
+/// secret that stand-in shared secrets are derived from.
+@derive(Copy)
+priv struct DecapsKeyLayout {
+    ek: u64
+    hash: u64
+    z: u64
+    end: u64
+}
+
+priv fn decaps_key_layout(k: u64) -> DecapsKeyLayout {
+    let ek = POLY_BYTES * k
+    let hash = ek + POLY_BYTES * k + 32
+    DecapsKeyLayout { ek, hash, z: hash + 32, end: hash + 64 }
+}
+
+/// Algorithm 16, ML-KEM.KeyGen_internal: writes both keys from the two halves
+/// of the seed.
+priv fn keygen_internal(p: Params, d: [u8], z: [u8], mut ek: [u8], mut dk: [u8]) {
+    let at = decaps_key_layout(p.k)
+    kpke_keygen(p, d, mut ek, mut dk[0..at.ek])
+    copy_bytes(mut dk[at.ek..at.hash], ek)
+    copy_bytes(mut dk[at.hash..at.z], std.crypto.sha3_256(ek))
+    copy_bytes(mut dk[at.z..at.end], z)
+}
+
+/// Algorithm 17, ML-KEM.Encaps_internal: writes the ciphertext to `c` and
+/// returns the shared secret.
+priv fn encaps_internal(p: Params, ek: [u8], m: [u8; 32], mut c: [u8]) -> [u8; 32] {
+    // (K, r) = G(m || H(ek))
+    let g_input: [u8; 64] = [0u8; 64]
+    copy_bytes(mut g_input[0..32], m)
+    copy_bytes(mut g_input[32..64], std.crypto.sha3_256(ek))
+    let key_and_r = std.crypto.sha3_512(g_input)
+    kpke_encrypt(p, ek, m, key_and_r[32..64], mut c)
+
+    let shared_secret: [u8; 32] = [0u8; 32]
+    copy_bytes(mut shared_secret, key_and_r[0..32])
+    std.mem.volatile_zero_slice(mut g_input)
+    std.mem.volatile_zero_slice(mut key_and_r)
+    shared_secret
+}
+
+/// Algorithm 18, ML-KEM.Decaps_internal.
+///
+/// Decrypts, then encrypts the result again and compares. If the ciphertext is
+/// not the one an honest sender would have produced, the real secret is
+/// swapped for one derived from `z` and the ciphertext, without branching.
+priv fn decaps_internal(p: Params, dk: [u8], c: [u8]) -> [u8; 32] {
+    let at = decaps_key_layout(p.k)
+    let dk_pke = dk[0..at.ek]
+    let ek = dk[at.ek..at.hash]
+    let h = dk[at.hash..at.z]
+    let z = dk[at.z..at.end]
+
+    let m = kpke_decrypt(p, dk_pke, c)
+
+    // (K', r') = G(m' || h)
+    let g_input: [u8; 64] = [0u8; 64]
+    copy_bytes(mut g_input[0..32], m)
+    copy_bytes(mut g_input[32..64], h)
+    let key_and_r = std.crypto.sha3_512(g_input)
+
+    // The stand-in secret: J(z || c).
+    let shared_secret: [u8; 32] = [0u8; 32]
+    let j = std.crypto.Shake256.new()
+    j.update(z)
+    j.update(c)
+    j.squeeze(mut shared_secret)
+    j.wipe()
+
+    let again: [u8; 1568] = [0u8; 1568] // room for the longest ciphertext, ML-KEM-1024's
+    kpke_encrypt(p, ek, m, key_and_r[32..64], mut again[0..c.len()])
+    let difference: u64 = 0
+    for i in 0..c.len() { difference |= (c[i] ^ again[i]).to_u64() }
+    let matches = std.crypto.ct_is_zero_u64(difference)
+    std.crypto.ct_copy_if(matches.to_u8(), mut shared_secret, key_and_r[0..32])
+
+    std.mem.volatile_zero_slice(mut m)
+    std.mem.volatile_zero_slice(mut g_input)
+    std.mem.volatile_zero_slice(mut key_and_r)
+    std.mem.volatile_zero_slice(mut again)
+    shared_secret
+}
+
+// From xwing/src/xwing.blood
+
+/// Mixed into every shared secret so that X-Wing secrets are never mistaken
+/// for those of another scheme. The six bytes draw an X-wing: `\./` over `/^\`.
+priv const LABEL: [u8; 6] = [0x5cu8, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]
+
+/// The X25519 base point, u = 9.
+priv const X25519_BASE: [u8; 32] = [
+    9u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+
+/// The shared secret: SHA3-256 over both component secrets, the X25519
+/// ciphertext, the X25519 public key and the label, in that order.
+priv fn combine(ss_m: [u8; 32], ss_x: [u8; 32], ct_x: [u8; 32], pk_x: [u8; 32]) -> [u8; 32] {
+    let hash = std.crypto.Sha3_256.new()
+    hash.update(ss_m)
+    hash.update(ss_x)
+    hash.update(ct_x)
+    hash.update(pk_x)
+    hash.update(LABEL)
+    let shared_secret = hash.finish()
+    hash.wipe()
+    shared_secret
+}

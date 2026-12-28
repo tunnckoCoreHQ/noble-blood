@@ -168,6 +168,47 @@ const gcm = async () => (await noble("ciphers/aes.js")).gcm;
 const chacha = async () => (await noble("ciphers/chacha.js")).chacha20poly1305;
 const xchacha = async () => (await noble("ciphers/chacha.js")).xchacha20poly1305;
 
+// One key pair with an encapsulation, and then a changed ciphertext, a random one, and a changed public key.
+// The wrong secrets must be the same, and so must be the refusals.
+async function* compareKem(name, load, keyLength, randomnessLength) {
+  const kem = await load();
+  const { bytes, below } = random(name);
+  const orRefused = (call) => {
+    try {
+      return toHex(call());
+    } catch {
+      return (result) => result.startsWith("!Error.Invalid");
+    }
+  };
+  for (let i = 0; i < 1500; i++) {
+    const [secret, randomness] = [bytes(keyLength), bytes(randomnessLength)];
+    const { publicKey, secretKey } = kem.keygen(secret);
+    const { cipherText, sharedSecret } = kem.encapsulate(publicKey, randomness);
+    const decapsulate = (ciphertext) => [`decapsulate ${name} ${hex(secret)} ${hex(ciphertext)}`, orRefused(() => kem.decapsulate(ciphertext, secretKey))];
+    const encapsulate = (key) => [
+      `encapsulate ${name} ${hex(key)} ${hex(randomness)}`,
+      orRefused(() => {
+        const sent = kem.encapsulate(key, randomness);
+        return Buffer.concat([sent.cipherText, sent.sharedSecret]);
+      }),
+    ];
+    yield {
+      algorithm: name,
+      calls: [
+        [`kem_public_key ${name} ${hex(secret)}`, toHex(publicKey)],
+        encapsulate(publicKey),
+        [`decapsulate ${name} ${hex(secret)} ${hex(cipherText)}`, toHex(sharedSecret)],
+        decapsulate(flipped(cipherText, below(8 * cipherText.length))),
+        decapsulate(bytes(cipherText.length)),
+        encapsulate(flipped(publicKey, below(8 * publicKey.length))),
+      ],
+    };
+  }
+}
+
+const mlKem = (size) => async () => (await noble("post-quantum/ml-kem.js"))[`ml_kem${size}`];
+const xWing = async () => (await noble("post-quantum/hybrid.js")).ml_kem768_x25519;
+
 async function* chain(...parts) {
   for (const part of parts) {
     yield* part;
@@ -200,4 +241,9 @@ export const comparisons = {
     ...library("ciphers"),
     vectors: () => chain(compareCipher("ChaCha20-Poly1305", chacha, 32, 12), compareCipher("XChaCha20-Poly1305", xchacha, 32, 24)),
   },
+  "noble-post-quantum: ML-KEM": {
+    ...library("post-quantum"),
+    vectors: () => chain(...["512", "768", "1024"].map((size) => compareKem(`ML-KEM-${size}`, mlKem(size), 64, 32))),
+  },
+  "noble-post-quantum: X-Wing": { ...library("post-quantum"), vectors: () => compareKem("X-Wing", xWing, 32, 64) },
 };
