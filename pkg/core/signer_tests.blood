@@ -3,12 +3,15 @@ namespace noble_blood.core
 @derive(Copy)
 struct Ed25519 {}
 
-impl Signer for Ed25519 {
+impl Keyed for Ed25519 {
     fn secret_key_len() -> u64 { 32 }
+    fn check_secret_key(bytes: [u8]) fails { Error } {}
+}
+
+impl Signer for Ed25519 {
     fn public_key_len() -> u64 { 32 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 0 }
-    fn check_secret_key(bytes: [u8]) fails { Error } {}
     fn write_public_key(key: SecretKey<Self>, mut out: [u8]) {
         let bytes = std.crypto.ed25519_public_slice(key.expose_bytes())
         copy(bytes, mut out)

@@ -2,7 +2,7 @@ import { defineConfig } from "blume";
 import { cloudflare } from "blume/deploy";
 import { codeThemes, colors, ogPalette } from "./theme.ts";
 
-const description = "A crypto library for Blood: hashes, signatures, and key derivation.";
+const description = "A crypto library for Blood: hashes, signatures, ciphers, and key derivation.";
 const note = "Inspired by the noble libraries. Not affiliated with Paul Miller, not audited, and not for production.";
 
 export default defineConfig({
@@ -49,7 +49,7 @@ export default defineConfig({
     og: {
       logo: "/logo.svg",
       palette: ogPalette,
-      description: "Hashes, signatures, and key derivation for Blood. Not audited, and not for production.",
+      description: "Hashes, signatures, ciphers, and key derivation for Blood. Not audited, and not for production.",
       titles: { "/": "Noble blood runs red." },
     },
   },

@@ -9,9 +9,9 @@ extern service Marks {
     fn running() -> u32 = "ctgrind_running";
 }
 
-/// Everything that takes a secret key, with the key and the randomness marked as secret. The vector is
+/// Everything that a signature algorithm does with a secret key, with the key and the randomness marked as secret. The vector is
 /// the first one with extra randomness of noble-secp256k1.
-priv fn run_signer<S: noble_blood.core.Signer>(message: [u8], expected: str) needs { Marks } fails { noble_blood.core.Error, std.Malformed } {
+priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(message: [u8], expected: str) needs { Marks } fails { noble_blood.core.Error, std.Malformed } {
     let secret = std.text.from_hex("47df31753e5db1db1a04513c000328d81007cbc9af6d328ae6b6acae02343c69")?
     let randomness = std.text.from_hex("6e723d3fd94ed5d2b6bdd4f123364b0f3ca52af829988a63f8afe91d29db1c33")?
     Marks.mark(mut secret.view_of_mut())
@@ -43,6 +43,42 @@ priv fn run_signer<S: noble_blood.core.Signer>(message: [u8], expected: str) nee
             .Err(_) => {},
         }
     }
+}
+
+/// Everything that a cipher does with a secret key, with the key and the message marked as secret. The
+/// lengths take each path of the native code: one block, a few, and many. Returns the number of
+/// decryptions, because each of them has to branch once, on whether the tag is right.
+priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() -> u64 needs { Marks } fails { noble_blood.core.Error } {
+    let decryptions = 0u64
+    let secret: Vec<u8> = Vec.filled(noble_blood.core.Keyed.secret_key_len<C>(), 0x42u8)
+    Marks.mark(mut secret.view_of_mut())
+    let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let nonce: Vec<u8> = Vec.filled(noble_blood.core.Aead.nonce_len<C>(), 0x24u8)
+
+    for len in [0u64, 1, 16, 64, 65, 192, 193, 600, 5000] {
+        let message: Vec<u8> = Vec.filled(len, 7u8)
+        Marks.mark(mut message.view_of_mut())
+        let ciphertext = noble_blood.core.encrypt(key, nonce.view_of(), "extra", message.view_of())?
+        // The caller publishes it.
+        Marks.unmark(mut ciphertext.view_of_mut())
+
+        let opened = noble_blood.core.decrypt(key, nonce.view_of(), "extra", ciphertext.view_of())?
+        Marks.unmark(mut opened.view_of_mut())
+        assert opened == Vec.filled(len, 7u8)
+
+        ciphertext[len] = ciphertext[len] ^ 1
+        let refused = try noble_blood.core.decrypt(key, nonce.view_of(), "extra", ciphertext.view_of())
+        assert refused.err() == .Some(noble_blood.core.Error.DecryptionFailed)
+        decryptions = decryptions + 2
+    }
+    decryptions
+}
+
+priv fn run_ciphers() -> u64 needs { Marks } fails { noble_blood.core.Error } {
+    let gcm = run_cipher<noble_blood.ciphers.Aes128Gcm>()? + run_cipher<noble_blood.ciphers.Aes256Gcm>()?
+    let chacha = run_cipher<noble_blood.ciphers.ChaCha20Poly1305>()? + run_cipher<noble_blood.ciphers.XChaCha20Poly1305>()?
+    gcm + chacha
 }
 
 priv fn run_all() needs { Marks } fails { noble_blood.core.Error, std.Malformed } {
@@ -81,10 +117,16 @@ pub fn main() -> u8 {
         if args.len() == 1 && args[0] == "branch" { return leak_by_branch() }
         if args.len() == 1 && args[0] == "address" { return leak_by_address() }
         if args.len() == 1 && args[0] == "division" { return leak_by_division(9, 4).to_u8() }
+        if args.len() == 1 && args[0] == "ciphers" {
+            let decryptions: Option<u64> = try run_ciphers()
+            let .Some(count) = decryptions else { return 4 }
+            std.sys.Stdio.eprintln("$count decryptions ran")
+            return 0
+        }
         if args.len() != 1 || args[0] != "all" { return 2 }
         let ran: Option<()> = try run_all()
         if ran.is_none() { return 4 }
-        std.sys.Stdio.eprintln("every function ran")
+        std.sys.Stdio.eprintln("every signature function ran")
         0
     }
 }

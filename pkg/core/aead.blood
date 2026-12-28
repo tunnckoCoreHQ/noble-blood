@@ -1,0 +1,54 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.core
+
+/// What a cipher supplies that encrypts a message and authenticates it. The type that implements it
+/// names the algorithm and holds nothing. Callers use [[encrypt]] and [[decrypt]], which check every
+/// length first, so an implementation gets only the lengths that it asked for.
+// @lat: [[overview#The core#Encrypting and decrypting]]
+pub trait Aead {
+    fn nonce_len() -> u64;
+    fn tag_len() -> u64;
+    /// The most bytes that one message can have.
+    fn max_message_len() -> u64;
+
+    /// Writes the encrypted message and then the tag. `out` has room for exactly both.
+    fn write_ciphertext(key: SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]);
+    /// Writes the message and gives true, only when the tag is right. Else it gives false, and leaves
+    /// nothing of the message in `out`. `ciphertext` ends in the tag, and `out` has the length of the rest.
+    fn write_message(key: SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool;
+}
+
+/// Encrypts `message`, and authenticates it together with `extra_data`, which stays readable and is not
+/// in the result. The result is the encrypted message and then the tag.
+///
+/// Never use a nonce twice with one key. A second message under the same nonce shows an attacker how
+/// both messages differ, and lets the attacker forge messages.
+pub fn encrypt<C: Aead>(key: SecretKey<C>, nonce: [u8], extra_data: [u8], message: [u8]) -> Vec<u8> fails { Error } {
+    check_length(nonce, C.nonce_len())?
+    if message.len() > C.max_message_len() {
+        fail .MessageTooLong { max: C.max_message_len(), got: message.len() }
+    }
+
+    let out: Vec<u8> = Vec.filled(message.len() + C.tag_len(), 0u8)
+    C.write_ciphertext(key, nonce, extra_data, message, mut out.view_of_mut())
+    out
+}
+
+/// The message of a `ciphertext` from [[encrypt]], with the same key, nonce, and extra data. When any of
+/// them is wrong, it fails with `DecryptionFailed`, which says nothing about the reason. Only a nonce of
+/// a wrong length has an error of its own, because no decryption starts with it.
+pub fn decrypt<C: Aead>(key: SecretKey<C>, nonce: [u8], extra_data: [u8], ciphertext: [u8]) -> Vec<u8> fails { Error } {
+    check_length(nonce, C.nonce_len())?
+    if ciphertext.len() < C.tag_len() || ciphertext.len() - C.tag_len() > C.max_message_len() {
+        fail .DecryptionFailed
+    }
+
+    let out: Vec<u8> = Vec.filled(ciphertext.len() - C.tag_len(), 0u8)
+    if !C.write_message(key, nonce, extra_data, ciphertext, mut out.view_of_mut()) {
+        // The implementation can be somebody else's, and leave a part of the message here.
+        let rest = out.view_of_mut()
+        std.mem.volatile_zero(mut rest)
+        fail .DecryptionFailed
+    }
+    out
+}

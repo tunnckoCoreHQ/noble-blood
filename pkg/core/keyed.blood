@@ -1,0 +1,13 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.core
+
+/// What every algorithm with a secret key supplies: which bytes are a key. [[SecretKey.from_mut]] and
+/// [[SecretKey.generate]] need only this. What the key does is in another trait beside it, such as
+/// [[Signer]] or [[Aead]], so code that makes a key and signs with it takes an `S: Keyed + Signer`.
+// @lat: [[overview#The core#The interfaces]]
+pub trait Keyed {
+    fn secret_key_len() -> u64;
+    /// Refuses a key that the algorithm does not allow, such as zero. The bytes have the length of
+    /// [[Keyed.secret_key_len]] already.
+    fn check_secret_key(bytes: [u8]) fails { Error };
+}

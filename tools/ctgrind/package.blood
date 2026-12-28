@@ -5,6 +5,7 @@ Package {
     src: "."
     caps: [.Env, .Stdio]
     deps: [
+        Dep { name: "noble_blood.ciphers", caps: [] },
         Dep { name: "noble_blood.core", caps: [] },
         Dep { name: "noble_blood.curves", caps: [] },
     ]

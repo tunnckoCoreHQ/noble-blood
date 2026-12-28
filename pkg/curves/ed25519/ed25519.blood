@@ -10,14 +10,17 @@ namespace noble_blood.curves
 @derive(Copy)
 pub struct Ed25519 {}
 
-impl noble_blood.core.Signer for Ed25519 {
+impl noble_blood.core.Keyed for Ed25519 {
     fn secret_key_len() -> u64 { 32 }
-    fn public_key_len() -> u64 { 32 }
-    fn signature_len() -> u64 { 64 }
-    fn randomness_len() -> u64 { 0 }
 
     /// Every 32 bytes are a secret key.
     fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Signer for Ed25519 {
+    fn public_key_len() -> u64 { 32 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 0 }
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         let bytes = std.crypto.ed25519_public_slice(key.expose_bytes())

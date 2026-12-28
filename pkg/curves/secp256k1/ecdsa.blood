@@ -17,14 +17,17 @@ pub struct Secp256k1Ecdsa {}
 @derive(Copy)
 pub struct Secp256k1EcdsaDigest {}
 
-impl noble_blood.core.Signer for Secp256k1Ecdsa {
+impl noble_blood.core.Keyed for Secp256k1Ecdsa {
     fn secret_key_len() -> u64 { 32 }
-    fn public_key_len() -> u64 { 33 }
-    fn signature_len() -> u64 { 64 }
-    fn randomness_len() -> u64 { 32 }
 
     /// Refuses zero, and every number at or above the order of the curve.
     fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { secp256k1_check_secret_key(bytes)? }
+}
+
+impl noble_blood.core.Signer for Secp256k1Ecdsa {
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         secp256k1_public_key(key.expose_bytes(), mut out)
@@ -43,14 +46,17 @@ impl noble_blood.core.Signer for Secp256k1Ecdsa {
     }
 }
 
-impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
+impl noble_blood.core.Keyed for Secp256k1EcdsaDigest {
     fn secret_key_len() -> u64 { 32 }
-    fn public_key_len() -> u64 { 33 }
-    fn signature_len() -> u64 { 64 }
-    fn randomness_len() -> u64 { 32 }
 
     /// Refuses zero, and every number at or above the order of the curve.
     fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { secp256k1_check_secret_key(bytes)? }
+}
+
+impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
 
     fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         secp256k1_public_key(key.expose_bytes(), mut out)

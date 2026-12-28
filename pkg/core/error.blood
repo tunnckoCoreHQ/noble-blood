@@ -9,6 +9,11 @@ pub enum Error {
     InvalidSecretKey,
     /// An algorithm that derives bytes gives at most `max`, and the caller asked for `got`.
     OutputTooLong { max: u64, got: u64 },
+    /// A cipher encrypts at most `max` bytes in one message, and the message has `got`.
+    MessageTooLong { max: u64, got: u64 },
+    /// The ciphertext is not the one that somebody with this key made for this nonce and this extra data.
+    /// The error never says which part is wrong, because that would help an attacker.
+    DecryptionFailed,
 }
 
 /// Refuses bytes that do not have the length of their format, such as a key that is cut off.

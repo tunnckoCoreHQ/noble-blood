@@ -1,7 +1,7 @@
 namespace noble_blood.curves
 
 /// The secret key of a line of the test vectors.
-fn secp256k1_key<S: noble_blood.core.Signer>(hex: str) -> noble_blood.core.SecretKey<S> fails { std.Malformed, noble_blood.core.Error } {
+fn secp256k1_key<S: noble_blood.core.Keyed>(hex: str) -> noble_blood.core.SecretKey<S> fails { std.Malformed, noble_blood.core.Error } {
     let secret = std.text.from_hex(hex)?
     noble_blood.core.SecretKey.from_mut<S>(mut secret.view_of_mut())?
 }
