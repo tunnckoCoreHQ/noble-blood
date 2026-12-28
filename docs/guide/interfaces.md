@@ -6,7 +6,7 @@ description: How to write code that works with any algorithm, and how to add one
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. No package has an algorithm yet, so today you supply your own.
+The package `noble.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. The package [noble.curves](curves.md) has signatures, and you can supply an algorithm of your own.
 
 ## Hash
 
@@ -49,6 +49,26 @@ pub fn sign_once<S: noble.core.Signer>(mut secret: [u8], message: [u8]) -> Vec<u
 The call `from_mut` leaves zeros in the bytes that you gave it, also when it refuses the key. It fails with `WrongLength` or `InvalidSecretKey`.
 
 The wipe has limits. A trap ends the program without it. A copy that you make of `key.expose_bytes()` stays in memory.
+
+### A new secret key
+
+The call `SecretKey.generate` makes a key from random bytes. You hand it the source, so `noble.core` itself has no access to randomness:
+
+```rust
+pub fn new_public_key<S: noble.core.Signer>() -> Vec<u8> needs { std.sys.Random } fails { noble.core.Error, std.os.Errno } {
+    let key = noble.core.SecretKey.generate<S>({ n => std.sys.Random.bytes(n)? })?
+    defer key.wipe()
+    noble.core.public_key(key)
+}
+```
+
+Use `std.sys.Random` as above in a program, because it asks the operating system. Any other source is for tests. Your own package needs `.Random` in its `caps`, when it sets them.
+
+Some algorithms do not allow every value as a key. The call then draws again, and wipes the bytes that it leaves behind. It fails in these cases:
+
+- The source fails. You get the error of the source.
+- The source gives another number of bytes than it was asked for. The error is `WrongLength`.
+- The source gives no valid key in 128 draws. The error is `InvalidSecretKey`, and the source is broken.
 
 ## Signatures
 
