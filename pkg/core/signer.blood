@@ -9,15 +9,12 @@ namespace noble_blood.core
 /// any other length.
 // @lat: [[overview#The core#The interfaces]]
 pub trait Signer {
-    fn secret_key_len() -> u64;
     fn public_key_len() -> u64;
     fn signature_len() -> u64;
     /// The bytes of extra randomness that [[sign_with_randomness]] takes, or 0 for an algorithm
     /// that has no place for it.
     fn randomness_len() -> u64;
 
-    /// Refuses a key that the algorithm does not allow, such as zero.
-    fn check_secret_key(bytes: [u8]) fails { Error };
     fn write_public_key(key: SecretKey<Self>, mut out: [u8]);
     /// `randomness` is empty or has [[Signer.randomness_len]] bytes.
     fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error };

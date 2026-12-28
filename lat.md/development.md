@@ -81,12 +81,13 @@ It takes about a minute for each version, and Nix keeps the result for every che
 
 ## The check for timing leaks
 
-The script [[tools/ctgrind.sh]] builds a release and runs it in Valgrind, with the secret key and the randomness marked as undefined memory. Valgrind then reports each branch and each memory address that depends on them.
+The script [[tools/ctgrind.sh]] builds a release and runs it in Valgrind, with the secret key and the randomness marked as undefined memory, and for the ciphers also the message. Valgrind then reports each branch and each memory address that depends on them.
 
-The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness, and reads two keys that are refused. A new algorithm of our own that handles a secret joins it.
+The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness, and reads two keys that are refused. It also encrypts and decrypts with each cipher, for lengths that take every path of the native code. A new algorithm of our own that handles a secret joins it.
 
 - **Two planted leaks must fail,** one by a branch and one by an address. Else Valgrind sees nothing, and a pass means nothing.
 - **One function may branch.** [[overview#The curves#secp256k1#Where a secret meets a branch|declassify]] is the only entry in `tools/ctgrind/declassify.supp`. Its result is a constant for Valgrind, so the packages run as we ship them.
+- **One branch for each decryption.** It depends on whether the tag is right, and it is in the native code, which has no `declassify`. To suppress that whole function would hide other leaks in it, so the script counts: each decryption gives one error, in the native function that opens the ciphertext. One more fails, and so does one in another function.
 - **No division.** Valgrind does not report one, so the script looks for the instruction in our packages and in `std.crypto`. It has to find a planted one.
 - **Two processors.** It checks the default build and the one for `BLOOD_CPU=generic`.
 
@@ -99,6 +100,7 @@ It watches one run on one machine, and it proves nothing about the paths that th
 - It runs on x86-64 only. Code for ARM is not checked.
 - Another version of Clang can make other code. CI and the flake have different ones.
 - Valgrind does not have the SHA instructions of newer processors, so SHA-256 runs in its version without them.
+- AES runs with the instructions of the processor, so the native version for a processor without them is not checked.
 - A build with `--dev` is not checked.
 
 ## Workflows

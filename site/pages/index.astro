@@ -37,10 +37,16 @@ const packages = [
     items: ["Ed25519", "ECDSA over secp256k1"],
   },
   {
+    name: "noble_blood.ciphers",
+    href: "/docs/guide/ciphers",
+    text: "Encrypt a message, and refuse one that somebody changed.",
+    items: ["XChaCha20-Poly1305", "ChaCha20-Poly1305", "AES-256-GCM", "AES-128-GCM"],
+  },
+  {
     name: "noble_blood.core",
     href: "/docs/guide/interfaces",
     text: "The types that the other packages share. Code that forgets to wipe a secret key does not compile.",
-    items: ["Hash", "Signer", "SecretKey", "Error"],
+    items: ["Hash", "Signer", "Aead", "Keyed", "SecretKey", "Error"],
   },
 ];
 
@@ -136,7 +142,7 @@ const bars = Array.from({ length: barCount }, (_, index) => {
           </li>
         ))}
       </ul>
-      <p class="planned"><strong>Planned, with no code yet:</strong> ciphers, and post-quantum algorithms.</p>
+      <p class="planned"><strong>Planned, with no code yet:</strong> post-quantum algorithms.</p>
     </section>
   </div>
 </PageLayout>

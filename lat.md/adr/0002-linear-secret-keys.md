@@ -32,4 +32,4 @@ These limits belong to Blood or to the caller, and no type of ours removes them.
 - A trap ends the program and skips every `defer`, so the key stays in memory until the process ends.
 - A caller can copy the bytes that `expose_bytes` lends, and nothing wipes that copy.
 - The memory is not locked, so the system can write it to swap or to a core dump.
-- A register or the stack can keep single bytes, because the code generator decides that.
+- A register or the stack can keep parts of a key, because the code generator decides that. Our own code and the ciphers overwrite the stack that they used, but no register.

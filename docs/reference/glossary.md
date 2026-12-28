@@ -17,7 +17,7 @@ The code that runs an algorithm underneath the API: the native `std.crypto` of B
 _Avoid_: Backend, provider, engine
 
 **Interface**:
-A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash` and `Signer`.
+A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash`, `Signer`, and `Aead`.
 _Avoid_: Protocol, contract
 
 **Digest**:
@@ -26,11 +26,27 @@ _Avoid_: Checksum, hash value
 
 **Authentication code**:
 The bytes that HMAC gives for a key and its input. Who has the key can check them.
-_Avoid_: Tag, MAC, signature
+_Avoid_: MAC, signature
 
 **Secret key**:
-The bytes that only the owner knows, and that sign.
+The bytes that only their owners know, and that sign, encrypt, or decrypt.
 _Avoid_: Private key, seed
+
+**Cipher**:
+An algorithm that encrypts a message and authenticates it with a secret key. Its interface is `Aead`.
+_Avoid_: Encryption scheme
+
+**Ciphertext**:
+What a cipher gives for a message: the encrypted message and then the tag.
+_Avoid_: Sealed message, box
+
+**Tag**:
+The last bytes of a ciphertext, which prove that nobody changed it or its extra data.
+_Avoid_: MAC, checksum
+
+**Extra data**:
+Bytes that a cipher authenticates and does not encrypt.
+_Avoid_: AAD, associated data, additional data
 
 **Wipe**:
 To overwrite a secret in memory with zeros.
@@ -41,8 +57,8 @@ Random bytes that a caller may add to a signature. A signature without them is v
 _Avoid_: Entropy, nonce, auxiliary data
 
 **Nonce**:
-The secret number that ECDSA uses for one signature. Who learns it can compute the secret key.
-_Avoid_: Ephemeral key, random number
+A value that must never repeat under one secret key. The nonce of a cipher comes from the caller and is public. The nonce of ECDSA is secret, and who learns it can compute the secret key.
+_Avoid_: IV, ephemeral key, random number
 
 **Test vector**:
 An input with the result that an algorithm must give for it.

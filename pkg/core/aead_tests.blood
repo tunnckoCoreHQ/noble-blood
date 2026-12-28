@@ -1,0 +1,71 @@
+/// `encrypt` and `decrypt` promise the same for every implementation, so the one here is no
+/// cryptography. It checks the lengths that reach it, and its tag is right only when it is zero.
+namespace noble_blood.core
+
+@derive(Copy)
+struct Fake {}
+
+impl Keyed for Fake {
+    fn secret_key_len() -> u64 { 1 }
+    fn check_secret_key(bytes: [u8]) fails { Error } {}
+}
+
+impl Aead for Fake {
+    fn nonce_len() -> u64 { 3 }
+    fn tag_len() -> u64 { 2 }
+    fn max_message_len() -> u64 { 4 }
+    fn write_ciphertext(key: SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
+        assert nonce.len() == 3 && message.len() <= 4 && out.len() == message.len() + 2
+        for i in 0..message.len() { out[i] = message[i] ^ key.expose_bytes()[0] }
+    }
+    fn write_message(key: SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+        assert nonce.len() == 3 && ciphertext.len() >= 2 && out.len() == ciphertext.len() - 2 && out.len() <= 4
+        for i in 0..out.len() { out[i] = ciphertext[i] ^ key.expose_bytes()[0] }
+        ciphertext[out.len()] == 0 && ciphertext[out.len() + 1] == 0
+    }
+}
+
+fn fake_key() -> SecretKey<Fake> fails { Error } {
+    let bytes = [0x10u8]
+    SecretKey.from_mut<Fake>(mut bytes)?
+}
+
+test "encrypt gives the ciphertext and then the tag, and decrypt the message" {
+    let key = fake_key()?
+    defer key.wipe()
+    assert encrypt(key, [1, 2, 3], [], [1, 2])? == [0x11, 0x12, 0, 0]
+    assert decrypt(key, [1, 2, 3], [], [0x11, 0x12, 0, 0])? == [1, 2]
+    assert encrypt(key, [1, 2, 3], [], [])? == [0, 0]
+    assert decrypt(key, [1, 2, 3], [], [0, 0])? == []
+}
+
+test "a nonce of a wrong length is refused before the implementation sees it" {
+    let key = fake_key()?
+    defer key.wipe()
+    let nonces: [[u8]] = [[], [1, 2], [1, 2, 3, 4]]
+    for nonce in nonces {
+        let wrong = Error.WrongLength { want: 3, got: nonce.len() }
+        let encrypted = try encrypt(key, nonce, [], [1])
+        assert encrypted.err() == .Some(wrong)
+        let decrypted = try decrypt(key, nonce, [], [0x11, 0, 0])
+        assert decrypted.err() == .Some(wrong)
+    }
+}
+
+test "a message above the limit is refused, and one at the limit is not" {
+    let key = fake_key()?
+    defer key.wipe()
+    assert encrypt(key, [1, 2, 3], [], [1, 2, 3, 4])?.len() == 6
+    let refused = try encrypt(key, [1, 2, 3], [], [1, 2, 3, 4, 5])
+    assert refused.err() == .Some(Error.MessageTooLong { max: 4, got: 5 })
+}
+
+test "every ciphertext that is not right gives the same error" {
+    let key = fake_key()?
+    defer key.wipe()
+    let ciphertexts: [[u8]] = [[], [0], [0, 1], [0x11, 1, 0], [0x11, 0x12, 0x13, 0x14, 0x15, 0, 0]]
+    for ciphertext in ciphertexts {
+        let refused = try decrypt(key, [1, 2, 3], [], ciphertext)
+        assert refused.err() == .Some(Error.DecryptionFailed)
+    }
+}

@@ -6,7 +6,7 @@ description: How to write code that works with any algorithm, and how to add one
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble_blood.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. The package [noble_blood.hashes](hashes.md) has hashes, [noble_blood.curves](curves.md) has signatures, and you can supply an algorithm of your own.
+The package `noble_blood.core` has one interface for each kind of algorithm: hashes, signatures, and ciphers. You pick the algorithm as a type, so the same code works with any of them. The package [noble_blood.hashes](hashes.md) has hashes, [noble_blood.curves](curves.md) has signatures, [noble_blood.ciphers](ciphers.md) has ciphers, and you can supply an algorithm of your own.
 
 ## Hash
 
@@ -39,7 +39,7 @@ An algorithm supplies these methods:
 The type `SecretKey<S>` is a secret key of the algorithm `S`. It must end in `wipe()` on every path, or the code does not compile. Write `defer key.wipe()` where you take the key, and a call that fails wipes it too:
 
 ```rust
-pub fn sign_once<S: noble_blood.core.Signer>(mut secret: [u8], message: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+pub fn sign_once<S: noble_blood.core.Keyed + noble_blood.core.Signer>(mut secret: [u8], message: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
     let key = noble_blood.core.SecretKey.from_mut<S>(mut secret)?
     defer key.wipe()
     noble_blood.core.sign(key, message)?
@@ -50,12 +50,21 @@ The call `from_mut` leaves zeros in the bytes that you gave it, also when it ref
 
 The wipe has limits. A trap ends the program without it. A copy that you make of `key.expose_bytes()` stays in memory.
 
+Making a key needs the trait `Keyed`, and using it needs another one, such as `Signer` or `Aead`. So code that does both asks for `S: noble_blood.core.Keyed + noble_blood.core.Signer`. With two traits, Blood wants the name of the trait in a call of a method, such as `noble_blood.core.Keyed.secret_key_len<S>()` and not `S.secret_key_len()`.
+
+An algorithm supplies the methods of the trait `Keyed`:
+
+| Method | What it does |
+| --- | --- |
+| `secret_key_len()` | The length of a secret key |
+| `check_secret_key(bytes)` | Fails with `InvalidSecretKey` for a key that the algorithm does not allow |
+
 ### A new secret key
 
 The call `SecretKey.generate` makes a key from random bytes. You hand it the source, so `noble_blood.core` itself has no access to randomness:
 
 ```rust
-pub fn new_public_key<S: noble_blood.core.Signer>() -> Vec<u8> needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+pub fn new_public_key<S: noble_blood.core.Keyed + noble_blood.core.Signer>() -> Vec<u8> needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
     let key = noble_blood.core.SecretKey.generate<S>({ n => std.sys.Random.bytes(n)? })?
     defer key.wipe()
     noble_blood.core.public_key(key)
@@ -83,15 +92,41 @@ The function `verify` never fails. A wrong length and malformed bytes give false
 
 An algorithm that signs a digest is a type of its own. It refuses a message that does not have the length of the digest.
 
-An algorithm supplies the methods of the trait `Signer`:
+An algorithm supplies the methods of the traits `Keyed` and `Signer`:
 
 | Method | What it does |
 | --- | --- |
-| `secret_key_len()`, `public_key_len()`, `signature_len()` | The lengths of the formats |
+| `public_key_len()`, `signature_len()` | The lengths of the formats |
 | `randomness_len()` | The length of the extra randomness, or 0 when the algorithm takes none |
-| `check_secret_key(bytes)` | Fails with `InvalidSecretKey` for a key that the algorithm does not allow |
 | `write_public_key(key, mut out)` | Writes the public key |
 | `write_signature(key, message, randomness, mut out)` | Writes the signature. `randomness` is empty or has the full length. |
 | `check_signature(public_key, message, signature)` | True only for a valid signature |
+
+Call the functions and not these methods, because the functions check the lengths first.
+
+## Ciphers
+
+| Function | What it does |
+| --- | --- |
+| `encrypt(key, nonce, extra_data, message)` | The encrypted message and then the tag |
+| `decrypt(key, nonce, extra_data, ciphertext)` | The message, or `DecryptionFailed` |
+
+Never use a nonce twice with one key. The page [Ciphers](ciphers.md#the-nonce) says what happens then, and how to pick one.
+
+```rust
+pub fn read_and_forget<C: noble_blood.core.Aead>(move key: noble_blood.core.SecretKey<C>, nonce: [u8], ciphertext: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+    defer key.wipe()
+    noble_blood.core.decrypt(key, nonce, [], ciphertext)?
+}
+```
+
+An algorithm supplies the methods of the traits `Keyed` and `Aead`:
+
+| Method | What it does |
+| --- | --- |
+| `nonce_len()`, `tag_len()` | The lengths of the formats |
+| `max_message_len()` | The most bytes of one message |
+| `write_ciphertext(key, nonce, extra_data, message, mut out)` | Writes the encrypted message and then the tag |
+| `write_message(key, nonce, extra_data, ciphertext, mut out)` | Writes the message and gives true. For a wrong tag it gives false, and leaves nothing of the message in `out`. |
 
 Call the functions and not these methods, because the functions check the lengths first.

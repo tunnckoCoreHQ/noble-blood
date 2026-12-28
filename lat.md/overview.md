@@ -13,6 +13,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | Part | What it is |
 | --- | --- |
 | `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
+| `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA over secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
 | `docs` | The documents for users and their agents. |
@@ -20,9 +21,9 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 
 ### The packages to come
 
-Two more packages are planned: `pkg/ciphers`, and `pkg/pq` for post-quantum algorithms. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
+One more package is planned: `pkg/pq` for post-quantum algorithms. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
 
-Each comes in a pull request of its own. They are separate packages, because Blood checks a whole package, so a project approves the rights of code that it never calls.
+The packages are separate, because Blood checks a whole package, so a project approves the rights of code that it never calls.
 
 ### The names of the packages
 
@@ -38,7 +39,7 @@ The package `noble_blood.core` lets generic code work with any algorithm. A type
 
 ### The interfaces
 
-The traits in [[pkg/core/hash.blood]] and [[pkg/core/signer.blood]] say what an algorithm supplies. Free functions beside them, such as `hash`, `sign`, and `verify`, are what a caller uses.
+The traits in [[pkg/core/hash.blood]], [[pkg/core/keyed.blood]], [[pkg/core/signer.blood]], and [[pkg/core/aead.blood]] say what an algorithm supplies. Free functions beside them, such as `hash`, `sign`, and `decrypt`, are what a caller uses.
 
 They are two things because the free functions check the lengths, once for every algorithm. As default methods of the trait, an implementation could replace them and lose the check. So `verify` answers false for a wrong length before any implementation sees it.
 
@@ -48,7 +49,16 @@ Blood shapes the traits in three ways:
 
 - A trait has no associated types, so generic code cannot name the length of a digest or a signature. The traits write into a slice, and the free functions return a `Vec<u8>`. A package can also have a function for one algorithm that returns an array.
 - A `requires` of a trait cannot call a method of the trait. So the length of an `out` is a rule in the comment, and a wrong one traps in the implementation.
-- A trait cannot extend another one, so `SecretKey.from_mut` needs a `Signer`. The first other interface with a secret key has to split that part off.
+- A trait cannot extend another one, so the length and the check of a secret key are in `Keyed`, beside `Signer` and `Aead`. A `SecretKey` needs only `Keyed`, and code that also makes the key names both. A type parameter with two traits has to name the trait in each call of a method, such as `Keyed.secret_key_len<S>()`.
+
+### Encrypting and decrypting
+
+The trait in [[pkg/core/aead.blood]] is for a cipher that authenticates. An algorithm that only encrypts gets no interface, because nobody notices a change of its ciphertext.
+
+- **The caller gives the nonce.** For the reason in [[0003-randomness-from-the-caller]], the library has no randomness, and a cipher without state cannot count. So the docs have to say what a repeated nonce does.
+- **`write_message` answers true or false.** So no implementation can say why a decryption failed. `decrypt` makes the one error `DecryptionFailed` of it, and wipes the buffer, whatever the implementation left there.
+- **A nonce of a wrong length is another error.** Its length is public and a bug of the caller, and no decryption starts with it.
+- **The limit of a message is a method.** Else a message that is too long would reach a native function that fails, and the adapter would have to trap.
 
 ### Signing a digest
 
@@ -138,6 +148,38 @@ The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomne
 An implementation that replaces this one has to pass all 11 files `ecdsa_secp256k1_*` of Wycheproof first. The files with DER count only where the signature is valid DER with numbers of at most 32 bytes, because we have no DER.
 
 Random numbers almost never reach the last carries of a reduction. So `secp256k1_reductions` has numbers that are chosen for them.
+
+## The ciphers
+
+The package `noble_blood.ciphers` has four ciphers. Three are adapters over the native `std.crypto`, and XChaCha20-Poly1305 adds the one step that is missing there.
+
+### AES-GCM and ChaCha20-Poly1305
+
+The adapters are in [[pkg/ciphers/aes_gcm.blood]] and [[pkg/ciphers/chacha20_poly1305.blood]]. A nonce has 12 bytes and a tag 16, the only lengths that the native code has.
+
+The native AES-GCM checks the tag before it decrypts. The native ChaCha20-Poly1305 decrypts first, and wipes the buffer when the tag is wrong. A test looks at the buffer after a failure, so an implementation that replaces one of them cannot leave the message there.
+
+Decryption with AES-GCM copies the message once, because its native function has no version that writes into a slice.
+
+### XChaCha20-Poly1305
+
+Only HChaCha20 is our own code. It is the block function of ChaCha20 without the last addition, and the words that it gives began as public ones. So it takes the native block and subtracts them, and has no rounds of its own.
+
+When Blood ships XChaCha20-Poly1305, it replaces this one after it passes the same vectors.
+
+### The wipes of the ciphers
+
+The native code wipes its buffers, but the compiler leaves values without a name on the stack. So `wipe_stack` in [[pkg/ciphers/wipe_stack.blood]] overwrites 64 KB of it after each call.
+
+We searched the memory of a program after each cipher, in release builds for both processors of the check for timing leaks and in a build with `--dev`. No check of CI repeats that. Without that wipe, the whole key of ChaCha20 was there after a message of 700 bytes, and round keys of AES-256 that give its key away. With it, no key, derived key, or key of a tag was left, and no message after a failure.
+
+The deepest call used 33 KB, in a build with `--dev`. Registers are not wiped. A new version of Blood or Clang can use more, and only a new search shows it.
+
+### The test vectors of the ciphers
+
+The tests hold the Wycheproof files of all four, without AES-192, which we do not have. They also hold the vectors of RFC 8439 and of the draft of XChaCha20, with the one for HChaCha20 alone.
+
+From `gcmtestvectors.zip` of NIST they hold a part, two vectors for each combination of lengths. An implementation that replaces the native one has to pass all 1,500 vectors with a key of 128 or 256 bits, a nonce of 96 bits, and a tag of 128 bits.
 
 ## The hashes
 

@@ -38,12 +38,15 @@ fn write_marks(digest: [u8], randomness: [u8], mut out: [u8]) {
     copy(hash<Sha256>(randomness).view_of(), mut out[32..64])
 }
 
-impl<H: Hash> Signer for Ecdsa<H> {
+impl<H: Hash> Keyed for Ecdsa<H> {
     fn secret_key_len() -> u64 { 32 }
+    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
+}
+
+impl<H: Hash> Signer for Ecdsa<H> {
     fn public_key_len() -> u64 { 33 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 32 }
-    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
     fn write_public_key(key: SecretKey<Self>, mut out: [u8]) { out[0] = 2 }
     fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } {
         write_marks(hash<H>(message).view_of(), randomness, mut out)
@@ -51,12 +54,15 @@ impl<H: Hash> Signer for Ecdsa<H> {
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool { false }
 }
 
-impl Signer for EcdsaDigest {
+impl Keyed for EcdsaDigest {
     fn secret_key_len() -> u64 { 32 }
+    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
+}
+
+impl Signer for EcdsaDigest {
     fn public_key_len() -> u64 { 33 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 32 }
-    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
     fn write_public_key(key: SecretKey<Self>, mut out: [u8]) { out[0] = 2 }
     fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } {
         check_length(message, 32)?
@@ -65,12 +71,15 @@ impl Signer for EcdsaDigest {
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool { false }
 }
 
-impl Signer for Schnorr {
+impl Keyed for Schnorr {
     fn secret_key_len() -> u64 { 32 }
+    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
+}
+
+impl Signer for Schnorr {
     fn public_key_len() -> u64 { 32 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 32 }
-    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
     fn write_public_key(key: SecretKey<Self>, mut out: [u8]) {}
     fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } {
         write_marks(hash<Sha256>(message).view_of(), randomness, mut out)
@@ -78,13 +87,13 @@ impl Signer for Schnorr {
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool { false }
 }
 
-fn key_one<S: Signer>() -> SecretKey<S> fails { Error } {
+fn key_one<S: Keyed>() -> SecretKey<S> fails { Error } {
     let bytes = [0u8; 32]
     bytes[31] = 1
     SecretKey.from_mut<S>(mut bytes)?
 }
 
-fn check_shape<S: Signer>(public_key_len: u64, message: [u8]) fails { Error } {
+fn check_shape<S: Keyed + Signer>(public_key_len: u64, message: [u8]) fails { Error } {
     let key = key_one<S>()?
     defer key.wipe()
     assert public_key(key).len() == public_key_len
@@ -118,7 +127,7 @@ test "an algorithm that signs a digest refuses a message that is none" {
     assert refused.err() == .Some(Error.WrongLength { want: 32, got: 3 })
 }
 
-fn refusal<S: Signer>(mut bytes: [u8]) -> Option<Error> {
+fn refusal<S: Keyed>(mut bytes: [u8]) -> Option<Error> {
     let made = try SecretKey.from_mut<S>(mut bytes)
     match move made {
         .Ok(key) => { key.wipe(); .None },

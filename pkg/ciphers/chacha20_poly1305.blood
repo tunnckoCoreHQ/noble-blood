@@ -1,0 +1,138 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.ciphers
+
+/// ChaCha20-Poly1305 of RFC 8439, over the native `std.crypto`. The secret key has 32 bytes, the nonce
+/// 12, and the tag 16. The nonce is too short to be random for many messages under one key, so count it,
+/// or use [[XChaCha20Poly1305]].
+// @lat: [[overview#The ciphers#AES-GCM and ChaCha20-Poly1305]]
+@derive(Copy)
+pub struct ChaCha20Poly1305 {}
+
+/// XChaCha20-Poly1305 of draft-irtf-cfrg-xchacha-03. The secret key has 32 bytes, the nonce 24, and the
+/// tag 16. The nonce is long enough to be random for each message.
+///
+/// HChaCha20 makes a key of its own from the secret key and the first 16 bytes of the nonce. The rest is
+/// ChaCha20-Poly1305 with that key, and with the last 8 bytes as its nonce.
+// @lat: [[overview#The ciphers#XChaCha20-Poly1305]]
+@derive(Copy)
+pub struct XChaCha20Poly1305 {}
+
+impl noble_blood.core.Keyed for ChaCha20Poly1305 {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Every 32 bytes are a secret key.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Aead for ChaCha20Poly1305 {
+    fn nonce_len() -> u64 { 12 }
+    fn tag_len() -> u64 { 16 }
+    fn max_message_len() -> u64 { std.crypto.CHACHA20_POLY1305_MAX_LEN }
+
+    fn write_ciphertext(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
+        chacha20_poly1305_encrypt(key.expose_bytes(), nonce, extra_data, message, mut out)
+        wipe_stack()
+    }
+
+    fn write_message(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+        let opened = chacha20_poly1305_decrypt(key.expose_bytes(), nonce, extra_data, ciphertext, mut out)
+        wipe_stack()
+        opened
+    }
+}
+
+impl noble_blood.core.Keyed for XChaCha20Poly1305 {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Every 32 bytes are a secret key.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Aead for XChaCha20Poly1305 {
+    fn nonce_len() -> u64 { 24 }
+    fn tag_len() -> u64 { 16 }
+    fn max_message_len() -> u64 { std.crypto.CHACHA20_POLY1305_MAX_LEN }
+
+    fn write_ciphertext(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
+        xchacha20_poly1305_encrypt(key.expose_bytes(), nonce, extra_data, message, mut out)
+        wipe_stack()
+    }
+
+    fn write_message(key: noble_blood.core.SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+        let opened = xchacha20_poly1305_decrypt(key.expose_bytes(), nonce, extra_data, ciphertext, mut out)
+        wipe_stack()
+        opened
+    }
+}
+
+@inline(never)
+priv fn xchacha20_poly1305_encrypt(key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
+    let derived = [0u8; 32]
+    defer std.mem.volatile_zero(mut derived)
+    hchacha20(key, nonce[0..16], mut derived)
+    chacha20_poly1305_encrypt(derived, nonce[16..24], extra_data, message, mut out)
+}
+
+@inline(never)
+priv fn xchacha20_poly1305_decrypt(key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+    let derived = [0u8; 32]
+    defer std.mem.volatile_zero(mut derived)
+    hchacha20(key, nonce[0..16], mut derived)
+    chacha20_poly1305_decrypt(derived, nonce[16..24], extra_data, ciphertext, mut out)
+}
+
+/// HChaCha20 of draft-irtf-cfrg-xchacha-03, section 2.2: the 32 bytes of a key from a key of 32 bytes
+/// and a nonce of 16.
+///
+/// It is the block function of ChaCha20 without its last step, which adds the first state to the result.
+/// The words of the result are the ones that began as the constants and the nonce. Both are public, so
+/// this takes the native block and subtracts them again.
+priv fn hchacha20(key: [u8], nonce: [u8], mut out: [u8]) {
+    let own = [0u8; 32]
+    defer std.mem.volatile_zero(mut own)
+    let _ = std.slice.copy_bytes(mut own, key)
+    let rest = [0u8; 12]
+    let _ = std.slice.copy_bytes(mut rest, nonce[4..16])
+
+    let block = [0u8; 64]
+    defer std.mem.volatile_zero(mut block)
+    std.crypto.chacha20_block(own, std.bytes.load_u32_le(nonce, 0), rest, mut block)
+
+    let constants: [u8] = "expand 32-byte k"
+    for i in 0u64..4 {
+        let first = std.bytes.load_u32_le(block, 4 * i).wrapping_sub(std.bytes.load_u32_le(constants, 4 * i))
+        let last = std.bytes.load_u32_le(block, 48 + 4 * i).wrapping_sub(std.bytes.load_u32_le(nonce, 4 * i))
+        std.bytes.store_u32_le_slice(mut out, 4 * i, first)
+        std.bytes.store_u32_le_slice(mut out, 16 + 4 * i, last)
+    }
+}
+
+/// `nonce` has 12 bytes, or 8 for XChaCha20. The native function refuses only lengths that
+/// `noble_blood.core` has checked, so a failure is a bug.
+@inline(never)
+priv fn chacha20_poly1305_encrypt(key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
+    let own = [0u8; 32]
+    defer std.mem.volatile_zero(mut own)
+    let _ = std.slice.copy_bytes(mut own, key)
+
+    let done = try std.crypto.chacha20_poly1305_seal_into(own, chacha20_nonce(nonce), extra_data, message, mut out)
+    assert done.is_ok()
+}
+
+/// The native function decrypts before it knows whether the tag is right, and wipes `out` when it is not.
+@inline(never)
+priv fn chacha20_poly1305_decrypt(key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+    let own = [0u8; 32]
+    defer std.mem.volatile_zero(mut own)
+    let _ = std.slice.copy_bytes(mut own, key)
+
+    let opened = try std.crypto.chacha20_poly1305_open_into(own, chacha20_nonce(nonce), extra_data, ciphertext, mut out)
+    opened.is_ok()
+}
+
+/// A nonce of 8 bytes gets 4 zeros in front.
+priv fn chacha20_nonce(nonce: [u8]) -> [u8; 12] {
+    let full = [0u8; 12]
+    let _ = std.slice.copy_bytes(mut full[12 - nonce.len()..12], nonce)
+    full
+}
