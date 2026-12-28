@@ -10,7 +10,9 @@ name: release
 #   site      production at noble-blood.wgw.lol for `prod`, and the preview at
 #             nightly.noble-blood.wgw.lol for `nightly`. Then it checks that the
 #             address serves the commit.
-#   publish   prod: the tag `v<version>` and the GitHub release. nightly: nothing.
+#   publish   prod: the tag `v<version>` and the GitHub release. nightly: the one GitHub
+#             prerelease on the tag `nightly`, which moves to the newest commit of
+#             master. When that fails, one issue says so until a later run passes.
 #
 # A trigger cannot tell a merge that changes the version from another one, and a
 # skipped job shows on the commit. So both channels run the same jobs, with the
@@ -96,6 +98,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -107,6 +110,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
+          if [ -z "$(git tag --list 'v[0-9]*')" ]; then
+            bash .depot/nightly.sh remove
+          fi
           cat > "$RUNNER_TEMP/notes.md" << 'NOTES'
           **Noble blood runs red.** A crypto library for [Blood](https://blood-lang.org): hashes, signatures, ciphers, and key derivation.
 
@@ -115,3 +121,23 @@ jobs:
 
           NOTES
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "noble-blood v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes --latest
+
+      - if: needs.plan.outputs.channel == 'nightly'
+        name: Replace the nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .depot/run.sh bash .depot/nightly.sh publish
+      - if: needs.plan.outputs.channel == 'nightly'
+        name: Close the issue of an earlier failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .depot/land.sh passed noble-blood-nightly
+      - id: failure
+        if: failure() && needs.plan.outputs.channel == 'nightly'
+        run: bash .depot/run.sh failure
+      - if: failure() && needs.plan.outputs.channel == 'nightly'
+        name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILURE: ${{ steps.failure.outputs.failure }}
+        run: bash .depot/nightly.sh report

@@ -2,13 +2,26 @@
 
 Blood has no package registry, so a release is a Git tag and a GitHub release. The version is the one in [[pkg/core/package.blood]], and every package has the same one.
 
-The script [[.depot/plan.sh]] picks the channel of a push to `master`. The push is `prod` when it changes that version to one that has no tag yet, and [[.depot/workflows/release.yml]] then makes the tag `v<version>`. Every other push is `nightly`: it deploys the nightly site and tags nothing, because a project can depend on the branch `master` itself.
+The script [[.depot/plan.sh]] picks the channel of a push to `master`. The push is `prod` when it changes that version to one that has no tag yet, and [[.depot/workflows/release.yml]] then makes the tag `v<version>`. Every other push is `nightly`: it deploys the nightly site and replaces [[release#The nightly prerelease]].
 
 The push that adds `pkg/core/package.blood` changes no version, so it is `nightly` too.
 
 A repo without a release has no tag. The script then asks the remote, and stops only when the remote has release tags and the checkout has none. Every version would look new there, and a push could ship prod by mistake.
 
 The notes of a release start with what noble-blood is and the warning about production. The list of the merged pull requests follows.
+
+## The nightly prerelease
+
+A nightly is one GitHub prerelease with the title "Nightly" on the tag `nightly`, never "latest". The script [[.depot/nightly.sh]] deletes it, moves the tag, and creates it again.
+
+Its notes open like those of a release. Then they have the commit, how to add a package, and the commits since the last release, or since the start.
+
+- **No tag with a version.** A tag such as `v0.1.0-nightly` would match the `v[0-9]*` of [[.depot/plan.sh]] and [[.depot/auto-release.sh]], and end the wait for the first release.
+- **The newest commit of `master`,** not the commit of the run. Runs can end in another order, and Depot CI drops a waiting run when another one comes. So any run that comes last leaves the right commit. It can be a commit whose site is not deployed yet.
+- **A failure opens one issue,** because nobody watches `master`, and a run can stop between the delete and the create. Any later run starts from the beginning and repairs it. So does the failed job when somebody runs it again.
+- **The first release removes it.** GitHub starts the generated notes of a first release at the tag `nightly`, and they would lose almost every change. The next merge makes the nightly again. With an older version tag, GitHub starts there, so later releases leave the nightly alone.
+
+A moved tag makes the `package.lock` of a project invalid on a machine that does not have the packages yet. So the page [[docs/guide/install.md]] offers the tag only to try something out.
 
 ## The first release
 

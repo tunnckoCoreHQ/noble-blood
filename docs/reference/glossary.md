@@ -73,5 +73,5 @@ A version with the tag `v<version>` and a GitHub release.
 _Avoid_: Stable release, production release
 
 **Nightly**:
-The last commit on `master`, before the next release.
+The last commit on `master`, before the next release. It has a GitHub prerelease on the tag `nightly`.
 _Avoid_: Canary, snapshot
