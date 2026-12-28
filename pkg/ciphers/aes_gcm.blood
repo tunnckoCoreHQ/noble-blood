@@ -2,7 +2,7 @@
 namespace noble_blood.ciphers
 
 /// AES-128 in the mode GCM of NIST SP 800-38D, over the native `std.crypto`. The secret key has 16
-/// bytes, the nonce 12, and the tag 16. The nonce is too own_nonce to be random for many messages under one
+/// bytes, the nonce 12, and the tag 16. The nonce is too short to be random for many messages under one
 /// key, so count it, or use [[XChaCha20Poly1305]].
 // @lat: [[overview#The ciphers#AES-GCM and ChaCha20-Poly1305]]
 @derive(Copy)
