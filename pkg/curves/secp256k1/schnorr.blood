@@ -6,7 +6,8 @@ namespace noble_blood.curves
 /// coordinate x of the nonce point, then the number `s`.
 ///
 /// The 32 bytes of extra randomness are the "auxiliary random data" of BIP 340. Without them it is 32
-/// zero bytes, so the same input always gives the same signature.
+/// zero bytes, so the same input always gives the same signature. A new signature leaves only after a
+/// check, else signing fails.
 // @lat: [[overview#The curves#secp256k1#Schnorr signatures]]
 @derive(Copy)
 pub struct Secp256k1Schnorr {}
@@ -46,8 +47,8 @@ priv fn bip340_public_key(secret: [u8], mut out: [u8]) {
     modular_write(owner.x, mut out, 0)
 }
 
-/// Writes a signature only after it passed the same check as in `verify`. A wrong one can give the
-/// secret key away, so it leaves zeros and fails.
+/// Writes a signature only after it passed its check. A wrong one can give the secret key away, so it
+/// leaves zeros and fails.
 // @lat: [[overview#The curves#secp256k1#Schnorr signatures#The signer checks its signature]]
 priv fn bip340_sign_and_check(secret: [u8], message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
     let valid = bip340_sign(secret, message, randomness, mut out)
@@ -58,16 +59,29 @@ priv fn bip340_sign_and_check(secret: [u8], message: [u8], randomness: [u8], mut
     }
 }
 
-/// Gives whether the signature in `out` is valid.
+/// Gives whether the signature in `out` passed its check.
 @inline(never)
 priv fn bip340_sign(secret: [u8], message: [u8], randomness: [u8], mut out: [u8]) -> bool {
     let (d, _) = secp256k1_read_scalar(secret)
     defer modular_wipe(mut d)
     let (key, owner) = bip340_even_y(d)
     defer modular_wipe(mut key)
-    let public = [0u8; 32]
-    modular_write(owner.x, mut public, 0)
 
+    let candidate = bip340_nonce(key, owner, message, randomness)
+    defer modular_wipe(mut candidate)
+    let (k, point) = bip340_even_y(candidate)
+    defer modular_wipe(mut k)
+    modular_write(point.x, mut out, 0)
+
+    let product = modular_mul(bip340_challenge(out[0..32], owner, message), key)
+    defer modular_wipe(mut product)
+    modular_write(modular_add(k, product), mut out, 32)
+
+    declassify(bip340_is_right(k, secret, message, randomness, out))
+}
+
+/// The nonce of BIP 340, before the choice of the even y. `key` is the secret scalar of the point `owner`.
+priv fn bip340_nonce(key: Modular<Secp256k1N>, owner: Secp256k1Point, message: [u8], randomness: [u8]) -> Modular<Secp256k1N> {
     let zeros = [0u8; 32]
     let mask = [0u8; 32]
     defer std.mem.volatile_zero(mut mask)
@@ -77,21 +91,34 @@ priv fn bip340_sign(secret: [u8], message: [u8], randomness: [u8], mut out: [u8]
     modular_write(key, mut masked, 0)
     for i in 0u64..32 { masked[i] = masked[i] ^ mask[i] }
 
+    let public = [0u8; 32]
+    modular_write(owner.x, mut public, 0)
     let digest = [0u8; 32]
     defer std.mem.volatile_zero(mut digest)
     bip340_hash("BIP0340/nonce", [masked, public, message], mut digest)
-    let (candidate, _) = modular_from_bytes<Secp256k1N>(digest)
-    defer modular_wipe(mut candidate)
-    let (k, point) = bip340_even_y(candidate)
-    defer modular_wipe(mut k)
-    modular_write(point.x, mut out, 0)
+    let (nonce, _) = modular_from_bytes<Secp256k1N>(digest)
+    nonce
+}
 
-    let product = modular_mul(bip340_challenge(out[0..32], public, message), key)
-    defer modular_wipe(mut product)
-    modular_write(modular_add(k, product), mut out, 32)
+/// 1 when the new signature is valid and `k` is still its nonce, else 0. It takes only `k` and the
+/// signature from the signer, and makes the rest again, so one wrong bit cannot be on both sides.
+@inline(never)
+priv fn bip340_is_right(k: Modular<Secp256k1N>, secret: [u8], message: [u8], randomness: [u8], signature: [u8]) -> u64 {
+    let (d, _) = secp256k1_read_scalar(secret)
+    defer modular_wipe(mut d)
+    let (key, owner) = bip340_even_y(d)
+    defer modular_wipe(mut key)
 
-    // A nonce of zero, which BIP 340 refuses, fails here too, because its point is neutral.
-    declassify(bip340_matches(owner, public, message, out))
+    // A wrong nonce gives a valid signature, which gives the key away next to a correct one. The sign of
+    // `k` needs no look here, because a signature with the wrong one is not valid.
+    let nonce = bip340_nonce(key, owner, message, randomness)
+    defer modular_wipe(mut nonce)
+    let opposite = modular_negate(nonce)
+    defer modular_wipe(mut opposite)
+    let same = modular_equal(k, nonce) | modular_equal(k, opposite)
+
+    // A nonce of zero, which BIP 340 refuses, fails here, because its point is neutral.
+    same & bip340_matches(owner, message, signature)
 }
 
 /// The generator times the secret `scalar`, or times its negation when that has the even y, after the
@@ -115,24 +142,24 @@ priv fn bip340_verify(public_key: [u8], message: [u8], signature: [u8]) -> bool 
     let _ = std.slice.copy_bytes(mut compressed[1..33], public_key)
     let .Some(owner) = secp256k1_decompress(compressed) else { return false }
 
-    bip340_matches(owner, public_key, message, signature) == 1
+    bip340_matches(owner, message, signature) == 1
 }
 
-/// 1 when the signature is valid and `public_key` is the coordinate x of the point `owner`, else 0. It
-/// does not branch, because the signer calls it before the signature is public.
-priv fn bip340_matches(owner: Secp256k1Point, public_key: [u8], message: [u8], signature: [u8]) -> u64 {
-    // Else a changed byte of `public_key` in the signer gives a wrong `e` that fits its own signature.
-    let (x, _) = modular_from_bytes<Secp256k1P>(public_key)
-    let e = bip340_challenge(signature[0..32], public_key, message)
-    modular_equal(x, owner.x) & bip340_equation_holds(owner, e, signature)
+/// 1 when the signature is valid for the public point `owner`, else 0. It does not branch, because the
+/// signer calls it before the signature is public.
+priv fn bip340_matches(owner: Secp256k1Point, message: [u8], signature: [u8]) -> u64 {
+    bip340_equation_holds(owner, bip340_challenge(signature[0..32], owner, message), signature)
 }
 
 /// 1 when `s` times the generator minus `e` times `owner` is the nonce point of the signature, else 0.
+/// It wipes `s` and what comes from it, because a wrong `s` is a secret of the signer.
 priv fn bip340_equation_holds(owner: Secp256k1Point, e: Modular<Secp256k1N>, signature: [u8]) -> u64 {
     let (r, r_valid) = modular_from_bytes<Secp256k1P>(signature[0..32])
     let (s, s_valid) = modular_from_bytes<Secp256k1N>(signature[32..64])
+    defer modular_wipe(mut s)
 
     let sum = secp256k1_add(secp256k1_mul(secp256k1_generator(), s), secp256k1_mul(owner, modular_negate(e)))
+    defer secp256k1_wipe_point(mut sum)
     let (x, y) = secp256k1_affine(sum)
     let not_neutral = modular_is_zero(sum.z) ^ 1
     let even = (y.limbs[0] & 1) ^ 1
@@ -140,9 +167,11 @@ priv fn bip340_equation_holds(owner: Secp256k1Point, e: Modular<Secp256k1N>, sig
 }
 
 /// The number `e` of BIP 340.
-priv fn bip340_challenge(r: [u8], public_key: [u8], message: [u8]) -> Modular<Secp256k1N> {
+priv fn bip340_challenge(r: [u8], owner: Secp256k1Point, message: [u8]) -> Modular<Secp256k1N> {
+    let public = [0u8; 32]
+    modular_write(owner.x, mut public, 0)
     let digest = [0u8; 32]
-    bip340_hash("BIP0340/challenge", [r, public_key, message], mut digest)
+    bip340_hash("BIP0340/challenge", [r, public, message], mut digest)
     let (e, _) = modular_from_bytes<Secp256k1N>(digest)
     e
 }
