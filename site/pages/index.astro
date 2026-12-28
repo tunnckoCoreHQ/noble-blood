@@ -1,9 +1,71 @@
 ---
+import CodeBlock from "blume/components/content/CodeBlock.astro";
 import PageLayout from "blume/components/layout/PageLayout.astro";
 import data from "blume:data";
 
 const { config } = data;
-const action = "inline-flex h-11 items-center rounded-xl px-5 text-[0.9375rem] font-semibold";
+
+const dependency = `Dep {
+    name: "noble_blood.hashes"
+    source: .Git {
+        url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
+        branch: "master"
+        path: "pkg/hashes"
+    }
+    caps: []
+}`;
+
+const example = `pub fn code_for(key: [u8], message: [u8]) -> Vec<u8> {
+    noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(key, message)
+}
+
+pub fn is_from_partner(key: [u8], message: [u8], code: [u8]) -> bool {
+    noble_blood.hashes.verify_hmac<noble_blood.hashes.Sha256>(key, message, code)
+}`;
+
+const packages = [
+  {
+    name: "noble_blood.hashes",
+    href: "/docs/guide/hashes",
+    text: "Hash data, authenticate a message, and derive keys from a secret.",
+    items: ["SHA-256", "SHA-384", "SHA-512", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512", "Keccak-256", "HMAC", "HKDF"],
+  },
+  {
+    name: "noble_blood.curves",
+    href: "/docs/guide/curves",
+    text: "Sign, and verify with strict rules for odd signatures and keys.",
+    items: ["Ed25519"],
+  },
+  {
+    name: "noble_blood.core",
+    href: "/docs/guide/interfaces",
+    text: "The types that the other packages share. Code that forgets to wipe a secret key does not compile.",
+    items: ["Hash", "Signer", "SecretKey", "Error"],
+  },
+];
+
+// The crown of the logo with more bars. Each bar ends on this outline, which has a point at every even step.
+const outline = [70, 215, 45, 200, 0, 200, 45, 215, 70];
+const barCount = 57;
+const barWidth = 14;
+const pitch = (1200 - barWidth) / (barCount - 1);
+const step = (1200 - barWidth) / (outline.length - 1);
+
+function outlineAt(x: number) {
+  const position = (x - barWidth / 2) / step;
+  const index = Math.min(Math.max(Math.floor(position), 0), outline.length - 2);
+  const from = outline[index];
+
+  return from + (outline[index + 1] - from) * (position - index);
+}
+
+const bars = Array.from({ length: barCount }, (_, index) => {
+  const left = index * pitch;
+  const middle = left + barWidth / 2;
+  const right = left + barWidth;
+
+  return `M${left} 320V${outlineAt(left)}L${middle} ${outlineAt(middle)}L${right} ${outlineAt(right)}V320z`;
+});
 ---
 
 <PageLayout
@@ -18,14 +80,234 @@ const action = "inline-flex h-11 items-center rounded-xl px-5 text-[0.9375rem] f
   searchEnabled={config.search.enabled}
   siteUrl={config.site}
   ogEnabled={config.og.enabled}
-  page={{ title: config.title, description: config.description }}
+  page={{ title: "noble-blood: a crypto library for Blood", description: config.description }}
+  transparentHeader
 >
-  <section class="mx-auto w-[min(100%_-_3rem,81rem)] py-20 lg:py-32">
-    <h1 class="text-[clamp(2.5rem,7vw,4.75rem)] leading-[1.02] font-bold tracking-[-0.035em]">{config.title}</h1>
-    <p class="mt-6 max-w-[60ch] text-lg leading-relaxed text-muted-foreground text-pretty">{config.description}</p>
-    <div class="mt-8 flex flex-wrap gap-3">
-      <a class={`${action} bg-accent text-accent-foreground`} href="/docs">Read the docs</a>
-      <a class={`${action} border border-border`} href="https://github.com/tunnckoCoreHQ/noble-blood">GitHub</a>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Noble blood <br />runs red.</h1>
+      <p class="lead">Hashes, signatures, and key derivation for Blood.</p>
+      <div class="actions">
+        <a class="button filled" href="/docs">Read the docs</a>
+        <a class="button" href="#install">Install</a>
+      </div>
+      <p class="note">
+        Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited. Do not use it in production.
+      </p>
     </div>
+    <svg class="crown" viewBox="0 0 1200 320" aria-hidden="true">
+      {bars.map((bar, index) => <path d={bar} style={`--delay:${Math.abs(index - (barCount - 1) / 2) * 12}ms`} />)}
+    </svg>
   </section>
+
+  <div class="wrap">
+    <section class="row" id="install">
+      <div>
+        <h2>Install</h2>
+        <p>Add the package to <code>deps</code> in your <code>package.blood</code>, then run <code>blood pkg lock</code>.</p>
+        <p>There is no release yet, so a project follows the branch <code>master</code>.</p>
+        <p><a href="/docs/guide/install">What you need first</a></p>
+      </div>
+      <CodeBlock lang="rust" title="package.blood" icons={false} code={dependency} />
+    </section>
+
+    <section class="row">
+      <div>
+        <h2>Use</h2>
+        <p>Authenticate a message with HMAC, and check the code that a partner sends you.</p>
+        <p>Pick another hash, and the rest of the call stays.</p>
+        <p><a href="/docs/guide/hashes">More on HMAC</a></p>
+      </div>
+      <CodeBlock lang="rust" title="partner.blood" icons={false} code={example} />
+    </section>
+
+    <section class="library">
+      <h2>What is in it</h2>
+      <ul class="packages">
+        {packages.map((item) => (
+          <li class="row">
+            <div>
+              <h3><a href={item.href}>{item.name}</a></h3>
+              <p>{item.text}</p>
+            </div>
+            <ul class="items">
+              {item.items.map((name) => <li>{name}</li>)}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <p class="planned"><strong>Planned, with no code yet:</strong> ciphers, and post-quantum algorithms.</p>
+    </section>
+  </div>
 </PageLayout>
+
+<style>
+  .wrap {
+    width: min(100% - 2.5rem, 81rem);
+    margin-inline: auto;
+  }
+
+  .hero {
+    --blume-accent: #fff;
+    margin-top: -4rem;
+    padding-top: clamp(7rem, 13vh, 10rem);
+    overflow: hidden;
+    background: var(--blume-action);
+    color: #fff;
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 13.2vw, 11rem);
+    font-weight: 900;
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+  }
+
+  .lead {
+    margin-top: clamp(1.5rem, 3vw, 2.5rem);
+    font-size: clamp(1.2rem, 2vw, 1.6rem);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 3rem;
+    padding-inline: 1.4rem;
+    border: 2px solid #fff;
+    border-radius: var(--blume-radius);
+    font-weight: 700;
+    transition: background-color 150ms, color 150ms;
+  }
+
+  .button.filled,
+  .button:hover {
+    background: #fff;
+    color: var(--blume-action);
+  }
+
+  .button.filled:hover {
+    background: transparent;
+    color: #fff;
+  }
+
+  .note {
+    max-width: 80ch;
+    margin-top: 1.75rem;
+    color: #ffd5d1;
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .crown {
+    display: block;
+    width: min(100%, 84rem);
+    margin: clamp(2rem, 4vw, 3.5rem) auto 0;
+    border-bottom: clamp(0.5rem, 1.2vw, 1rem) solid var(--blume-action);
+    fill: var(--blume-background);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .crown path {
+      transform-origin: bottom;
+      transform-box: view-box;
+      animation: rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay) backwards;
+    }
+
+    @keyframes rise {
+      from {
+        transform: scaleY(0);
+      }
+    }
+  }
+
+  .row {
+    display: grid;
+    gap: 1.5rem;
+    padding-block: clamp(3rem, 6vw, 5rem);
+  }
+
+  .row p {
+    margin-top: 0.9rem;
+    max-width: 48ch;
+    color: var(--blume-muted-foreground);
+    line-height: 1.65;
+  }
+
+  .row p a {
+    color: var(--blume-accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .row p code {
+    color: var(--blume-foreground);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    white-space: nowrap;
+  }
+
+  .row :global(.prose > *) {
+    margin-block: 0;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+    font-weight: 900;
+    line-height: 1.05;
+  }
+
+  .library {
+    padding-block: clamp(3rem, 6vw, 5rem);
+  }
+
+  .packages {
+    margin-top: 2rem;
+  }
+
+  .packages > li {
+    padding-block: 2rem;
+    border-top: 2px solid var(--blume-foreground);
+  }
+
+  h3 {
+    font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+    font-weight: 900;
+    line-height: 1.2;
+  }
+
+  h3 a:hover {
+    color: var(--blume-accent);
+  }
+
+  .items {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 0.35rem 1.75rem;
+    font-size: clamp(1.1rem, 1.8vw, 1.35rem);
+    font-weight: 600;
+  }
+
+  .planned {
+    padding-top: 1.25rem;
+    border-top: 2px dashed var(--blume-border);
+    color: var(--blume-muted-foreground);
+  }
+
+  @media (min-width: 64rem) {
+    .row {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+      gap: 4rem;
+    }
+  }
+</style>

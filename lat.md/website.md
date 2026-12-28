@@ -4,10 +4,20 @@ The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume b
 
 The project is the folder `site`, with its own `package.json` and lockfile.
 
-- The landing page at `/` is [[site/pages/index.astro]].
+- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: how to install it, one example, and what is in it. How the library is built stays in the docs and here.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
-- The logo and the favicon are `site/public/icon.svg`.
+- The logo is `site/public/logo.svg`, a crown in vertical bars, which is how an engraving shows the color red. The favicon `site/public/icon.svg` is the same crown without the bars, because they vanish at that size.
 - Blume also writes a Markdown copy of each page and an `llms.txt` for agents. The text of `agents.llmsTxt.details` in [[site/blume.config.ts]] opens it, and says when to use noble-blood.
+
+## Colors
+
+The site is blood red, and it has no blue and no cyan. [[site/theme.ts]] holds every color that Blume has a setting for, also those of the code and of the images for social media.
+
+The file `site/theme.css` mixes the other ones from them, and replaces the blues that Blume has by default.
+
+An error is orange, because red is the color of a link. A new color needs a contrast of 4.5 to 1 against its background, in light and in dark.
+
+## Build
 
 `pnpm build` writes the site to `site/dist`. The command `cf build` packs it for Cloudflare, and [[site/vite.config.ts]] hands it that folder. The file [[site/cloudflare.config.ts]] is the only config of the Worker.
 

@@ -1,5 +1,5 @@
 ---
-description: One crypto API for Blood, and what it has so far
+description: Hashes, signatures, and key derivation for Blood
 sidebar:
   label: Introduction
 ---

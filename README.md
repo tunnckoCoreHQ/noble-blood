@@ -7,7 +7,7 @@ Inspired by the noble libraries. Not affiliated with Paul Miller, and not audite
 > [!WARNING]
 > **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-**One crypto API for [Blood](https://blood-lang.org).** You write against the types of noble-blood. Underneath runs the native `std.crypto` of Blood, another package, or our own code. When Blood ships something native, we swap it in, and your code does not change.
+**Noble blood runs red.** noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, signatures, and key derivation.
 
 **Thank you, [Depot CI](https://depot.dev/products/ci), for powering our builds and publishing.**
 

@@ -1,11 +1,15 @@
 import { defineConfig } from "blume";
 import { cloudflare } from "blume/deploy";
+import { codeThemes, colors, ogPalette } from "./theme.ts";
+
+const description = "A crypto library for Blood: hashes, signatures, and key derivation.";
+const note = "Inspired by the noble libraries. Not affiliated with Paul Miller, not audited, and not for production.";
 
 export default defineConfig({
   title: "noble-blood",
-  description: "One crypto API for Blood. Inspired by the noble libraries. Not affiliated with Paul Miller, not audited, and not for production.",
-  // Blume also takes the favicon from this file.
-  logo: "/icon.svg",
+  description: `${description} ${note}`,
+  // Blume takes the favicon from `public/icon.svg`.
+  logo: "/logo.svg",
   basePath: "/docs",
   content: {
     root: "../docs",
@@ -17,10 +21,17 @@ export default defineConfig({
     dir: "site",
   },
   theme: {
-    accent: "#22d3ee",
-    background: "#050b1a",
-    mode: "dark",
-    toggle: false,
+    ...colors,
+    radius: "sm",
+    mode: "system",
+    fonts: {
+      display: { name: "Besley", weights: [600, 900], fallback: "serif" },
+      body: { name: "Libre Franklin", weights: [400, 500, 600, 700] },
+      mono: "ibm-plex-mono",
+    },
+  },
+  markdown: {
+    code: { theme: codeThemes },
   },
   navigation: {
     actions: [{ href: "/", label: "Docs" }],
@@ -31,7 +42,15 @@ export default defineConfig({
   },
   agents: {
     llmsTxt: {
-      details: "One crypto API for Blood. Inspired by the noble libraries. Not affiliated with Paul Miller, not audited, and not for production.",
+      details: `${description} ${note}`,
+    },
+  },
+  seo: {
+    og: {
+      logo: "/logo.svg",
+      palette: ogPalette,
+      description: "Hashes, signatures, and key derivation for Blood. Not audited, and not for production.",
+      titles: { "/": "Noble blood runs red." },
     },
   },
   deployment: cloudflare({
