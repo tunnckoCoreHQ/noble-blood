@@ -1,0 +1,83 @@
+/// Calls the public API for the script `tools/vectors.sh`. Each line of the input is one call: what to do, the
+/// algorithm, and the arguments in hex, with `-` for no bytes. Each line of the output is the result in
+/// hex, `true` or `false`, or `!` and the error. It never learns what the right result is.
+// @lat: [[development#The published test vectors]]
+namespace vectors
+
+priv fn bytes(hex: str) -> Vec<u8> fails { std.Malformed } {
+    if hex == "-" { return [] }
+    std.text.from_hex(hex)?
+}
+
+priv fn length(text: str) -> u64 fails { std.Malformed } {
+    try { std.num.parse_u64(text)? } catch { _ => fail std.Malformed { at: 0 } }
+}
+
+priv fn call_hash<H: noble_blood.core.Hash>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+    if v[0] == "hash" { return std.text.to_hex(noble_blood.core.hash<H>(bytes(v[2])?.view_of())) }
+    if v[0] == "hmac" { return std.text.to_hex(noble_blood.hashes.hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of())) }
+    if v[0] == "verify_hmac" { return "${noble_blood.hashes.verify_hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of())}" }
+    if v[0] == "hkdf" { return std.text.to_hex(noble_blood.hashes.hkdf<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of(), length(v[5])?)?) }
+    fail std.Malformed { at: 0 }
+}
+
+priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+    if v[0] == "verify" { return "${noble_blood.core.verify<S>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of())}" }
+
+    let secret = bytes(v[2])?
+    let key = noble_blood.core.SecretKey.from_mut<S>(mut secret.view_of_mut())?
+    defer key.wipe()
+    if v[0] == "public_key" { return std.text.to_hex(noble_blood.core.public_key(key)) }
+    if v[0] == "sign" { return std.text.to_hex(noble_blood.core.sign(key, bytes(v[3])?.view_of())?) }
+    if v[0] == "sign_with_randomness" { return std.text.to_hex(noble_blood.core.sign_with_randomness(key, bytes(v[3])?.view_of(), bytes(v[4])?.view_of())?) }
+    fail std.Malformed { at: 0 }
+}
+
+priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+    let secret = bytes(v[2])?
+    let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let nonce = bytes(v[3])?
+    let extra_data = bytes(v[4])?
+    let input = bytes(v[5])?
+    if v[0] == "encrypt" { return std.text.to_hex(noble_blood.core.encrypt(key, nonce.view_of(), extra_data.view_of(), input.view_of())?) }
+    if v[0] == "decrypt" { return std.text.to_hex(noble_blood.core.decrypt(key, nonce.view_of(), extra_data.view_of(), input.view_of())?) }
+    fail std.Malformed { at: 0 }
+}
+
+priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
+    let v = line.split(" ")
+    match v[1] {
+        "SHA-256" => call_hash<noble_blood.hashes.Sha256>(v)?,
+        "SHA-384" => call_hash<noble_blood.hashes.Sha384>(v)?,
+        "SHA-512" => call_hash<noble_blood.hashes.Sha512>(v)?,
+        "SHA3-224" => call_hash<noble_blood.hashes.Sha3_224>(v)?,
+        "SHA3-256" => call_hash<noble_blood.hashes.Sha3_256>(v)?,
+        "SHA3-384" => call_hash<noble_blood.hashes.Sha3_384>(v)?,
+        "SHA3-512" => call_hash<noble_blood.hashes.Sha3_512>(v)?,
+        "Keccak-256" => call_hash<noble_blood.hashes.Keccak256>(v)?,
+        "Ed25519" => call_signer<noble_blood.curves.Ed25519>(v)?,
+        "ECDSA" => call_signer<noble_blood.curves.Secp256k1Ecdsa>(v)?,
+        "ECDSA-digest" => call_signer<noble_blood.curves.Secp256k1EcdsaDigest>(v)?,
+        "Schnorr" => call_signer<noble_blood.curves.Secp256k1Schnorr>(v)?,
+        "AES-128-GCM" => call_cipher<noble_blood.ciphers.Aes128Gcm>(v)?,
+        "AES-256-GCM" => call_cipher<noble_blood.ciphers.Aes256Gcm>(v)?,
+        "ChaCha20-Poly1305" => call_cipher<noble_blood.ciphers.ChaCha20Poly1305>(v)?,
+        "XChaCha20-Poly1305" => call_cipher<noble_blood.ciphers.XChaCha20Poly1305>(v)?,
+        _ => fail std.Malformed { at: 0 },
+    }
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.SystemStdio } {
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let out = std.bytes.Bytes.new()
+        for line in input.trim().lines() {
+            // A line that this program cannot read is a bug of the script, so it ends the program.
+            let result = try { call(line)? } catch { std.Malformed { at } => fail std.Malformed { at }, e => "!$e" }
+            out.push_str(result)
+            out.push_byte(10)
+        }
+        std.sys.Stdio.write_out(out.view_of())?
+    }
+}

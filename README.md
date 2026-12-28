@@ -24,6 +24,38 @@ There is no release yet. These packages are on `master`:
 
 The page [Install](docs/guide/install.md) says how to add it to a project, [Interfaces](docs/guide/interfaces.md) how to use it, [Curves](docs/guide/curves.md) what the signatures accept and refuse, [Ciphers](docs/guide/ciphers.md) how to encrypt and how to pick a nonce, and [Hashes](docs/guide/hashes.md) how to use HMAC and HKDF.
 
+## Test vectors
+
+A test vector is an input with its published result. Our packages give the right result for each of these:
+
+| Source | Algorithms | Vectors |
+| --- | --- | ---: |
+| [NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) | SHA-2, SHA-3, AES-GCM, HMAC | 3,903 |
+| [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, HMAC, HKDF | 12,241 |
+| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, HMAC, HKDF, ChaCha20-Poly1305, XChaCha20-Poly1305 | 4,240 |
+| [Keccak team](https://keccak.team/archives.html) | Keccak-256 | 321 |
+| RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439) | HMAC, HKDF, Ed25519, ChaCha20-Poly1305 | 31 |
+| [XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03) | XChaCha20-Poly1305 | 1 |
+| [BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki) | Schnorr | 19 |
+| [ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck) | Ed25519 | 12 |
+| [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) | ECDSA | 4,082 |
+
+They also give the same results as the noble libraries for random input:
+
+| Library | Algorithms | Random inputs |
+| --- | --- | ---: |
+| [noble-curves 2.5.2](https://github.com/paulmillr/noble-curves) | Schnorr, ECDSA, Ed25519 | 18,000 |
+| [noble-hashes 2.5.1](https://github.com/paulmillr/noble-hashes) | SHA-2, SHA-3, Keccak-256, HMAC, HKDF | 72,000 |
+| [noble-ciphers 2.5.0](https://github.com/paulmillr/noble-ciphers) | AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 | 24,000 |
+
+This command downloads all of it, runs it, and fails when one result or one of these counts is wrong:
+
+```sh
+nix develop -c bash tools/vectors.sh
+```
+
+CI also checks each change for timing leaks with Valgrind. The page [Test vectors](docs/guide/vectors.md) says what is left out and why. Right results are no audit.
+
 ## Work on it
 
 [Nix](https://nixos.org) gives you Blood and Clang in the versions of this repo:

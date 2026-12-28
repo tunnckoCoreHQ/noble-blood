@@ -1,0 +1,76 @@
+---
+description: The published test vectors that noble-blood passes, what is left out and why, and how to run them
+---
+
+# Test vectors
+
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
+
+A test vector is an input with its published result. The [README](https://github.com/tunnckoCoreHQ/noble-blood#test-vectors) has a table with the number of vectors from each source that the packages of noble-blood pass.
+
+Passing them shows that the results are right for these inputs. It does not show that the code is safe: a leak of a secret through time, or a mistake in how a program uses the library, gives the right results too.
+
+## Run them
+
+In a checkout of [the repo](https://github.com/tunnckoCoreHQ/noble-blood):
+
+```sh
+nix develop -c bash tools/vectors.sh
+```
+
+The command builds the packages as a release and calls them the way that a program does. Without Nix, it needs Blood, Clang, Node 20.19 or newer, and `unzip`.
+
+It downloads each source into the folder `.cache/vectors`. A file is pinned by the commit that it comes from, or by its checksum. The next run takes the files from that folder.
+
+It prints the counts for each source and each algorithm. It fails when a result is wrong, and also when a count is not the one that the repo expects, so a skipped file does not go unnoticed. CI runs it once a week, and after each move to a new version of Blood.
+
+## What counts
+
+- **One input counts once.** Wycheproof has the same ECDSA signature in more than one file, and then only the first one counts.
+- **A refusal is a pass** when the source says that the input is invalid.
+- **We refuse more than two sources do.** Wycheproof calls an ECDSA signature with a high `s` valid, and leaves 29 vectors of Ed25519 to the library. The page [Curves](curves.md) lists both, and for these a refusal is a pass too.
+- **A shorter authentication code** is compared with the start of ours. The function `verify_hmac` must refuse it, because it takes only whole codes.
+
+## Random input
+
+A script makes random input and gives it to our packages and to the noble libraries, at the versions in the table of the README. These are no published vectors, so the README counts them in a table of their own.
+
+The seeds are fixed, so each run has the same input. One input is one of these:
+
+- **A hash, HMAC, or HKDF:** both sides give the same bytes. The messages for the hashes have every length up to 600 bytes. For HMAC, a code with a changed bit is refused.
+- **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message.
+- **A cipher:** both sides give the same ciphertext, and ours decrypts it. With a changed bit, it is refused. The messages have every length up to 600 bytes, and a few have up to 1 MB.
+
+## What is left out
+
+These vectors are in the files that the command reads, and it does not run them:
+
+| Source | Vectors | Why |
+| --- | ---: | --- |
+| NIST CAVP | 700 | Monte Carlo, a chain of 1,000 hashes |
+| NIST CAVP | 675 | A hash that we do not have |
+| NIST CAVP | 30,000 | A nonce or a tag of a length that we do not have |
+| NIST CAVP | 15,750 | A key of 192 bits |
+| NIST ACVP | 7 | Monte Carlo, a chain of 100,000 hashes |
+| NIST ACVP | 28 | A message of gigabytes |
+| NIST ACVP | 4,446 | A message that ends inside of a byte |
+| NIST ACVP | 900 | A hash that we do not have |
+| NIST ACVP | 30 | A nonce or a tag of a length that we do not have |
+| NIST ACVP | 101 | Ed448 |
+| NIST ACVP | 4 | A check of a public key alone |
+| NIST ACVP | 47 | Ed25519 with a context or a hashed message |
+| Wycheproof | 76 | A nonce or a tag of a length that we do not have |
+| Wycheproof | 103 | A key of 192 bits |
+| Wycheproof | 1,233 | The same input as another vector |
+| Wycheproof | 1,636 | An invalid signature in malformed DER, or with a number above 32 bytes |
+| Keccak team | 2,240 | A message that ends inside of a byte |
+| Keccak team | 100 | Monte Carlo, a chain of 1,000 hashes |
+| Keccak team | 1 | A message of gigabytes |
+| RFC 4231, 5869, 8032, and 8439 | 11 | A hash that we do not have |
+| RFC 4231, 5869, 8032, and 8439 | 5 | Ed25519 with a context or a hashed message |
+| RFC 4231, 5869, 8032, and 8439 | 11 | Ed448 |
+| XChaCha draft | 1 | HChaCha20, a step inside of the algorithm |
+| noble-secp256k1 | 11 | A public key that is not compressed |
+| noble-secp256k1 | 6 | The same input as another vector |
+
+The command does not read the files for algorithms that noble-blood does not have, such as SHA-1, SHAKE, or ECDSA over P-256.

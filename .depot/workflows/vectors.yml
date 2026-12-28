@@ -1,0 +1,34 @@
+name: vectors
+
+# Runs the published test vectors of every source, and compares random input with the noble
+# libraries. See the page lat.md/development.md. It is not in ci.yml, because it takes longer and
+# needs the servers of the sources. It has no secret.
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  push:
+    branches: [master]
+    paths: [workspace.blood]
+  workflow_dispatch:
+
+concurrency:
+  group: vectors
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  vectors:
+    runs-on: depot-ubuntu-24.04-4
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.depot/actions/setup
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: site/.node-version
+      - run: bash tools/vectors.sh
