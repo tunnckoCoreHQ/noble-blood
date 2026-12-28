@@ -15,9 +15,9 @@ Inspired by the noble libraries. Not affiliated with Paul Miller, and not audite
 
 ## What is there
 
-There is no cryptography yet, and no release. The only package is `noble.core`, with the error type that the later packages share.
+There is no algorithm yet, and no release. The only package is `noble.core`, with the interfaces for hashes and signatures, the secret key, and the errors that the later packages share.
 
-The page [Install](docs/guide/install.md) says how to add it to a project.
+The page [Install](docs/guide/install.md) says how to add it to a project, and [Interfaces](docs/guide/interfaces.md) how to use it.
 
 ## Work on it
 

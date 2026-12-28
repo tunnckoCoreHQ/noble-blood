@@ -1,0 +1,77 @@
+---
+description: How to write code that works with any algorithm, and how to add one
+---
+
+# Interfaces
+
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
+
+The package `noble.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. No package has an algorithm yet, so today you supply your own.
+
+## Hash
+
+The function `noble.core.hash<H>(data)` gives the digest. For input in parts, use the methods of the trait:
+
+```rust
+pub fn hash_two<H: noble.core.Hash>(first: [u8], second: [u8]) -> Vec<u8> {
+    let state: H = H.start()
+    state.update(first)
+    state.update(second)
+
+    let digest: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    state.finish_into(mut digest.view_of_mut())
+    digest
+}
+```
+
+An algorithm supplies these methods:
+
+| Method | What it does |
+| --- | --- |
+| `block_len()` | The bytes that the algorithm reads at a time |
+| `digest_len()` | The length of the digest |
+| `start()` | A new state |
+| `update(mut state, data)` | Adds input |
+| `finish_into(move state, mut out)` | Writes the digest and wipes the state. `out` must have `digest_len()` bytes, or the program traps. |
+
+## Secret keys
+
+The type `SecretKey<S>` is a secret key of the algorithm `S`. It must end in `wipe()` on every path, or the code does not compile. Write `defer key.wipe()` where you take the key, and a call that fails wipes it too:
+
+```rust
+pub fn sign_once<S: noble.core.Signer>(mut secret: [u8], message: [u8]) -> Vec<u8> fails { noble.core.Error } {
+    let key = noble.core.SecretKey.from_mut<S>(mut secret)?
+    defer key.wipe()
+    noble.core.sign(key, message)?
+}
+```
+
+The call `from_mut` leaves zeros in the bytes that you gave it, also when it refuses the key. It fails with `WrongLength` or `InvalidSecretKey`.
+
+The wipe has limits. A trap ends the program without it. A copy that you make of `key.expose_bytes()` stays in memory.
+
+## Signatures
+
+| Function | What it does |
+| --- | --- |
+| `public_key(key)` | The public key of a secret key |
+| `sign(key, message)` | A signature, the same one each time |
+| `sign_with_randomness(key, message, randomness)` | A signature with extra randomness of exactly `S.randomness_len()` bytes |
+| `verify<S>(public_key, message, signature)` | True only for a valid signature |
+
+The function `verify` never fails. A wrong length and malformed bytes give false.
+
+An algorithm that signs a digest is a type of its own. It refuses a message that does not have the length of the digest.
+
+An algorithm supplies the methods of the trait `Signer`:
+
+| Method | What it does |
+| --- | --- |
+| `secret_key_len()`, `public_key_len()`, `signature_len()` | The lengths of the formats |
+| `randomness_len()` | The length of the extra randomness, or 0 when the algorithm takes none |
+| `check_secret_key(bytes)` | Fails with `InvalidSecretKey` for a key that the algorithm does not allow |
+| `write_public_key(key, mut out)` | Writes the public key |
+| `write_signature(key, message, randomness, mut out)` | Writes the signature. `randomness` is empty or has the full length. |
+| `check_signature(public_key, message, signature)` | True only for a valid signature |
+
+Call the functions and not these methods, because the functions check the lengths first.

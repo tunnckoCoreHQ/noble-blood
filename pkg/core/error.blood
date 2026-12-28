@@ -5,6 +5,8 @@ namespace noble.core
 pub enum Error {
     /// The input has `got` bytes, and the format has `want`.
     WrongLength { want: u64, got: u64 },
+    /// The bytes have the length of a secret key, and the algorithm allows no such key.
+    InvalidSecretKey,
 }
 
 /// Refuses bytes that do not have the length of their format, such as a key that is cut off.
