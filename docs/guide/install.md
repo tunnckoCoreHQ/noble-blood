@@ -36,6 +36,22 @@ blood pkg lock
 
 The empty `caps` say that the package gets no access to files, the network, randomness or anything else of the machine. Only a program that makes [new secret keys](interfaces.md#a-new-secret-key) needs `.Random`, and it needs it for itself.
 
+## Try the nightly
+
+Each merge to `master` replaces the [nightly prerelease](https://github.com/tunnckoCoreHQ/noble-blood/releases/tag/nightly) and moves the tag `nightly` to the newest commit. Its page lists what changed. To try it, name the tag in place of the branch or the version:
+
+```rust
+Dep {
+    name: "noble_blood.core"
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "nightly", path: "pkg/core" }
+    caps: []
+}
+```
+
+Your `package.lock` keeps the commit that it has when the tag moves, and `blood pkg update` takes the new one. But a machine that does not have the packages yet, such as a CI runner, then refuses the old lock. There, `blood pkg lock` moves it to the new commit.
+
+So a moving tag is only for trying something out. A project that you keep needs the `Dep` from the start of this page, or `rev` with the full SHA of a commit. The nightly is not audited, and not for production.
+
 ## The packages
 
 | Package | What it has |
