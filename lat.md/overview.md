@@ -98,6 +98,8 @@ What two curves share goes to the root of the package, once the second one needs
 
 The adapter in [[pkg/curves/ed25519/ed25519.blood]] runs the native `std.crypto`. It adds no check of its own, because the native one is already the strict one that we want.
 
+The native code does not check a signature that it made, and neither do we. A call of `verify` would miss a nonce that changed before its first use, and that signature gives the key away too. A complete check needs the nonce, which the native code keeps inside.
+
 The page [[docs/guide/curves.md]] lists what it refuses. That list is a promise and not only a description: an implementation that replaces the native one has to refuse the same, and also accept the same.
 
 These test vectors hold it to that, in [[pkg/curves/ed25519/ed25519_tests.blood]]:
@@ -115,6 +117,22 @@ ECDSA and Schnorr over secp256k1 are our own code, the first cryptography that t
 The two types of ECDSA in [[pkg/curves/secp256k1/ecdsa.blood]] share every step, and only one hashes the message. Their choices are the ones of noble-secp256k1: the nonce of RFC 6979, a low `s`, and a refused high one. The page [[docs/guide/curves.md]] lists what `verify` refuses.
 
 The extra randomness of ECDSA has exactly 32 bytes. The RFC allows any length, but an interface with a free length could not refuse a wrong one.
+
+#### The ECDSA signer checks its signature
+
+Neither RFC 6979 nor SEC 1 asks for this check. We do it because the nonce is the same for the same input, so one correct and one wrong signature of a message can give the secret key away.
+
+A signature that fails becomes the error `SigningFailed`, and zeros replace it. The function `secp256k1_is_right` takes only the nonce and the signature from the signer, and makes the rest again:
+
+- **The nonce.** A wrong bit before its first use gives a valid signature, and no verification finds that. With the correct signature of the same message it gives the key away. So the check makes the nonce again and compares the two.
+- **The public key.** It comes from the bytes of the secret key, not from the number that signed. Else a wrong key would fit its own signature.
+- **The digest.** `Secp256k1Ecdsa` hashes the message two times, and hides the length from the compiler, which could else keep one digest for both. `Secp256k1EcdsaDigest` reads the digest of the caller again.
+
+The verification itself is `secp256k1_matches`, the same as in `verify`. It does not branch, and it wipes `s` and what comes from it, because a wrong `s` is a secret.
+
+- **It costs about 3.5 times the time.** Signing alone makes one multiplication of a point, and the check three more.
+- **It does not find an input that was wrong from the start.** A secret key, a message, or a digest that changed before both reads gives a valid signature for that input. Its nonce is another one too, so it gives nothing away.
+- **It does not cover two errors at once,** such as one in the signature and one in the result of the check.
 
 #### Schnorr signatures
 
@@ -134,9 +152,7 @@ Without extra randomness the nonce depends only on the key and the message. So w
 - **It is the check of `verify`.** Both call `bip340_matches`, which does not branch, because the signer runs it before the signature is public.
 - **It compares the public key with its point.** The signer has both already, and only `verify` makes the point from the bytes. Without the comparison, a changed bit in the bytes gives a wrong `e` that fits its own signature.
 - **It also covers the nonce zero,** which BIP 340 refuses. The point is then neutral, and the check fails.
-- **It does not cover every error.** When the message changes in memory after the nonce is made, the signature is valid for the changed message. Together with one of the original message it gives the key away. Extra randomness prevents that, because the nonces then differ.
-
-ECDSA has no such check. Neither RFC 6979 nor SEC 1 asks for it.
+- **It does not cover every error.** When the message changes in memory after the nonce is made, the signature is valid for the changed message. Together with one of the original message it gives the key away. A bit of the nonce that changes before its first use does the same. Extra randomness prevents both, because the nonces then differ.
 
 #### The arithmetic
 
@@ -151,22 +167,22 @@ ECDSA has no such check. Neither RFC 6979 nor SEC 1 asks for it.
 
 #### Where a secret meets a branch
 
-The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the only way from a secret to a branch, and it has four calls.
+The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the only way from a secret to a branch, and it has five calls.
 
 - **Whether a secret key is valid.** The caller gets this answer as an error.
 - **Whether a candidate for the nonce is in range.** A refused one is never used, and the chance is 2^-128.
 - **Whether `r` or `s` is zero.** Then the next candidate follows, and no signature with a zero leaves the function.
-- **Whether a new Schnorr signature is valid.** The caller gets this answer as an error, and a wrong signature stays inside.
+- **Whether a new ECDSA or Schnorr signature passed its check,** with one call for each. The caller gets this answer as an error, and a wrong signature stays inside.
 
 #### The wipes of secp256k1
 
 Each secret with a name has a wipe that runs on every path. The compiler also keeps values without a name on the stack, so `secp256k1_wipe_stack` overwrites 16 KB there afterwards.
 
-In a build with `--dev`, ECDSA uses at most 9 KB of it and Schnorr 14 KB. A release uses less than 5 KB for Schnorr.
+In a build with `--dev`, ECDSA uses at most 11 KB of it and Schnorr 14 KB. A release uses less than 5 KB for each.
 
-A test sees that a wipe leaves zeros, but not that a function calls it. So we searched the memory of a release build after it signed. We looked for the key, the nonce, its inverse, the states of RFC 6979, and the last points, and found none. Without the wipe of the stack, `z + r * d` was there, which gives the key away.
+A test sees that a wipe leaves zeros, but not that a function calls it. So we searched the memory of a release build after it signed. We looked for the key, the nonce, its inverse, the states of RFC 6979, and the last points, and found none. The points and the products of the check were not there either, and nothing was left after a signature that failed. Without the wipe of the stack, the refused `s` was there, which can give the key away.
 
-The same search after a Schnorr signature found nothing either. There the wipes of the names alone are enough, and so is the wipe of the stack alone. Without both, the key and the nonce were there.
+The same search after a Schnorr signature found nothing. There the wipes of the names alone are enough, and so is the wipe of the stack alone. Without both, the key and the nonce were there.
 
 #### The test vectors of secp256k1
 

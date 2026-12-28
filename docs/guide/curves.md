@@ -31,6 +31,8 @@ pub fn sign_and_verify(message: [u8]) -> bool needs { std.sys.Random } fails { n
 
 It takes no extra randomness, so `sign_with_randomness` fails with `WrongLength` for any.
 
+The function `sign` does not check the new signature. The native code of Blood makes it, and that has no check either. When the computer makes an error, you can get a wrong signature. Together with the correct one of the same message, it can give the secret key away. You can call `verify` before you give a signature out, but that does not find every error.
+
 ### What verify refuses
 
 Libraries for Ed25519 agree on normal signatures and differ on odd ones. The function `verify` is strict. It gives false in each of these cases:
@@ -70,6 +72,17 @@ pub fn sign_transfer(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k
 | Extra randomness | 32 |
 
 The function `sign` takes the nonce from the secret key and the digest, as [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) says. So it needs no randomness, and the same input always gives the same signature. The function `sign_with_randomness` adds your 32 bytes to that, as section 3.6 of the RFC says. A bad source of randomness there does not make the signature weaker than one of `sign`.
+
+Both functions check the new signature before they give it to you. When the check fails, the computer made an error, and they fail with `SigningFailed`, because a wrong signature can give the secret key away. The check makes the nonce, the public key, and the digest again, and then does what `verify` does. For `Secp256k1EcdsaDigest` it reads your digest again.
+
+| Wrong bit in memory | Result |
+| --- | --- |
+| In the nonce, in `r`, or in `s`, while it signs | `SigningFailed` |
+| In the secret key, the message, or the digest, while it signs | `SigningFailed` when it changes the signature |
+| In the secret key, the message, or the digest, before it signs | A valid signature for the changed input. It does not give the key away. |
+| In the signature, after the check | You get the wrong signature. It does not give the key away. |
+
+The check finds one error, not every combination of two. To find a secret key that changed before, call `verify` with a public key that you stored.
 
 A signature does not hide which digest it is for. With `Secp256k1EcdsaDigest`, always make the digest yourself. Anybody can invent a digest together with a signature that fits it.
 
