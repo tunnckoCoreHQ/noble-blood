@@ -86,6 +86,64 @@ priv fn run_all() needs { Marks } fails { noble_blood.core.Error, std.Malformed 
     run_signer<noble_blood.curves.Secp256k1EcdsaDigest>(digest.view_of(), "02b4deb8a1d02cce12277468dbd3417fcfbe2d947f84dbc6db13518e617cd071168d5e4d60b7d388f00f1bd12da0e2a65ed5a25c6ba69b4226ee0e7cc3dbfab5")?
     run_signer<noble_blood.curves.Secp256k1Ecdsa>([1, 2, 3], "")?
     run_signer<noble_blood.curves.Secp256k1Schnorr>([1, 2, 3], "")?
+    run_kem<noble_blood.pq.MlKem512>()?
+    run_kem<noble_blood.pq.MlKem768>()?
+    run_kem<noble_blood.pq.MlKem1024>()?
+    run_kem<noble_blood.pq.XWing>()?
+    run_refused_x_wing()?
+}
+
+/// Random bytes for a secret key or an encapsulation, marked as secret.
+priv fn drawn(len: u64) -> Vec<u8> needs { Marks } {
+    let bytes: Vec<u8> = Vec.filled(len, 0x37u8)
+    Marks.mark(mut bytes.view_of_mut())
+    bytes
+}
+
+/// A shared secret for the comparisons here, which are no part of the library.
+priv fn public_copy(secret: noble_blood.core.SharedSecret) -> Vec<u8> needs { Marks } {
+    let bytes = secret.expose_bytes().to_vec()
+    Marks.unmark(mut bytes.view_of_mut())
+    bytes
+}
+
+/// Everything that a key encapsulation does with a secret, with the seed and the randomness marked. A forged
+/// ciphertext has to take the same way as a right one.
+priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Marks } fails { noble_blood.core.Error } {
+    let key = noble_blood.core.SecretKey.generate<K>({ n => drawn(n) })?
+    defer key.wipe()
+    let public = noble_blood.core.kem_public_key(key)
+    // The caller publishes it, and later the ciphertext.
+    Marks.unmark(mut public.view_of_mut())
+
+    let (ciphertext, sent) = noble_blood.core.encapsulate<K>(public.view_of(), { n => drawn(n) })?
+    defer sent.wipe()
+    Marks.unmark(mut ciphertext.view_of_mut())
+    let secret = public_copy(sent)
+    let received = noble_blood.core.decapsulate(key, ciphertext.view_of())?
+    defer received.wipe()
+    assert public_copy(received) == secret
+
+    for at in [0u64, ciphertext.len() - 1] {
+        ciphertext[at] = ciphertext[at] ^ 1
+        let forged = noble_blood.core.decapsulate(key, ciphertext.view_of())?
+        defer forged.wipe()
+        assert public_copy(forged) != secret
+    }
+}
+
+/// X-Wing refuses a public point that gives zero, after it has used the secret key.
+priv fn run_refused_x_wing() needs { Marks } fails { noble_blood.core.Error } {
+    let key = noble_blood.core.SecretKey.generate<noble_blood.pq.XWing>({ n => drawn(n) })?
+    defer key.wipe()
+    let refused = try noble_blood.core.decapsulate(key, [0u8; 1120])
+    match move refused {
+        .Ok(wrong) => {
+            wrong.wipe()
+            assert false
+        },
+        .Err(e) => { assert e == noble_blood.core.Error.InvalidCiphertext },
+    }
 }
 
 /// The controls. Valgrind has to find the leak in each, or it finds nothing at all.
@@ -127,7 +185,7 @@ pub fn main() -> u8 {
         if args.len() != 1 || args[0] != "all" { return 2 }
         let ran: Option<()> = try run_all()
         if ran.is_none() { return 4 }
-        std.sys.Stdio.eprintln("every signature function ran")
+        std.sys.Stdio.eprintln("every signature and key encapsulation function ran")
         0
     }
 }

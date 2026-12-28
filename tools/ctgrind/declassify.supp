@@ -3,3 +3,13 @@
    Memcheck:Cond
    fun:blood$noble_blood.curves_noble_blood.curves.declassify$*
 }
+{
+   the branch of declassify in pkg/pq
+   Memcheck:Cond
+   fun:blood$noble_blood.pq_noble_blood.pq.declassify$*
+}
+{
+   sample_ntt draws the public matrix, and gets only the public rho and two counters
+   Memcheck:Cond
+   fun:*noble_blood.pq.sample_ntt*
+}

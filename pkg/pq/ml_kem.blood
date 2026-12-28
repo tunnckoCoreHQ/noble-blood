@@ -1,0 +1,168 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.pq
+
+/// ML-KEM-512 of FIPS 203. The secret key is the seed of 64 bytes, `d` and then `z`. The public key has 800
+/// bytes and the ciphertext 768. An encapsulation takes 32 random bytes.
+// @lat: [[overview#The post-quantum algorithms#ML-KEM]]
+@derive(Copy)
+pub struct MlKem512 {}
+
+/// ML-KEM-768 of FIPS 203. The public key has 1184 bytes and the ciphertext 1088, and all else is as in
+/// [[MlKem512]].
+@derive(Copy)
+pub struct MlKem768 {}
+
+/// ML-KEM-1024 of FIPS 203. The public key has 1568 bytes and the ciphertext too, and all else is as in
+/// [[MlKem512]].
+@derive(Copy)
+pub struct MlKem1024 {}
+
+// Table 2 of FIPS 203.
+priv const ML_KEM_512: Params = Params { k: 2, eta1: 3, du: 10, dv: 4 }
+priv const ML_KEM_768: Params = Params { k: 3, eta1: 2, du: 10, dv: 4 }
+priv const ML_KEM_1024: Params = Params { k: 4, eta1: 2, du: 11, dv: 5 }
+
+impl noble_blood.core.Keyed for MlKem512 {
+    fn secret_key_len() -> u64 { 64 }
+
+    /// Every 64 bytes are a seed.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Kem for MlKem512 {
+    fn public_key_len() -> u64 { ml_kem_public_key_len(ML_KEM_512) }
+    fn ciphertext_len() -> u64 { ml_kem_ciphertext_len(ML_KEM_512) }
+    fn shared_secret_len() -> u64 { 32 }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        ml_kem_public_key(ML_KEM_512, key.expose_bytes(), mut out)
+        wipe_stack()
+    }
+
+    fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
+        defer wipe_stack()
+        ml_kem_encapsulate(ML_KEM_512, public_key, randomness, mut ciphertext, mut shared_secret)?
+    }
+
+    fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        ml_kem_decapsulate(ML_KEM_512, key.expose_bytes(), ciphertext, mut out)
+        wipe_stack()
+    }
+}
+
+impl noble_blood.core.Keyed for MlKem768 {
+    fn secret_key_len() -> u64 { 64 }
+
+    /// Every 64 bytes are a seed.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Kem for MlKem768 {
+    fn public_key_len() -> u64 { ml_kem_public_key_len(ML_KEM_768) }
+    fn ciphertext_len() -> u64 { ml_kem_ciphertext_len(ML_KEM_768) }
+    fn shared_secret_len() -> u64 { 32 }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        ml_kem_public_key(ML_KEM_768, key.expose_bytes(), mut out)
+        wipe_stack()
+    }
+
+    fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
+        defer wipe_stack()
+        ml_kem_encapsulate(ML_KEM_768, public_key, randomness, mut ciphertext, mut shared_secret)?
+    }
+
+    fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        ml_kem_decapsulate(ML_KEM_768, key.expose_bytes(), ciphertext, mut out)
+        wipe_stack()
+    }
+}
+
+impl noble_blood.core.Keyed for MlKem1024 {
+    fn secret_key_len() -> u64 { 64 }
+
+    /// Every 64 bytes are a seed.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Kem for MlKem1024 {
+    fn public_key_len() -> u64 { ml_kem_public_key_len(ML_KEM_1024) }
+    fn ciphertext_len() -> u64 { ml_kem_ciphertext_len(ML_KEM_1024) }
+    fn shared_secret_len() -> u64 { 32 }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        ml_kem_public_key(ML_KEM_1024, key.expose_bytes(), mut out)
+        wipe_stack()
+    }
+
+    fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
+        defer wipe_stack()
+        ml_kem_encapsulate(ML_KEM_1024, public_key, randomness, mut ciphertext, mut shared_secret)?
+    }
+
+    fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        ml_kem_decapsulate(ML_KEM_1024, key.expose_bytes(), ciphertext, mut out)
+        wipe_stack()
+    }
+}
+
+priv fn ml_kem_public_key_len(p: Params) -> u64 { POLY_BYTES * p.k + 32 }
+priv fn ml_kem_ciphertext_len(p: Params) -> u64 { 32 * (p.du * p.k + p.dv) }
+
+@inline(never)
+priv fn ml_kem_public_key(p: Params, seed: [u8], mut out: [u8]) {
+    let expanded = ml_kem_expand(p, seed, mut out)
+    let secret = expanded.view_of_mut()
+    std.mem.volatile_zero(mut secret)
+}
+
+@inline(never)
+priv fn ml_kem_encapsulate(p: Params, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+    ml_kem_check_public_key(p, public_key)?
+
+    let message = array32(randomness)
+    let shared_secret = encaps_internal(p, public_key, message, mut ciphertext)
+    copy_bytes(mut out, shared_secret)
+    std.mem.volatile_zero(mut message)
+    std.mem.volatile_zero(mut shared_secret)
+}
+
+@inline(never)
+priv fn ml_kem_decapsulate(p: Params, seed: [u8], ciphertext: [u8], mut out: [u8]) {
+    let public_key: Vec<u8> = Vec.filled(ml_kem_public_key_len(p), 0u8)
+    let expanded = ml_kem_expand(p, seed, mut public_key.view_of_mut())
+    let shared_secret = decaps_internal(p, expanded.view_of(), ciphertext)
+    copy_bytes(mut out, shared_secret)
+
+    let secret = expanded.view_of_mut()
+    std.mem.volatile_zero(mut secret)
+    std.mem.volatile_zero(mut shared_secret)
+}
+
+/// The decapsulation key of FIPS 203, which the caller wipes, and in `public_key` the encapsulation key.
+/// It never leaves the package, so the check of section 7.3 for a key from outside has nothing to find.
+priv fn ml_kem_expand(p: Params, seed: [u8], mut public_key: [u8]) -> Vec<u8> {
+    let expanded: Vec<u8> = Vec.filled(decaps_key_layout(p.k).end, 0u8)
+    keygen_internal(p, seed[0..32], seed[32..64], mut public_key, mut expanded.view_of_mut())
+    expanded
+}
+
+/// The check of section 7.2 of FIPS 203: every number in the key is below q. That is so exactly when the
+/// key stays the same after it is decoded and encoded.
+priv fn ml_kem_check_public_key(p: Params, public_key: [u8]) fails { noble_blood.core.Error } {
+    let again = [0u8; 384]
+    for i in 0..p.k {
+        let part = public_key[POLY_BYTES * i..POLY_BYTES * (i + 1)]
+        byte_encode(12, byte_decode(12, part), mut again)
+        if again != part { fail .InvalidPublicKey }
+    }
+}
+
+priv fn array32(bytes: [u8]) -> [u8; 32] requires bytes.len == 32 {
+    let out = [0u8; 32]
+    copy_bytes(mut out, bytes)
+    out
+}

@@ -1,0 +1,12 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.pq
+
+/// Overwrites the part of the stack that the function before it used. The native code wipes its buffers,
+/// but the compiler also keeps values there that have no name in the code, such as the whole key. The
+/// function before it needs `@inline(never)`, so that its values are in the part that this overwrites.
+// @lat: [[overview#The post-quantum algorithms#The wipes of the post-quantum algorithms]]
+@inline(never)
+priv fn wipe_stack() {
+    let used = [0u8; 65536]
+    std.mem.volatile_zero(mut used)
+}

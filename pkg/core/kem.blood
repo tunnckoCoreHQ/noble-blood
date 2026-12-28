@@ -1,0 +1,91 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.core
+
+/// What an algorithm for key encapsulation supplies. The type that implements it names the algorithm and
+/// holds nothing. Callers use [[kem_public_key]], [[encapsulate]], and [[decapsulate]], which check every
+/// length first, so an implementation gets only the lengths that it asked for.
+// @lat: [[overview#The core#Encapsulating and decapsulating]]
+pub trait Kem {
+    fn public_key_len() -> u64;
+    fn ciphertext_len() -> u64;
+    fn shared_secret_len() -> u64;
+    /// The random bytes that one encapsulation takes.
+    fn randomness_len() -> u64;
+
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]);
+    /// Fails with `InvalidPublicKey` for a public key that no secret key has.
+    fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { Error };
+    /// A ciphertext that is not the one of an honest sender gives another secret and no failure. It fails with
+    /// `InvalidCiphertext` only for a ciphertext that everybody can see is wrong.
+    fn write_shared_secret(key: SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { Error };
+}
+
+/// The secret that both sides have after an encapsulation. It is linear like a [[SecretKey]]: the compiler
+/// refuses code that drops it, so every path ends in [[SharedSecret.wipe]].
+// @lat: [[0002-linear-secret-keys#The shared secret of a key encapsulation]]
+pub linear struct SharedSecret {
+    priv bytes: std.crypto.Secret<Vec<u8>>,
+}
+
+/// Lends the bytes, such as to derive keys from them. A copy of them is not wiped with the secret.
+pub fn SharedSecret.expose_bytes(secret: SharedSecret) -> [u8] from { secret } {
+    secret.bytes.expose_bytes()
+}
+
+/// Overwrites the secret with zeros and ends it.
+pub fn SharedSecret.wipe(move secret: SharedSecret) {
+    let SharedSecret { bytes } = move secret
+    bytes.wipe()
+}
+
+/// The public key that belongs to a secret key.
+pub fn kem_public_key<K: Kem>(key: SecretKey<K>) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(K.public_key_len(), 0u8)
+    K.write_public_key(key, mut out.view_of_mut())
+    out
+}
+
+/// Makes a new shared secret, and before it in the result the ciphertext that carries it to the owner of
+/// `public_key`. The random bytes come from `random`, which gets a length. They are wiped, because who
+/// knows them knows the secret. In a program that is
+/// `let (ciphertext, secret) = encapsulate<K>(public_key, { n => std.sys.Random.bytes(n)? })?`.
+///
+/// Nothing here proves whose public key it is. A failure of `random` goes to the caller as it is.
+pub fn encapsulate<K: Kem>(public_key: [u8], random: u64 -> Vec<u8> fails E) -> (Vec<u8>, SharedSecret) fails { Error, E } {
+    check_length(public_key, K.public_key_len())?
+
+    let drawn = random(K.randomness_len())?
+    let randomness = drawn.view_of_mut()
+    defer std.mem.volatile_zero(mut randomness)
+    check_length(randomness, K.randomness_len())?
+
+    let ciphertext: Vec<u8> = Vec.filled(K.ciphertext_len(), 0u8)
+    let secret: Vec<u8> = Vec.filled(K.shared_secret_len(), 0u8)
+    let made = try K.write_encapsulation(public_key, randomness, mut ciphertext.view_of_mut(), mut secret.view_of_mut())
+    let shared_secret = shared_secret_of(made, mut secret)?
+    (ciphertext, shared_secret)
+}
+
+/// The shared secret of a `ciphertext` from [[encapsulate]].
+///
+/// It does not tell a forged ciphertext from a right one. A ciphertext that somebody changed, or that is for
+/// another key, gives a secret that nobody else has, and no failure. So use the secret only where a wrong
+/// one shows, such as in the key of [[decrypt]].
+pub fn decapsulate<K: Kem>(key: SecretKey<K>, ciphertext: [u8]) -> SharedSecret fails { Error } {
+    check_length(ciphertext, K.ciphertext_len())?
+
+    let secret: Vec<u8> = Vec.filled(K.shared_secret_len(), 0u8)
+    let made = try K.write_shared_secret(key, ciphertext, mut secret.view_of_mut())
+    shared_secret_of(made, mut secret)?
+}
+
+/// Takes the secret out of `bytes`, and leaves zeros there. The implementation can be somebody else's, and
+/// fail with a part of the secret in `bytes`, so a failure wipes them too.
+priv fn shared_secret_of(made: Result<(), Error>, mut bytes: Vec<u8>) -> SharedSecret fails { Error } {
+    if made is .Err(e) {
+        let rest = bytes.view_of_mut()
+        std.mem.volatile_zero(mut rest)
+        fail e
+    }
+    SharedSecret { bytes: std.crypto.Secret.from_mut(mut bytes) }
+}

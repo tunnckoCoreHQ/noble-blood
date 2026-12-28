@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Looks for timing leaks with Valgrind: it marks the secret key, the message, and the randomness as
 # undefined memory, so Memcheck reports each branch and each memory address that depends on them. The page
-# lat.md/development.md says how it works. It needs Valgrind with its headers, and objdump.
+# lat.md/development.md says how it works, and why `declassify.supp` allows each branch in it. It needs Valgrind with its headers, and objdump.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -9,7 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 mkdir "$work/pkg"
-cp -r "$root/pkg/core" "$root/pkg/hashes" "$root/pkg/curves" "$root/pkg/ciphers" "$root/tools/ctgrind" "$work/pkg/"
+cp -r "$root/pkg/core" "$root/pkg/hashes" "$root/pkg/curves" "$root/pkg/ciphers" "$root/pkg/pq" "$root/tools/ctgrind" "$work/pkg/"
 find "$work/pkg" -name '*_tests.blood' -delete
 cp "$root/workspace.blood" "$root/package.lock" "$work/"
 cd "$work"

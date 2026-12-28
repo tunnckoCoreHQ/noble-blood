@@ -1,0 +1,115 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.pq
+
+/// X-Wing of draft-connolly-cfrg-xwing-kem: ML-KEM-768 and X25519 together, so an attacker has to break both.
+/// The secret key is the seed of 32 bytes, the public key has 1216 bytes, and the ciphertext 1120. An
+/// encapsulation takes 64 random bytes.
+///
+/// It also refuses the few public points of X25519 that give zero for every secret key, which the draft
+/// leaves open.
+// @lat: [[overview#The post-quantum algorithms#X-Wing]]
+@derive(Copy)
+pub struct XWing {}
+
+impl noble_blood.core.Keyed for XWing {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Every 32 bytes are a seed.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Kem for XWing {
+    fn public_key_len() -> u64 { 1216 }
+    fn ciphertext_len() -> u64 { 1120 }
+    fn shared_secret_len() -> u64 { 32 }
+    fn randomness_len() -> u64 { 64 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        x_wing_public_key(key.expose_bytes(), mut out)
+        wipe_stack()
+    }
+
+    fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
+        defer wipe_stack()
+        x_wing_encapsulate(public_key, randomness, mut ciphertext, mut shared_secret)?
+    }
+
+    fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        defer wipe_stack()
+        x_wing_decapsulate(key.expose_bytes(), ciphertext, mut out)?
+    }
+}
+
+// Where the part of X25519 starts in a public key and in a ciphertext.
+priv const X_WING_PUBLIC_KEY_X: u64 = 1184
+priv const X_WING_CIPHERTEXT_X: u64 = 1088
+
+@inline(never)
+priv fn x_wing_public_key(seed: [u8], mut out: [u8]) {
+    let seeds = x_wing_expand(seed)
+    defer std.mem.volatile_zero(mut seeds)
+    let x_secret = array32(seeds[64..96])
+    defer std.mem.volatile_zero(mut x_secret)
+
+    ml_kem_public_key(ML_KEM_768, seeds[0..64], mut out[0..X_WING_PUBLIC_KEY_X])
+    copy_bytes(mut out[X_WING_PUBLIC_KEY_X..1216], std.crypto.x25519(x_secret, X25519_BASE))
+}
+
+/// The first 32 bytes of `randomness` are for ML-KEM, and the others are a secret key of X25519 for this
+/// one call.
+@inline(never)
+priv fn x_wing_encapsulate(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+    let x_public = array32(public_key[X_WING_PUBLIC_KEY_X..1216])
+    let x_secret = array32(randomness[32..64])
+    defer std.mem.volatile_zero(mut x_secret)
+    let x_shared = std.crypto.x25519(x_secret, x_public)
+    defer std.mem.volatile_zero(mut x_shared)
+    if x_wing_is_zero(x_shared) { fail .InvalidPublicKey }
+
+    let m_shared = [0u8; 32]
+    defer std.mem.volatile_zero(mut m_shared)
+    ml_kem_encapsulate(ML_KEM_768, public_key[0..X_WING_PUBLIC_KEY_X], randomness[0..32], mut ciphertext[0..X_WING_CIPHERTEXT_X], mut m_shared)?
+
+    let x_ciphertext = std.crypto.x25519(x_secret, X25519_BASE)
+    copy_bytes(mut ciphertext[X_WING_CIPHERTEXT_X..1120], x_ciphertext)
+    x_wing_combine(m_shared, x_shared, x_ciphertext, x_public, mut out)
+}
+
+@inline(never)
+priv fn x_wing_decapsulate(seed: [u8], ciphertext: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+    let seeds = x_wing_expand(seed)
+    defer std.mem.volatile_zero(mut seeds)
+    let x_secret = array32(seeds[64..96])
+    defer std.mem.volatile_zero(mut x_secret)
+
+    let x_ciphertext = array32(ciphertext[X_WING_CIPHERTEXT_X..1120])
+    let x_shared = std.crypto.x25519(x_secret, x_ciphertext)
+    defer std.mem.volatile_zero(mut x_shared)
+    if x_wing_is_zero(x_shared) { fail .InvalidCiphertext }
+
+    let m_shared = [0u8; 32]
+    defer std.mem.volatile_zero(mut m_shared)
+    ml_kem_decapsulate(ML_KEM_768, seeds[0..64], ciphertext[0..X_WING_CIPHERTEXT_X], mut m_shared)
+
+    x_wing_combine(m_shared, x_shared, x_ciphertext, std.crypto.x25519(x_secret, X25519_BASE), mut out)
+}
+
+/// The seed of ML-KEM-768 and then the secret key of X25519. The caller wipes them.
+priv fn x_wing_expand(seed: [u8]) -> [u8; 96] {
+    let seeds = [0u8; 96]
+    std.crypto.shake256_into(seed, mut seeds)
+    seeds
+}
+
+priv fn x_wing_combine(m_shared: [u8; 32], x_shared: [u8; 32], x_ciphertext: [u8; 32], x_public: [u8; 32], mut out: [u8]) {
+    let shared_secret = combine(m_shared, x_shared, x_ciphertext, x_public)
+    copy_bytes(mut out, shared_secret)
+    std.mem.volatile_zero(mut shared_secret)
+}
+
+/// Whether X25519 gave zero. The public point of the other side alone decides that, so the answer is public.
+priv fn x_wing_is_zero(x_shared: [u8; 32]) -> bool {
+    let bits = 0u64
+    for byte in x_shared { bits = bits | byte.to_u64() }
+    declassify(std.crypto.ct_is_zero_u64(bits))
+}
