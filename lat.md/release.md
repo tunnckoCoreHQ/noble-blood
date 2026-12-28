@@ -1,52 +1,59 @@
 # Release
 
-[Sampo](https://github.com/bruits/sampo) versions the crates from changesets, and [[.depot/workflows/release.yml]] publishes them to crates.io and to GitHub on a push to `master`.
+Blood has no package registry, so a release is a Git tag and a GitHub release. The version is the one in [[pkg/core/package.blood]], and every package has the same one.
 
-Every crate takes one version from [[Cargo.toml]], and [[.sampo/config.toml]] holds them in one fixed group. A release tags each crate: `v<version>` for `noble-blood-cli`, and `<crate>-v<version>` for the others.
+The script [[.depot/plan.sh]] picks the channel of a push to `master`. The push is `prod` when it changes that version to one that has no tag yet, and [[.depot/workflows/release.yml]] then makes the tag `v<version>`. Every other push is `nightly`: it deploys the nightly site and tags nothing, because a project can depend on the branch `master` itself.
 
-## Access to crates.io
+The push that adds `pkg/core/package.blood` changes no version, so it is `nightly` too.
 
-The Depot CI secret `CARGO_REGISTRY_TOKEN` is the only access to crates.io. Each repo has its own, so a new repo publishes nothing until the user adds it.
+A repo without a release has no tag. The script then asks the remote, and stops only when the remote has release tags and the checkout has none. Every version would look new there, and a push could ship prod by mistake.
 
-The user makes the token at https://crates.io/settings/tokens with the scopes `publish-new` and `publish-update`, for the crates `noble-blood-*`. Then this command asks for the value. Only the branch `master` gets it, so no pull request reads it:
+The notes of a release start with what noble-blood is and the warning about production. The list of the merged pull requests follows.
+
+## The first release
+
+No schedule makes the first release. While the repo has no release tag, [[.depot/workflows/auto-release.yml]] ends green and says why. So nothing ships before a person decides that there is something to release.
+
+That person merges a pull request that changes the version in every `pkg/*/package.blood`, for example to `0.1.0`. It also changes the `Dep` of `docs/guide/install.md` from `branch: "master"` to `tag: "v0.1.0"`, and removes the sentences there and in the README that say there is no release.
+
+The merge makes the tag and the GitHub release. From then on the releases are automatic.
+
+## The automatic release
+
+After the first release, [[.depot/workflows/auto-release.yml]] releases `master` every 6 hours, at 00:17, 06:17, 12:17, and 18:17 UTC. Two of these come 54 minutes after a run of [[.depot/workflows/blood.yml]], so a move to a new Blood is normally merged by then.
+
+Nobody forces a release in between unless the user asks for one. Then this command starts it:
 
 ```sh
-depot ci secrets set CARGO_REGISTRY_TOKEN noble-blood --repo tunnckoCoreHQ/noble-blood --branch master
+depot ci dispatch --repo tunnckoCoreHQ/noble-blood --workflow auto-release.yml --ref master
 ```
 
-Add the secret before the first changeset lands, because a nightly without it fails.
+Any run can release what is on `master`. So a pull request that must wait for others keeps the label "do not merge", and half a change never lands there.
 
-A crate names another crate of the workspace with a `version` and a `path`, because crates.io takes no dependency without a version.
+### Hold the release
 
-A repo that releases only on GitHub does not need this secret. It sets `publish = false` in each crate. In [[.sampo/config.toml]] it sets `tag_unpublished = ["cargo/noble-blood-cli"]` and removes `ignore_unpublished`.
+An open issue with the label "hold release" holds every automatic release, for a series of pull requests that belong together.
 
-## Add a changeset
+The run then releases nothing, ends green, and prints the number and the title of the issue. After somebody closes the issue, the next run releases what waits.
 
-A pull request that changes what a user gets adds one Markdown file in `.sampo/changesets/`. A pull request that changes only the docs, the tests, or CI adds none.
+The hold is an issue and not a setting, because its text says who waits for what, and everybody sees it in the list. A run that cannot read the issues fails, so it never misses a hold. The label does not stop a release PR that is already open: that one needs the label "do not merge".
 
-```md
----
-cargo/noble-blood-core: minor
-cargo/noble-blood-cli: minor
----
+### What makes a release
 
-The command `noble-blood` prints its version.
-```
+A run releases only when a commit since the last tag changed something that a user gets. Else it ends green, and its log says why.
 
-- The changeset names every published crate with one level: `patch` for a fix, `minor` for a new feature, and `major` for a change that breaks a user.
-- The text says what a user gets. It becomes a line of the changelog and of the release notes.
-- The job `check` fails for a changeset that leaves a published crate out, and for one outside the fixed group.
+- These paths count: `pkg`, `docs`, `site`, and `README.md`. The version of Blood in `workspace.blood` counts too.
+- Tests do not count, also inside those folders: the files `*_tests.blood` and the folders `testdata`.
+- Nothing else counts, such as CI, `lat.md`, and `tools`.
 
-## What a push to master does
+Only the commits that count decide the version. A `feat` or a breaking change raises the minor version, and anything else the patch.
 
-The workflow [[.depot/workflows/release.yml]] ships either a nightly or a release. Its jobs are `plan`, `build`, `site`, and `publish`, and each waits for the one before it. So a commit that does not build ships nothing.
+### The release PR
 
-The script [[.depot/plan.sh]] picks the channel. The push is `prod` when it sets the version of the workspace to one that has a changelog, which only the merge of the release PR does. Else it is `nightly`. A trigger cannot tell the two apart, and a skipped job shows on the commit. So both channels run the same jobs, named `nightly publish` or `prod publish`, and the steps differ.
+The workflow opens the release PR from the branch `release/master`, approves it with the same step as [[development#The version of Blood#The workflow that keeps up|the move to a new Blood]], and waits for the merge and for the GitHub release. A release PR that is still open gets the new commit, so there is never a second one.
 
-1. A push that adds a changeset publishes a nightly, such as `0.1.0-nightly.20261220.31`, and replaces the prerelease "Nightly" with it. Each crate of a nightly needs the exact version of the others.
-2. While a changeset waits, the job `publish` then opens or updates the pull request "chore: release noble-blood" from the branch `release/master`. It removes the changesets, sets the new version, and writes the changelogs. The job approves its last commit as `olstenlarck`.
-3. The merge of that pull request makes the release: the crates, the tags, and the GitHub release. The user starts it with "Merge when ready". No job does, because a version on crates.io stays there for good.
+Without the secret `OLSTENLARCK_HQ_PAT` the run does not approve it. The release PR then waits for an approval, and the run ends green with a warning.
 
-When a job of a release fails, retry it with `depot ci retry`. The next push does not finish the release, because it is a nightly.
+The label "do not merge" on the release PR holds the release, and the run then ends without a failure. Any other failure opens or updates one issue, and the next good run closes it.
 
-A GitHub release has an archive for each architecture with the binary and the license, the `.crate` file of each crate that goes to crates.io, and `badge.json`, which feeds the badges of the README.
+A version that has no tag is a failure too: then [[.depot/workflows/release.yml]] stopped after the merge. Run it again before the next release.

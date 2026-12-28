@@ -1,0 +1,15 @@
+namespace noble.core
+
+/// Every way in which a call of noble-blood refuses its input.
+@derive(Copy, Eq, Show)
+pub enum Error {
+    /// The input has `got` bytes, and the format has `want`.
+    WrongLength { want: u64, got: u64 },
+}
+
+/// Refuses bytes that do not have the length of their format, such as a key that is cut off.
+pub fn check_length(bytes: [u8], want: u64) fails { Error } {
+    if bytes.len() != want {
+        fail .WrongLength { want, got: bytes.len() }
+    }
+}

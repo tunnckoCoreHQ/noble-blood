@@ -1,0 +1,128 @@
+name: blood
+
+# Moves the repo to a new release of Blood, with nobody in between. See the page
+# lat.md/development.md.
+#
+#   find     the newest release. When the repo has it, only `report` still runs.
+#   verify   makes the move, lets `blood rewrite` rename what the release
+#            renamed, and runs what ci.yml runs. It is the only job that runs
+#            something from the new release, so it can only read.
+#   land     opens the pull request, turns on auto-merge, approves it, and waits
+#            until it is merged. It makes the move again itself, and takes only
+#            what needs the new Blood from `verify`: the lock and the rewrite. It
+#            refuses a rewrite that is not a small change to Blood code.
+#   report   one issue about a move that failed, closed when a later run passes.
+#
+# It never makes a release of noble-blood.
+
+on:
+  schedule:
+    - cron: "23 5,17 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: blood
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  find:
+    runs-on: depot-ubuntu-24.04
+    outputs:
+      version: ${{ steps.find.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(bash tools/move-blood.sh next)
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+
+  verify:
+    needs: find
+    if: needs.find.outputs.version != ''
+    runs-on: depot-ubuntu-24.04-4
+    timeout-minutes: 30
+    outputs:
+      lock: ${{ steps.files.outputs.lock }}
+      rewrite: ${{ steps.files.outputs.rewrite }}
+      failure: ${{ steps.failure.outputs.failure }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pin the new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.find.outputs.version }}
+        run: bash .depot/run.sh bash tools/move-blood.sh pin "$VERSION"
+      - uses: ./.depot/actions/setup
+        with:
+          lock: "true"
+      - name: Rewrite the code
+        run: bash .depot/run.sh bash tools/move-blood.sh rewrite
+      - uses: ./.depot/actions/check
+      - uses: ./.depot/actions/test
+      - id: files
+        run: bash .depot/run.sh bash .depot/blood.sh pack
+      - id: failure
+        if: failure()
+        run: bash .depot/run.sh failure
+
+  land:
+    needs: [find, verify]
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      checks: read
+      contents: write
+      pull-requests: write
+    outputs:
+      failure: ${{ steps.failure.outputs.failure }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open or update the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.find.outputs.version }}
+          LOCK: ${{ needs.verify.outputs.lock }}
+          REWRITE: ${{ needs.verify.outputs.rewrite }}
+        run: bash .depot/run.sh bash .depot/blood.sh open
+      - name: Approve the pull request
+        id: approve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVER_TOKEN: ${{ secrets.OLSTENLARCK_HQ_PAT }}
+          PR: ${{ steps.pr.outputs.pr }}
+          COMMIT: ${{ steps.pr.outputs.commit }}
+        run: bash .depot/run.sh bash .depot/blood.sh approve
+      - name: Wait for the merge
+        if: steps.approve.outputs.approved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.pr }}
+        run: bash .depot/run.sh bash .depot/land.sh wait "$PR"
+      - id: failure
+        if: failure()
+        run: bash .depot/run.sh failure
+
+  report:
+    needs: [find, verify, land]
+    if: ${{ !cancelled() && needs.find.result == 'success' }}
+    runs-on: depot-ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.find.outputs.version }}
+          VERIFY: ${{ needs.verify.result }}
+          LAND: ${{ needs.land.result }}
+          FAILURE: ${{ needs.verify.outputs.failure || needs.land.outputs.failure }}
+        run: bash .depot/blood.sh report

@@ -1,24 +1,37 @@
 # noble-blood [![license](https://badgen.net/github/license/tunnckoCoreHQ/noble-blood)](LICENSE)
 
-[![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/noble-blood/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/noble-blood/commits/master)
-[![stable](https://badgen.net/https/github.com/tunnckoCoreHQ/noble-blood/releases/latest/download/badge.json)](https://crates.io/crates/noble-blood-cli)
-[![nightly](https://badgen.net/https/github.com/tunnckoCoreHQ/noble-blood/releases/download/nightly/badge.json)](https://github.com/tunnckoCoreHQ/noble-blood/releases/tag/nightly)
-[![docs.rs](https://badgen.net/badge/docs.rs/noble-blood-core/blue?icon=rust)](https://docs.rs/noble-blood-core)
+Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited.
 
-One crypto API for Blood, over its native crypto and our own. Inspired by the noble libraries, not affiliated with them, and not audited.
+[![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/noble-blood/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/noble-blood/commits/master)
+
+> [!WARNING]
+> **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
+
+**One crypto API for [Blood](https://blood-lang.org).** You write against the types of noble-blood. Underneath runs the native `std.crypto` of Blood, another package, or our own code. When Blood ships something native, we swap it in, and your code does not change.
 
 **Thank you, [Depot CI](https://depot.dev/products/ci), for powering our builds and publishing.**
 
 [Site](https://noble-blood.wgw.lol) - [Docs](https://noble-blood.wgw.lol/docs) - [Glossary](docs/reference/glossary.md) - [Knowledge base](lat.md/lat.md)
 
-## Install
+## What is there
+
+There is no cryptography yet, and no release. The only package is `noble.core`, with the error type that the later packages share.
+
+The page [Install](docs/guide/install.md) says how to add it to a project.
+
+## Work on it
+
+[Nix](https://nixos.org) gives you Blood and Clang in the versions of this repo:
 
 ```sh
-cargo install --locked noble-blood-cli
+nix develop
+blood check
+blood lint
+blood test
 ```
 
-The page [Install](docs/guide/install.md) has the rest, and the nightly.
+Without Nix, install Clang 16 or newer and the version of Blood that [workspace.blood](workspace.blood) names. CI tests on Linux only.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE), and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for blood-nix.

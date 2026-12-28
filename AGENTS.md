@@ -2,23 +2,24 @@
 
 This repo is part of the tunnckoCoreHQ T3 Code project, the `~/github/tunnckoCoreHQ` folder. Agents launch from that folder, which loads the org skills from the `skills` repo and the root `AGENTS.md`. This repo has no skills folder of its own.
 
-One crypto API for Blood, over its native crypto and our own. Inspired by the noble libraries, not affiliated with them, and not audited.
+One crypto API for Blood, over its native crypto, other packages, and our own code. Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited.
 
 ## Read first
 
 - The page `lat.md/lat.md` lists the pages of the knowledge base. Read it, then the page that covers your change.
 - The glossary `GLOSSARY.md` owns the terms. Use them as written. It is a link to `docs/reference/glossary.md`.
-- The folder `lat.md/adr/` holds the decisions. Read the ADR before you change what it decided.
+- The folder `lat.md/adr/` holds the decisions. Read the ADR before you change what it decided. Read `0001-one-api-over-any-implementation.md` before you add an algorithm.
 
 ## Checks
 
 Run all of these before you report a change as done. CI runs the same commands.
 
 ```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo publish --workspace --dry-run
+nix develop            # Blood and Clang, in any shell without them
+blood pkg fetch        # once in a new checkout
+blood check
+blood lint
+blood test
 ```
 
 A change to `lat.md`, `docs`, or `site` also runs these commands in the folder `site`:
@@ -35,5 +36,15 @@ pnpm build
 - The folder `docs` holds the documents for users and their agents, and the site publishes it. A change to what a user types or sees updates them in the same commit.
 - The folder `lat.md` is the knowledge base of this repo, in the format of lat.md. A change to the behavior, the architecture, or a decision updates it in the same commit.
 - A page in `lat.md` or `docs` carries no date and no change log. The Git history is the log.
-- A pull request that changes what a user gets adds a changeset in `.sampo/changesets/`. The page `lat.md/release.md` gives the format.
-- Never approve, merge, or push to the release pull request from `release/master`, because its merge ships prod. CI approves it, and only the user merges it.
+- Never name an algorithm in the README, `docs`, or `site` before its code is on `master`. Never call this library safe, audited, or ready for production.
+- A package in `pkg/<name>` has the name and the namespace `noble.<name>`, because Blood reserves the name `core`. It starts with the version of `pkg/core`, and with `caps: []` unless it needs more.
+- Read `blood guide` before you write Blood. Blood is pre-alpha: look up a signature with `blood map --sig`, do not recall it.
+- `check` and `test` share the store of the checkout, and the later one can cancel the earlier one. To run them at the same time, give one of them its own: `blood --slot check check`.
+- Before you remove a worktree, run `bash tools/free-store.sh` in it, because its stores are in `~/.cache` and stay. Never delete another part of `~/.cache`.
+- Never print, log, or save a secret or the environment. No `env`, `printenv`, `export`, `declare -x`, `set`, or `nix print-dev-env` into the terminal, a file, a prompt, or a message, and never open a file that may hold their output.
+- A command that needs a secret reads it itself, from the variable or the file, or gets it through a pipe, such as `printf %s "$TOKEN" | tool --from-stdin`. It never goes in an argument, because other programs can see those.
+- To use Blood, prefix the command (`nix develop -c <command>`), or set only `PATH` and `BLOOD_CC`.
+- Never create a branch by hand. Work on the branch that T3 Code made for your thread. When you need another one, its name starts with `t3code/`.
+- Never change a version in `pkg/*/package.blood` unless the user asks for the first release. The merge of that change makes a release, and later ones come from the workflow `auto-release`.
+- Never approve, merge, or push to the release pull request from `release/master`, because its merge ships prod. The workflow `auto-release` makes it, approves it, and merges it.
+- Never start `auto-release` by hand unless the user asks. A pull request that must wait for others keeps the label `do not merge`, so half a change never lands on `master`.

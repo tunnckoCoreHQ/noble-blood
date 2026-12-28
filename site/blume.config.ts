@@ -3,7 +3,7 @@ import { cloudflare } from "blume/deploy";
 
 export default defineConfig({
   title: "noble-blood",
-  description: "One crypto API for Blood, over its native crypto and our own. Inspired by the noble libraries, not affiliated with them, and not audited.",
+  description: "One crypto API for Blood. Inspired by the noble libraries. Not affiliated with Paul Miller, not audited, and not for production.",
   // Blume also takes the favicon from this file.
   logo: "/icon.svg",
   basePath: "/docs",
@@ -31,7 +31,7 @@ export default defineConfig({
   },
   agents: {
     llmsTxt: {
-      details: "One crypto API for Blood, over its native crypto and our own. Inspired by the noble libraries, not affiliated with them, and not audited.",
+      details: "One crypto API for Blood. Inspired by the noble libraries. Not affiliated with Paul Miller, not audited, and not for production.",
     },
   },
   deployment: cloudflare({

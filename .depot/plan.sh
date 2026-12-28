@@ -2,36 +2,33 @@
 # Prints what a push to master ships, as the outputs of the job plan of
 # release.yml. The argument is the commit before the push.
 #
-#   channel  `prod` for the merge of the release PR, else `nightly`
-#   publish  whether the push publishes a version
-#   pending  whether a changeset waits for the next release
+#   channel  `prod` when the push changes the version of pkg/core to one that has no tag yet,
+#            else `nightly`
+#   version  the version of pkg/core
 set -euo pipefail
 
 base=$1
 git cat-file -e "$base^{commit}" 2> /dev/null || base=HEAD~1
-# The first commit of a repo has no parent, so it counts from an empty tree.
-git cat-file -e "$base^{commit}" 2> /dev/null || base=$(git hash-object -t tree /dev/null)
 
 version_at() {
-  git show "$1:Cargo.toml" 2> /dev/null | awk -F '"' '/^version = "/ { version = version ? version : $2 } END { print version }'
+  { git show "$1:pkg/core/package.blood" 2> /dev/null || true; } | sed -n 's/^ *version: "\(.*\)".*/\1/p' | head -n 1
 }
 version=$(version_at HEAD)
+before=$(version_at "$base")
+
+# A repo without a release has no tag, and that is fine. But when only this checkout lacks the
+# tags, every version looks new, and a push could ship prod by mistake.
+if [ -z "$(git tag --list 'v[0-9]*')" ]; then
+  released=$(git ls-remote --tags origin 'v[0-9]*')
+  if [ -n "$released" ]; then
+    echo "The repo has release tags, and this checkout has none. Fetch the tags first." >&2
+    exit 1
+  fi
+fi
 
 channel=nightly
-publish=false
-if [ "$version" != "$(version_at "$base")" ] &&
-  awk -v version="$version" '$1 == "##" && $2 == version { found = 1 } END { exit !found }' crates/noble-blood-cli/CHANGELOG.md 2> /dev/null; then
+if [ -n "$before" ] && [ "$version" != "$before" ] && ! git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
   channel=prod
-  publish=true
-elif [ -n "$(git diff --name-only --diff-filter=A "$base" HEAD -- '.sampo/changesets/*.md')" ]; then
-  publish=true
 fi
-
-pending=false
-if [ -n "$(git ls-files '.sampo/changesets/*.md')" ]; then
-  pending=true
-fi
-
 echo "channel=$channel"
-echo "publish=$publish"
-echo "pending=$pending"
+echo "version=$version"

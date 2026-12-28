@@ -1,31 +1,40 @@
 ---
-title: Install
-description: How to install the CLI, the library, and the nightly
+description: How to add noble-blood to a Blood project
 ---
 
 # Install
 
-The binary is `noble-blood`. It needs a stable Rust toolchain:
+You need Clang 16 or newer, and the version of [Blood](https://blood-lang.org) that [workspace.blood](https://github.com/tunnckoCoreHQ/noble-blood/blob/master/workspace.blood) names. There is no release yet, so a project depends on the branch `master`.
 
-```sh
-cargo install --locked noble-blood-cli
+Add the package to `deps` in your `package.blood`:
+
+```rust
+Dep {
+    name: "noble.core"
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", branch: "master", path: "pkg/core" }
+    caps: []
+}
 ```
 
-A program that links the library uses `noble-blood-core`:
+Then pin the exact commit in `package.lock`:
 
 ```sh
-cargo add noble-blood-core
+blood pkg lock
 ```
 
-## Without Rust
+The empty `caps` say that the package gets no access to files, the network or anything else of the machine.
 
-Each [release](https://github.com/tunnckoCoreHQ/noble-blood/releases) has the binary for Linux on `x86_64` and `aarch64`:
+## The packages
 
-```sh
-curl -fsSL "https://github.com/tunnckoCoreHQ/noble-blood/releases/latest/download/noble-blood-$(uname -m)-unknown-linux-gnu.tar.gz" \
-  | tar -xz -C ~/.local/bin noble-blood
+| Package | What it has |
+| --- | --- |
+| `noble.core` | `Error`, and `check_length`, which refuses bytes of the wrong length |
+
+A call that refuses its input fails with `noble.core.Error`:
+
+```rust
+pub fn read_key(bytes: [u8]) -> u64 fails { noble.core.Error } {
+    noble.core.check_length(bytes, 32)?
+    bytes.len()
+}
 ```
-
-## Nightly
-
-The [nightly](https://github.com/tunnckoCoreHQ/noble-blood/releases/tag/nightly) is the build of the last change on `master`. Cargo takes a nightly only by its exact version, and the notes of the release give the command.

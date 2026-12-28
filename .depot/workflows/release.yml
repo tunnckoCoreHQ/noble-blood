@@ -1,25 +1,24 @@
 name: release
 
 # What a push to master ships. See the page lat.md/release.md. The queue already
-# ran the checks on the same commit, so none runs here.
+# ran the checks on the same commit, so none runs here. The push that changes the
+# version is the merge of the release PR. A person makes the first one, and then
+# auto-release.yml makes one when there is something to release.
 #
-#   plan      the channel: `prod` for the merge of the release PR, else
-#             `nightly`.
-#   build     what the publish job ships.
+#   plan      the channel: `prod` when the push changes the version to one that
+#             has no tag yet, else `nightly`.
 #   site      production at noble-blood.wgw.lol for `prod`, and the preview at
 #             nightly.noble-blood.wgw.lol for `nightly`. Then it checks that the
 #             address serves the commit.
-#   publish   prod: the packages, the tag `v<version>`, and the GitHub release.
-#             nightly: the same for the version
-#             `<version>-nightly.<UTC date>.<commit count>`, when the push adds
-#             a changeset. Then it updates and approves the release PR.
+#   publish   prod: the tag `v<version>` and the GitHub release. nightly: nothing.
 #
-# A trigger cannot tell the merge of the release PR from another merge, and a
+# A trigger cannot tell a merge that changes the version from another one, and a
 # skipped job shows on the commit. So both channels run the same jobs, with the
 # channel in their names, and a step decides what applies to one channel only.
 #
-# Each job waits for the one before it, so a commit that does not build ships
-# nothing.
+# Each job waits for the one before it, so a site that does not build stops the
+# release too. The packages have no build of their own, because a project gets
+# their source from the tag.
 
 on:
   push:
@@ -28,16 +27,12 @@ on:
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   plan:
     runs-on: depot-ubuntu-24.04
     outputs:
       channel: ${{ steps.plan.outputs.channel }}
-      publish: ${{ steps.plan.outputs.publish }}
-      pending: ${{ steps.plan.outputs.pending }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,49 +45,9 @@ jobs:
           set -o pipefail
           bash .depot/plan.sh "$BEFORE" | tee -a "$GITHUB_OUTPUT"
 
-  build:
-    name: ${{ needs.plan.outputs.channel }} build (${{ matrix.arch }})
-    needs: plan
-    strategy:
-      matrix:
-        include:
-          - arch: x86_64
-            runner: depot-ubuntu-24.04-4
-          - arch: aarch64
-            runner: depot-ubuntu-24.04-arm-4
-    runs-on: ${{ matrix.runner }}
-    # Both machines set the same version. It is empty when the push publishes none.
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: ./.depot/actions/setup
-        with:
-          cache: binaries
-          tools: sampo@0.28.0
-      - if: needs.plan.outputs.channel == 'nightly' && needs.plan.outputs.publish == 'true'
-        uses: ./.depot/actions/nightly-version
-      - if: needs.plan.outputs.publish == 'true'
-        name: Read the version that the push publishes
-        id: version
-        run: sed -n 's/^version = "\(.*\)"$/version=\1/p' Cargo.toml | head -n 1 | tee -a "$GITHUB_OUTPUT"
-      - run: cargo build --release -p noble-blood-cli
-      - name: Pack the binary
-        run: |
-          mkdir pack
-          cp target/release/noble-blood LICENSE pack/
-          tar -czf "noble-blood-${{ matrix.arch }}-unknown-linux-gnu.tar.gz" -C pack noble-blood LICENSE
-      - uses: actions/upload-artifact@v7
-        with:
-          name: noble-blood-${{ matrix.arch }}
-          path: noble-blood-${{ matrix.arch }}-unknown-linux-gnu.tar.gz
-          if-no-files-found: error
-
   site:
     name: ${{ needs.plan.outputs.channel }} site
-    needs: [plan, build]
+    needs: plan
     runs-on: depot-ubuntu-24.04-4
     concurrency:
       group: site-${{ needs.plan.outputs.channel }}
@@ -104,7 +59,8 @@ jobs:
         with:
           channel: ${{ needs.plan.outputs.channel }}
           commit: ${{ github.sha }}
-          version: ${{ needs.build.outputs.version }}
+          # Depot CI leaves an output of a job empty when it reads `needs`, so this one comes from the job plan.
+          version: ${{ needs.plan.outputs.channel == 'prod' && needs.plan.outputs.version || '' }}
       - name: Deploy the site
         id: deploy
         working-directory: site
@@ -133,7 +89,6 @@ jobs:
     name: ${{ needs.plan.outputs.channel }} publish
     needs:
       - plan
-      - build
       - site
     runs-on: depot-ubuntu-24.04-4
     concurrency:
@@ -141,81 +96,22 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: ./.depot/actions/setup
-        with:
-          cache: release
-          tools: sampo@0.28.0
-      - if: needs.plan.outputs.publish == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: noble-blood-*
-          path: ${{ runner.temp }}/assets
-          merge-multiple: true
-
-      # The merge of the release PR.
+      # Blood has no registry: a package is a Git tag of its repo.
       - if: needs.plan.outputs.channel == 'prod'
-        uses: ./.depot/actions/pack-crates
-        with:
-          path: ${{ runner.temp }}/assets
-      # The command is `publish`, because a changeset can land before the
-      # release PR does, and then Sampo by itself only updates the release PR.
-      - if: needs.plan.outputs.channel == 'prod'
-        name: Publish the crates and create the GitHub release
-        uses: bruits/sampo/crates/sampo-github-action@cargo-sampo-github-action-v0.25.0
-        with:
-          command: publish
-          cargo-token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          create-github-release: noble-blood-cli
-          release-assets: ${{ runner.temp }}/assets/*
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      # Sampo has no input for the title of a GitHub release. The asset
-      # `badge.json` feeds the stable badge of the README through badgen.
-      - if: needs.plan.outputs.channel == 'prod'
-        name: Title the GitHub release
+        name: Tag the version and create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          gh release edit "v$version" --title "noble-blood v$version" --latest
-          printf '{"subject":"stable","status":"v%s","color":"cyan"}\n' "$version" > "$RUNNER_TEMP/badge.json"
-          gh release upload "v$version" "$RUNNER_TEMP/badge.json" --clobber
+          cat > "$RUNNER_TEMP/notes.md" << 'NOTES'
+          **One crypto API for Blood.** Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited.
 
-      # A merge that adds a changeset.
-      - if: needs.plan.outputs.channel == 'nightly' && needs.plan.outputs.publish == 'true'
-        id: version
-        uses: ./.depot/actions/nightly-version
-      - if: steps.version.outputs.version != ''
-        uses: ./.depot/actions/publish-nightly
-        with:
-          version: ${{ steps.version.outputs.version }}
-          assets: ${{ runner.temp }}/assets
-          cargo-token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          > [!WARNING]
+          > **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-      # The release PR, from a clean checkout. A run that is no longer the head
-      # of master leaves it to the run of the newer commit. A release updates it
-      # too when a changeset landed just before the release PR did.
-      - if: needs.plan.outputs.pending == 'true'
-        id: head
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.head.outputs.current == 'true'
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - if: steps.head.outputs.current == 'true'
-        id: release-pr
-        uses: ./.depot/actions/update-release-pr
-      - if: steps.release-pr.outputs.updated == 'true'
-        uses: ./.depot/actions/approve-release-pr
-        with:
-          approver-token: ${{ secrets.OLSTENLARCK_HQ_PAT }}
+          NOTES
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "noble-blood v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes --latest
