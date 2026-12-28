@@ -6,7 +6,7 @@ namespace noble_blood.curves
 ///
 /// Both arms give a constant that the compiler cannot see through, so it has to branch here, and the
 /// result no longer depends on the secret for Valgrind. The check for timing leaks allows a branch in
-/// this function and in no other one.
+/// this function and in no other one of this package.
 // @lat: [[overview#The curves#secp256k1#Where a secret meets a branch]]
 @inline(never)
 priv fn declassify(bit: u64) -> bool {

@@ -6,7 +6,7 @@ description: X-Wing and ML-KEM, how two sides agree on a secret, and what a forg
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble_blood.pq` lets two sides agree on a shared secret over a line that others can read. The algorithms are made to hold also against an attacker with a large quantum computer. Each one is a type for the functions of [noble_blood.core](interfaces.md#key-encapsulation).
+The package `noble_blood.pq` lets two sides agree on a shared secret even when others read everything that they send. The algorithms are made to hold also against an attacker with a large quantum computer. Each one is a type for the functions of [noble_blood.core](interfaces.md#key-encapsulation).
 
 | Type | Secret key | Public key | Ciphertext | Specification |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ The nonce of zeros is right only here, because each letter has a key of its own 
 
 ## A forged ciphertext gives no error
 
-**The function `decapsulate` does not tell you that a ciphertext is wrong.** When somebody changed it, or made it for another key, you get 32 bytes that look like any other shared secret. They are wrong, nobody else has them, and there is no error.
+**The function `decapsulate` cannot tell you that a ciphertext is wrong.** When somebody changed it, or made it for another key, you get 32 bytes that look like any other shared secret. They are wrong, nobody else has them, and there is no error.
 
 Both specifications want it so. An attacker who learns which changed ciphertexts are refused can compute the secret key from that, over many tries.
 
@@ -63,7 +63,7 @@ So treat a new shared secret as unproven, and let the next step find out:
 - **Decrypt with it.** A wrong secret gives a wrong key, and `decrypt` then fails with `DecryptionFailed`, as in the example.
 - **Or let the other side prove it.** Each side sends an authentication code over the messages so far, made with a key from the secret. Check it with [verify_hmac](hashes.md#hmac).
 
-Until then, send nothing that depends on the secret, and never report to the sender that the secret was wrong in another way than that the message did not decrypt.
+Until then, send nothing that depends on the secret, and tell the sender only that the message did not decrypt.
 
 ## Whose public key it is
 
@@ -77,7 +77,7 @@ These errors depend only on bytes that everybody can see:
 
 - **`WrongLength`:** the public key or the ciphertext does not have the length of the algorithm, or your source gave another number of random bytes.
 - **`InvalidPublicKey`:** `encapsulate` gives it for bytes that no secret key has as its public key. In ML-KEM, that is a number that is not below 3329.
-- **`InvalidPublicKey` and `InvalidCiphertext` in X-Wing:** the part of X25519 is one of the few points that give zero for every secret key. No honest side sends one. The draft does not say what to do with it.
+- **`InvalidPublicKey` and `InvalidCiphertext` in X-Wing:** the part of X25519 is one of the few points that give zero for every secret key. No honest side sends one. These are the only forged ciphertexts with an error. The draft has no such check, so another library can give a secret for them.
 
 ## The formats
 
@@ -90,3 +90,5 @@ An encapsulation takes 32 random bytes in ML-KEM and 64 in X-Wing. Who knows the
 ## Secrets in memory
 
 The type `SharedSecret` must end in `wipe()` on every path, or the code does not compile, like a [secret key](interfaces.md#secret-keys). The library wipes the keys that it derives, and the stack that it used. Registers are not wiped, and a trap ends the program without a wipe.
+
+Each call needs about 64 KB of stack, and about 130 KB in a build with `--dev`.

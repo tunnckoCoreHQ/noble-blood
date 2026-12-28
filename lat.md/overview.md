@@ -18,7 +18,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA and Schnorr over secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
-| `pkg/pq` | The package `noble_blood.pq`: post-quantum key exchange: ML-KEM in three sizes, and X-Wing. |
+| `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation: ML-KEM in three sizes, and X-Wing. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
 
@@ -240,23 +240,23 @@ From `gcmtestvectors.zip` of NIST they hold a part, two vectors for each combina
 
 ## The post-quantum algorithms
 
-The package `noble_blood.pq` has ML-KEM and X-Wing. The arithmetic is a copy of blood-pq, for the reasons in [[0004-a-copy-of-blood-pq]], and the code around it is our own.
+The package `noble_blood.pq` has ML-KEM and X-Wing. The arithmetic is a copy of blood-pq, for the reasons in [[0004-a-copy-of-blood-pq]], and the code around it follows the same project.
 
 ### ML-KEM
 
-The adapter in [[pkg/pq/ml_kem.blood]] keeps only the seed as the secret key, and derives the long decapsulation key in each call. That costs one key generation for each decapsulation.
+The adapter in [[pkg/pq/ml_kem.blood]] keeps only `d` and `z` of FIPS 203 as the secret key, and derives the long decapsulation key in each call. That costs one key generation for each decapsulation.
 
 So no key from outside can have parts that do not fit together, and the check of section 7.3 of FIPS 203 has nothing to find. A key that exists only in the long form cannot be used here.
 
 ### X-Wing
 
-The code in [[pkg/pq/x_wing.blood]] follows draft 11. It refuses the public points of X25519 that give zero for every secret key, which the draft leaves open. Go, noble-post-quantum, and blood-pq do the same.
+The code in [[pkg/pq/x_wing.blood]] follows draft 11. It refuses the public points of X25519 that give zero for every secret key. The draft has no such check, so its `Decapsulate` gives a secret there and ours an error. Go, noble-post-quantum, and blood-pq refuse them too.
 
 It calls `x25519` and not `x25519_shared` of `std.crypto`, because the second one branches on the result in native code. Our own check takes the way of the next section.
 
-### Where the seed becomes public
+### Where a value becomes public
 
-Two functions branch on a value that comes from the seed, and `tools/ctgrind/declassify.supp` allows both. For all other code, the seed and the randomness stay secret until the public key or the ciphertext leaves the library.
+Two functions branch on a value that comes from the secret key or the randomness, and `tools/ctgrind/declassify.supp` allows both. For all other code, both stay secret until the public key or the ciphertext leaves the library.
 
 - **`sample_ntt` in [[pkg/pq/taken.blood]]** draws the public matrix from `rho`, and throws numbers away that are too large. `rho` is the end of every public key. The function gets nothing but `rho` and two counters, so allowing all of it hides no other secret.
 - **`declassify` in [[pkg/pq/declassify.blood]]** has one caller: whether X25519 gave zero. The public point of the other side decides that alone.
@@ -280,6 +280,8 @@ Without the wipe, the message of an encapsulation was there, which gives the sha
 ### The test vectors of the post-quantum algorithms
 
 The tests hold the vectors of Wycheproof with forged ciphertexts, one encapsulation of NIST for each size, a hash of Go over 100 keys, and the three vectors of the draft of X-Wing.
+
+Before the first version landed, more than 200,000 random keys and ciphertexts gave the same bytes in noble-post-quantum, also the wrong secrets of forged ones. No check of CI repeats that.
 
 An implementation that replaces this one has to pass the complete files first: `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` of NIST ACVP, the `mlkem_*` files of Wycheproof, the modulus vectors of CCTV, and the hash of Go over 10,000 keys. X-Wing also has to pass `test-vectors-MLKEM768X25519.json` of noble-post-quantum, and Wycheproof's `x25519_test.json` for its second half.
 

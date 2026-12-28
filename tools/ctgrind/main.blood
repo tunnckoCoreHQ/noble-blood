@@ -107,7 +107,7 @@ priv fn public_copy(secret: noble_blood.core.SharedSecret) -> Vec<u8> needs { Ma
     bytes
 }
 
-/// Everything that a key encapsulation does with a secret, with the seed and the randomness marked. A forged
+/// Everything that a key encapsulation does with a secret, with the secret key and the randomness marked. A forged
 /// ciphertext has to take the same way as a right one.
 priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Marks } fails { noble_blood.core.Error } {
     let key = noble_blood.core.SecretKey.generate<K>({ n => drawn(n) })?

@@ -5,8 +5,8 @@ namespace noble_blood.pq
 /// The secret key is the seed of 32 bytes, the public key has 1216 bytes, and the ciphertext 1120. An
 /// encapsulation takes 64 random bytes.
 ///
-/// It also refuses the few public points of X25519 that give zero for every secret key, which the draft
-/// leaves open.
+/// It also refuses the few public points of X25519 that give zero for every secret key. The draft has no such
+/// check, and gives a secret for them.
 // @lat: [[overview#The post-quantum algorithms#X-Wing]]
 @derive(Copy)
 pub struct XWing {}

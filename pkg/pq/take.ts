@@ -50,9 +50,9 @@ const definition = (path: string, name: string) => {
 }
 
 const uncheck = (text: string) => unchecked.reduce((code, name) => {
-  const parts = code.split(`\npriv fn ${name}(`)
-  if (parts.length !== 2) throw new Error(`there is not one function ${name}`)
-  return parts.join(`\n@overflow(wrap)\npriv fn ${name}(`)
+  const pieces = code.split(`\npriv fn ${name}(`)
+  if (pieces.length !== 2) throw new Error(`there is not one function ${name}`)
+  return pieces.join(`\n@overflow(wrap)\npriv fn ${name}(`)
 }, text)
 
 const license = sources.get("LICENSE")!.trimEnd().split("\n").map((line) => `/// ${line}`.trimEnd()).join("\n")

@@ -12,11 +12,13 @@ pub trait Kem {
     /// The random bytes that one encapsulation takes.
     fn randomness_len() -> u64;
 
+    /// `out` has [[Kem.public_key_len]] bytes.
     fn write_public_key(key: SecretKey<Self>, mut out: [u8]);
-    /// Fails with `InvalidPublicKey` for a public key that no secret key has.
+    /// Fails with `InvalidPublicKey` for a public key that no secret key has. `ciphertext` and `shared_secret` have
+    /// the lengths of their formats.
     fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { Error };
     /// A ciphertext that is not the one of an honest sender gives another secret and no failure. It fails with
-    /// `InvalidCiphertext` only for a ciphertext that everybody can see is wrong.
+    /// `InvalidCiphertext` only for a ciphertext that everybody can see is wrong. `out` has [[Kem.shared_secret_len]] bytes.
     fn write_shared_secret(key: SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { Error };
 }
 

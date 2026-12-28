@@ -1,6 +1,6 @@
 # A copy of blood-pq
 
-The arithmetic of ML-KEM in `pkg/pq` is a copy of files from [blood-pq](https://github.com/thevilledev/blood-pq), at one commit. A script takes them and checks them. It is no dependency, because that would force a right on every user.
+The arithmetic of ML-KEM and the combiner of X-Wing in `pkg/pq` are a copy of files from [blood-pq](https://github.com/thevilledev/blood-pq), at one commit. A script takes them and checks them. It is no dependency, because that would force a right on every user.
 
 ## Why it is no dependency
 
