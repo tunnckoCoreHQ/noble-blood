@@ -1,0 +1,37 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.core
+
+/// What an algorithm for key agreement supplies. The type that implements it names the algorithm and holds
+/// nothing. Callers use [[agreement_public_key]] and [[agree]], which check every length first, so an
+/// implementation gets only the lengths that it asked for.
+// @lat: [[overview#The core#Agreeing on a secret]]
+pub trait KeyAgreement {
+    fn public_key_len() -> u64;
+    fn shared_secret_len() -> u64;
+
+    /// `out` has [[KeyAgreement.public_key_len]] bytes.
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]);
+    /// Fails with `InvalidPublicKey` for a public key that the algorithm does not allow, such as a point that is
+    /// not on the curve, or one that gives zero for every secret key. `out` has [[KeyAgreement.shared_secret_len]] bytes.
+    fn write_shared_secret(key: SecretKey<Self>, public_key: [u8], mut out: [u8]) fails { Error };
+}
+
+/// The public key that belongs to a secret key.
+pub fn agreement_public_key<A: KeyAgreement>(key: SecretKey<A>) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(A.public_key_len(), 0u8)
+    A.write_public_key(key, mut out.view_of_mut())
+    out
+}
+
+/// The secret that the owner of `public_key` computes too, from the public key of `key`.
+///
+/// It is no key, because its bits are not evenly random. Derive a key from it, such as with
+/// `noble_blood.hashes.hkdf`, and put both public keys into the `info`. Nothing here proves whose public
+/// key it is.
+pub fn agree<A: KeyAgreement>(key: SecretKey<A>, public_key: [u8]) -> SharedSecret fails { Error } {
+    check_length(public_key, A.public_key_len())?
+
+    let secret: Vec<u8> = Vec.filled(A.shared_secret_len(), 0u8)
+    let made = try A.write_shared_secret(key, public_key, mut secret.view_of_mut())
+    shared_secret_of(made, mut secret)?
+}

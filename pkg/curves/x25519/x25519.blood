@@ -1,0 +1,56 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.curves
+
+/// X25519 of RFC 7748, over the native `std.crypto`. The secret key, the public key, and the shared secret have
+/// 32 bytes each.
+///
+/// It refuses the few public keys that give zero for every secret key. The RFC leaves that check to the caller.
+///
+/// The shared secret is no key. Derive one from it with `noble_blood.hashes.hkdf`.
+// @lat: [[overview#The curves#Key agreement over the curves#X25519]]
+@derive(Copy)
+pub struct X25519 {}
+
+impl noble_blood.core.Keyed for X25519 {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Every 32 bytes are a secret key.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.KeyAgreement for X25519 {
+    fn public_key_len() -> u64 { 32 }
+    fn shared_secret_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        let generator = [0u8; 32]
+        generator[0] = 9
+        let _ = x25519_multiply(key.expose_bytes(), generator, mut out)
+        noble_blood.core.wipe_stack()
+    }
+
+    fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, public_key: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let valid = x25519_multiply(key.expose_bytes(), public_key, mut out)
+        noble_blood.core.wipe_stack()
+        if !valid {
+            fail .InvalidPublicKey
+        }
+    }
+}
+
+/// False when the product is zero. The public key alone decides that, so the answer is public.
+@inline(never)
+priv fn x25519_multiply(secret: [u8], point: [u8], mut out: [u8]) -> bool {
+    let scalar = [0u8; 32]
+    defer noble_blood.core.wipe(mut scalar)
+    let _ = std.slice.copy_bytes(mut scalar, secret)
+    let peer = [0u8; 32]
+    let _ = std.slice.copy_bytes(mut peer, point)
+
+    let product = std.crypto.x25519(scalar, peer)
+    defer noble_blood.core.wipe(mut product)
+    let _ = std.slice.copy_bytes(mut out, product)
+    let bits = 0u64
+    for byte in product { bits = bits | byte.to_u64() }
+    declassify(std.crypto.ct_is_zero_u64(bits) ^ 1)
+}

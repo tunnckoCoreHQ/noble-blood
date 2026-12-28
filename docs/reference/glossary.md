@@ -17,7 +17,7 @@ The code that runs an algorithm underneath the API: the native `std.crypto` of B
 _Avoid_: Backend, provider, engine
 
 **Interface**:
-A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash`, `Signer`, `Aead`, and `Kem`.
+A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash`, `Signer`, `Aead`, `Kem`, and `KeyAgreement`.
 _Avoid_: Protocol, contract
 
 **Digest**:
@@ -29,7 +29,7 @@ The bytes that HMAC gives for a key and its input. Who has the key can check the
 _Avoid_: MAC, signature
 
 **Secret key**:
-The bytes that only their owners know, and that sign, encrypt, decrypt, or decapsulate.
+The bytes that only their owners know, and that sign, encrypt, decrypt, decapsulate, or agree on a secret.
 _Avoid_: Private key, seed
 
 **Cipher**:
@@ -46,10 +46,14 @@ _Avoid_: Bad ciphertext, tampered ciphertext
 
 **Key encapsulation**:
 An algorithm that gives two sides the same shared secret: one makes it from a public key, together with a ciphertext, and the other one gets it from that ciphertext. Its interface is `Kem`.
-_Avoid_: Key agreement, handshake
+_Avoid_: Key exchange, handshake
+
+**Key agreement**:
+An algorithm that gives two sides the same shared secret, each from its own secret key and the public key of the other one. There is no ciphertext. Its interface is `KeyAgreement`, and X25519 and ECDH are such algorithms.
+_Avoid_: Key exchange, Diffie-Hellman, handshake
 
 **Shared secret**:
-The bytes that both sides have after a key encapsulation. Keys are derived from them.
+The bytes that both sides have after a key encapsulation or a key agreement. Keys are derived from them.
 _Avoid_: Session key, master secret
 
 **Tag**:
@@ -71,6 +75,14 @@ _Avoid_: Entropy, nonce, auxiliary data
 **Nonce**:
 A value that must never repeat under one secret key. The nonce of a cipher comes from the caller and is public. The nonce of ECDSA and of Schnorr is secret, and who learns it can compute the secret key.
 _Avoid_: IV, ephemeral key, random number
+
+**Low `s`**:
+The number `s` of an ECDSA signature when it is at most half of the order of the curve. For each signature, the order minus `s` fits too, so one of the two is high.
+_Avoid_: Canonical, normalized
+
+**Compressed form**:
+A public key over secp256k1 or P-256 with 33 bytes: `2` or `3`, then the coordinate `x`. The uncompressed form has 65 bytes: `4`, then `x` and `y`.
+_Avoid_: Short key, raw key
 
 **Recovery number**:
 A number from 0 to 3 that says which public key belongs to an ECDSA signature and its digest. It is not a part of the signature.

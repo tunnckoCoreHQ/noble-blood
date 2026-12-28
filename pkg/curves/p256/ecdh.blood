@@ -1,0 +1,30 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.curves
+
+/// ECDH of SEC 1 over the curve P-256. The secret key has 32 bytes, the public key 33 in the compressed
+/// form, and the shared secret 32: the coordinate x of the common point.
+///
+/// The shared secret is no key. Derive one from it with `noble_blood.hashes.hkdf`.
+// @lat: [[overview#The curves#Key agreement over the curves]]
+@derive(Copy)
+pub struct P256Ecdh {}
+
+impl noble_blood.core.Keyed for P256Ecdh {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Refuses zero, and every number at or above the order of the curve.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { check_scalar_key<P256>(bytes)? }
+}
+
+impl noble_blood.core.KeyAgreement for P256Ecdh {
+    fn public_key_len() -> u64 { 33 }
+    fn shared_secret_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        write_scalar_public_key<P256>(key.expose_bytes(), mut out)
+    }
+
+    fn write_shared_secret(key: noble_blood.core.SecretKey<Self>, public_key: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        ecdh_agree<P256>(key.expose_bytes(), public_key, mut out)?
+    }
+}

@@ -1,0 +1,51 @@
+namespace noble_blood.curves
+
+/// What a key agreement gives for a public key, or an empty text when it is refused.
+fn agreed<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(secret: str, public_key: [u8]) -> str fails { std.Malformed, noble_blood.core.Error } {
+    let bytes = std.text.from_hex(secret)?
+    let key = noble_blood.core.SecretKey.from_mut<A>(mut bytes.view_of_mut())?
+    defer key.wipe()
+    let made = try noble_blood.core.agree(key, public_key)
+    match move made {
+        .Ok(shared) => {
+            defer shared.wipe()
+            std.text.to_hex(shared.expose_bytes().to_vec())
+        },
+        .Err(e) => {
+            if e != noble_blood.core.Error.InvalidPublicKey { fail e }
+            ""
+        },
+    }
+}
+
+/// One valid vector has a shared secret of 32 zero bytes, because the common point has x = 0.
+test "ECDH over P-256 gives the shared secrets of Wycheproof, and refuses the invalid public keys" {
+    let valid = 0u64
+    let refused = 0u64
+    let zero = 0u64
+    for line in p256_ecdh().split("\n") {
+        let v = line.split(",")
+        let public = std.text.from_hex(v[1])?
+        let compressed = if public.len() == 65 { p256_compressed_public_key(public.view_of()).map({ move key => key.to_vec() }) } else { Option.Some(public) }
+        let shared = if compressed is .Some(key) && key.len() == 33 { agreed<P256Ecdh>(v[2], key.view_of())? } else { "" }
+        if shared != v[3] { std.r#test.fail_msg("vector ${v[0]} gave another result") }
+        if v[3] == "" { refused = refused + 1 } else { valid = valid + 1 }
+        if v[3] == "0000000000000000000000000000000000000000000000000000000000000000" { zero = zero + 1 }
+    }
+    assert valid == 331
+    assert refused == 24
+    assert zero == 1
+}
+
+/// A valid secret key and a point of the curve never give the neutral point, so only this function can reach it.
+fn refuses_neutral_point<C: Curve>() {
+    let out = [7u8; 32]
+    assert !ecdh_multiply<C>([0u8; 32], point_generator(), mut out)
+    assert !ecdh_multiply<C>([5u8; 32], point_neutral(), mut out)
+    assert ecdh_multiply<C>([5u8; 32], point_generator(), mut out)
+}
+
+test "a common point that is neutral is refused" {
+    refuses_neutral_point<P256>()
+    refuses_neutral_point<Secp256k1>()
+}

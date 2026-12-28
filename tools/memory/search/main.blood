@@ -16,10 +16,11 @@ extern service Memory {
 }
 
 /// The names are the ones of the program `calls`.
-priv const CALLS: [str; 29] = [
+priv const CALLS: [str; 34] = [
     "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
     "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
-    "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
+    "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ECDSA over P-256",
+    "ECDSA over P-256 of a digest", "ECDH over P-256", "ECDH over secp256k1", "X25519", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
     "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f",
     "leak on the stack", "leak on the heap",
 ]
@@ -202,12 +203,12 @@ priv fn add_values(made: Vec<(str, Vec<u8>)>, signature: Vec<u8>) needs { Memory
     assert made[made.len() - 1].1 == signature
 }
 
-priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(digest: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(curve: str, digest: [u8]) needs { Memory } fails { noble_blood.core.Error } {
     let _ = secret("refused key", 16)
     let key = secret("key", 32)
     let randomness = secret("randomness", 32)
     for extra in [Vec.filled(0, 0u8), randomness] {
-        let made = noble_blood.curves.ecdsa_values(key.view_of(), digest, extra.view_of())
+        let made = noble_blood.curves.ecdsa_values(curve, key.view_of(), digest, extra.view_of())
         for value in made {
             if value.0.contains("of RFC 6979") { add_hmac<noble_blood.hashes.Sha256>(value.0, value.1.view_of(), "") }
         }
@@ -224,6 +225,34 @@ priv fn add_schnorr() needs { Memory } fails { noble_blood.core.Error } {
         let made = noble_blood.curves.schnorr_values(key.view_of(), [7u8; 32], used.view_of())
         add_values(made, signature_of<noble_blood.curves.Secp256k1Schnorr>(key.view_of(), extra.view_of())?)
     }
+}
+
+/// What the public function gives for the secret key and its own public key.
+priv fn agreed_with<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(key: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+    let own = key.to_vec()
+    let secret_key = noble_blood.core.SecretKey.from_mut<A>(mut own.view_of_mut())?
+    defer secret_key.wipe()
+    let shared = noble_blood.core.agree(secret_key, noble_blood.core.agreement_public_key(secret_key).view_of())?
+    defer shared.wipe()
+    shared.expose_bytes().to_vec()
+}
+
+priv fn add_ecdh<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(curve: str) needs { Memory } fails { noble_blood.core.Error } {
+    let _ = secret("refused key", 16)
+    let key = secret("key", 32)
+    let shared = agreed_with<A>(key.view_of())?
+    Memory.add("shared secret", shared.view_of())
+    add_values(noble_blood.curves.ecdh_values(curve, key.view_of()), shared)
+}
+
+/// The numbers inside of the native multiplication are not on the list.
+priv fn add_x25519() needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret("key", 32)
+    Memory.add("shared secret", agreed_with<noble_blood.curves.X25519>(key.view_of())?.view_of())
+    let scalar = key.clone()
+    scalar[0] = scalar[0] & 248
+    scalar[31] = (scalar[31] & 127) | 64
+    Memory.add("scalar", scalar.view_of())
 }
 
 /// Checks the two shared secrets at the end of `made` against the public functions, and adds all of it.
@@ -293,9 +322,14 @@ priv fn add_secrets(call: str) needs { Memory } fails { noble_blood.core.Error }
         "ChaCha20-Poly1305" => { add_chacha20_poly1305()? },
         "XChaCha20-Poly1305" => { add_xchacha20_poly1305()? },
         "Ed25519" => { add_ed25519()? },
-        "ECDSA" => { add_ecdsa<noble_blood.curves.Secp256k1Ecdsa>(noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
-        "ECDSA of a digest" => { add_ecdsa<noble_blood.curves.Secp256k1EcdsaDigest>([7u8; 32])? },
+        "ECDSA" => { add_ecdsa<noble_blood.curves.Secp256k1Ecdsa>("secp256k1", noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
+        "ECDSA of a digest" => { add_ecdsa<noble_blood.curves.Secp256k1EcdsaDigest>("secp256k1", [7u8; 32])? },
         "Schnorr" => { add_schnorr()? },
+        "ECDSA over P-256" => { add_ecdsa<noble_blood.curves.P256Ecdsa>("P-256", noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
+        "ECDSA over P-256 of a digest" => { add_ecdsa<noble_blood.curves.P256EcdsaDigest>("P-256", [7u8; 32])? },
+        "ECDH over P-256" => { add_ecdh<noble_blood.curves.P256Ecdh>("P-256")? },
+        "ECDH over secp256k1" => { add_ecdh<noble_blood.curves.Secp256k1Ecdh>("secp256k1")? },
+        "X25519" => { add_x25519()? },
         "ML-KEM-512" => { add_ml_kem<noble_blood.pq.MlKem512>(512)? },
         "ML-KEM-768" => { add_ml_kem<noble_blood.pq.MlKem768>(768)? },
         "ML-KEM-1024" => { add_ml_kem<noble_blood.pq.MlKem1024>(1024)? },

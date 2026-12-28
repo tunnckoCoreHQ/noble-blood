@@ -90,7 +90,7 @@ function signerVector(algorithm, { below }, type, message, randomness, secret, t
       [sign, toHex(signature)],
       verify(signature, message),
       verify(flipped(signature, below(8 * signature.length)), message),
-      verify(signature, type === "ECDSA-digest" ? flipped(message, below(256)) : other),
+      verify(signature, type.endsWith("-digest") ? flipped(message, below(256)) : other),
     ],
   };
 }
@@ -109,12 +109,93 @@ async function* compareEd25519(part) {
 }
 
 // Keys at both ends of the allowed range come first in each part, then random ones.
-const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
-const edges = [1n, 2n, 3n, order / 2n, order / 2n + 1n, order - 3n, order - 2n, order - 1n]
-  .map((scalar) => Uint8Array.from(Buffer.from(scalar.toString(16).padStart(64, "0"), "hex")));
+const toBytes = (number) => Uint8Array.from(Buffer.from(number.toString(16).padStart(64, "0"), "hex"));
+const edgesBelow = (order) => [1n, 2n, 3n, order / 2n, order / 2n + 1n, order - 3n, order - 2n, order - 1n].map(toBytes);
+const edges = edgesBelow(0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n);
+
+const weierstrass = async (name) => (name === "P-256" ? (await noble("curves/nist.js")).p256 : (await noble("curves/secp256k1.js")).secp256k1);
+
+// By default, noble-curves makes and takes only the low `s`, also for P-256. We leave `s` as RFC 6979 gives it, and take
+// both forms, so the last call has the other form of the signature.
+async function* compareP256(part) {
+  const p256 = await weierstrass("P-256");
+  const { ORDER: order } = p256.Point.Fn;
+  const source = random(`ECDSA-P-256 ${part}`);
+  for (let i = 0; i < 1500; i++) {
+    const digest = i % 2 === 0;
+    const type = digest ? "ECDSA-P-256-digest" : "ECDSA-P-256";
+    const theirs = {
+      publicKey: (secret) => p256.getPublicKey(secret),
+      sign: (message, secret, extraEntropy) => p256.sign(message, secret, { prehash: !digest, extraEntropy, lowS: false }),
+      verify: (signature, message, publicKey) => p256.verify(signature, message, publicKey, { prehash: !digest, lowS: false }),
+    };
+    const message = source.bytes(digest ? 32 : source.below(300));
+    const randomness = i % 4 < 2 ? source.bytes(32) : undefined;
+    const secret = edgesBelow(order)[i >> 2] ?? source.bytes(32);
+    const vector = signerVector("ECDSA-P-256", source, type, message, randomness, secret, theirs);
+
+    const signature = theirs.sign(message, secret, randomness);
+    const other = Uint8Array.from([...signature.subarray(0, 32), ...toBytes(order - BigInt(`0x${toHex(signature.subarray(32))}`))]);
+    vector.calls.push([`verify ${type} ${hex(theirs.publicKey(secret))} ${hex(message)} ${hex(other)}`, `${theirs.verify(other, message, theirs.publicKey(secret))}`]);
+    yield vector;
+  }
+}
+
+// Two key pairs that agree from both sides, a changed public key, and both forms of a public key, also
+// with a changed bit.
+async function* compareEcdh(name, part) {
+  const curve = await weierstrass(name);
+  const edges = edgesBelow(curve.Point.Fn.ORDER);
+  const type = `ECDH-${name}`;
+  const { bytes, below } = random(`${type} ${part}`);
+  const orElse = (refused, call) => {
+    try {
+      return toHex(call());
+    } catch {
+      return refused;
+    }
+  };
+  // Without a number after the 2 or the 3, only one byte is left of the common point.
+  const agree = (secret, key) => [`agree ${type} ${hex(secret)} ${hex(key)}`, orElse("!Error.InvalidPublicKey", () => curve.getSharedSecret(secret, key).subarray(1))];
+  const convert = (key, compress) => [
+    `${compress ? "compressed" : "uncompressed"} ${name} ${hex(key)}`,
+    orElse("none", () => curve.Point.fromBytes(key).toBytes(compress)),
+  ];
+
+  for (let i = 0; i < 1500; i++) {
+    const [ours, other] = [edges[i] ?? bytes(32), edges[i >> 3] ?? bytes(32)];
+    const [ourKey, otherKey] = [ours, other].map((secret) => curve.getPublicKey(secret));
+    const uncompressed = curve.getPublicKey(other, false);
+    yield {
+      algorithm: type,
+      calls: [
+        [`agreement_public_key ${type} ${hex(ours)}`, toHex(ourKey)],
+        agree(ours, otherKey),
+        agree(other, ourKey),
+        agree(ours, flipped(otherKey, below(264))),
+        convert(otherKey, false),
+        convert(uncompressed, true),
+        convert(flipped(otherKey, below(264)), false),
+        convert(flipped(uncompressed, below(520)), true),
+      ],
+    };
+  }
+}
+
+// A random public key is as good as a real one here, and half of them are on the twist.
+async function* compareX25519(part) {
+  const { x25519 } = await noble("curves/ed25519.js");
+  const { bytes } = random(`X25519 ${part}`);
+  for (let i = 0; i < 1500; i++) {
+    const [ours, other, key] = [bytes(32), bytes(32), bytes(32)];
+    const [ourKey, otherKey] = [ours, other].map((secret) => x25519.getPublicKey(secret));
+    const agree = (secret, publicKey) => [`agree X25519 ${hex(secret)} ${hex(publicKey)}`, toHex(x25519.getSharedSecret(secret, publicKey))];
+    yield { algorithm: "X25519", calls: [[`agreement_public_key X25519 ${hex(ours)}`, toHex(ourKey)], agree(ours, otherKey), agree(other, ourKey), agree(ours, key)] };
+  }
+}
 
 async function* compareEcdsa(part) {
-  const { secp256k1 } = await noble("curves/secp256k1.js");
+  const secp256k1 = await weierstrass("secp256k1");
   const source = random(`ECDSA ${part}`);
   for (let i = 0; i < 1500; i++) {
     const digest = i % 2 === 0;
@@ -161,7 +242,7 @@ async function* compareRecovery(part) {
       algorithm: "Public key recovery",
       calls: [
         [`sign_recoverable ECDSA-${isDigest ? "digest-" : ""}recovery ${hex(secret)} ${hex(message)} ${hex(extraEntropy ?? [])}`, toHex(signed)],
-        [`uncompressed ECDSA-recovery ${hex(publicKey)}`, toHex(secp256k1.Point.fromBytes(publicKey).toBytes(false))],
+        [`uncompressed secp256k1 ${hex(publicKey)}`, toHex(secp256k1.Point.fromBytes(publicKey).toBytes(false))],
         recover(digest, signature, number),
         recover(digest, signature, number ^ 1),
         recover(digest, chosen, 2 + (i % 2)),
@@ -315,6 +396,10 @@ export const comparisons = {
   ...slhDsa,
   ...inParts("Schnorr", compareSchnorr),
   ...inParts("ECDSA", compareEcdsa),
+  ...inParts("ECDSA over P-256", compareP256),
+  ...inParts("ECDH over P-256", (part) => compareEcdh("P-256", part)),
+  ...inParts("ECDH over secp256k1", (part) => compareEcdh("secp256k1", part)),
+  ...inParts("X25519", compareX25519),
   ...inParts("Public key recovery", compareRecovery),
   ...inParts("Ed25519", compareEd25519),
   "noble-hashes: hashes": { ...library("hashes"), vectors: () => chain(...hashNames.map(compareHash)) },

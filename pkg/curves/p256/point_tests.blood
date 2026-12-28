@@ -1,0 +1,103 @@
+namespace noble_blood.curves
+
+/// The point of a compressed form, and the neutral point for no bytes.
+fn p256_point(hex: str) -> Point<P256> fails { std.Malformed } {
+    if hex == "" { return point_neutral() }
+    let bytes = std.text.from_hex(hex)?
+    let .Some(point) = point_decompress<P256>(bytes.view_of()) else { fail std.Malformed { at: 0 } }
+    point
+}
+
+/// The compressed form, or nothing for the neutral point.
+fn p256_hex(point: Point<P256>) -> str {
+    if modular_is_zero(point.z) == 1 {
+        return ""
+    }
+    let out = [0u8; 33]
+    point_compress(point, mut out)
+    std.text.to_hex(out.to_vec())
+}
+
+test "the points of P-256 add up as in noble-curves, also equal, opposite, and neutral ones" {
+    let count = 0u64
+    let equal = 0u64
+    for line in p256_sums().split("\n") {
+        let v = line.split(",")
+        let p = p256_point(v[0])?
+        let q = p256_point(v[1])?
+        let sum = P256.add(p, q)
+        assert p256_hex(sum) == v[2]
+        assert p256_hex(P256.add(q, p)) == v[2]
+        if v[0] == v[1] {
+            assert p256_hex(P256.double(p)) == v[2]
+            equal = equal + 1
+        }
+        // Here z is not 1.
+        assert p256_hex(P256.double(sum)) == p256_hex(P256.add(sum, sum))
+        assert p256_hex(P256.add(p, point_neutral())) == v[0]
+        assert p256_hex(P256.add(point_neutral(), p)) == v[0]
+        count = count + 1
+    }
+    assert count == 105
+    assert equal == 14
+    assert p256_hex(P256.add(point_neutral(), point_neutral())) == ""
+    assert p256_hex(P256.double(point_neutral())) == ""
+}
+
+test "the two forms of a public key of P-256 stand for the same point, and invalid ones are refused" {
+    let valid = 0u64
+    let refused = 0u64
+    for line in p256_public_keys().split("\n") {
+        let v = line.split(",")
+        let uncompressed = std.text.from_hex(v[1])?
+        let .Some(compressed) = p256_compressed_public_key(uncompressed.view_of()) else {
+            if v[0] == "P" { std.r#test.fail_msg("refused ${v[1]}") }
+            refused = refused + 1
+            continue
+        }
+        if v[0] != "P" { std.r#test.fail_msg("accepted ${v[1]}") }
+        let .Some(back) = p256_uncompressed_public_key(compressed) else { fail std.Malformed { at: 0 } }
+        assert back.to_vec() == uncompressed
+        valid = valid + 1
+
+        // The forms with 6 or 7 in front, which SEC 1 calls hybrid, are not taken.
+        for first in 0u8..8 {
+            uncompressed[0] = first
+            assert p256_compressed_public_key(uncompressed.view_of()).is_some() == (first == 4)
+            compressed[0] = first
+            assert p256_uncompressed_public_key(compressed).is_some() == (first == 2 || first == 3)
+        }
+    }
+    assert valid == 9
+    assert refused == 9
+
+    let long = [4u8; 70]
+    for len in 0u64..70 {
+        if len != 65 { assert p256_compressed_public_key(long[0..len]).is_none() }
+        assert p256_uncompressed_public_key(long[0..len]).is_none()
+    }
+}
+
+test "a compressed form with an x at or above the prime of P-256 is refused" {
+    // The prime plus 5, where 5 is the x of a point.
+    assert point_decompress<P256>(std.text.from_hex("020000000000000000000000000000000000000000000000000000000000000005")?.view_of()).is_some()
+    assert point_decompress<P256>(std.text.from_hex("02ffffffff00000001000000000000000000000001000000000000000000000004")?.view_of()).is_none()
+    assert point_decompress<P256>(std.text.from_hex("020000000000000000000000000000000000000000000000000000000000000001")?.view_of()).is_none()
+}
+
+test "the reductions of P-256 are right at every carry" {
+    let count = 0u64
+    for line in p256_reductions().split("\n") {
+        let v = line.split(",")
+        let bytes = std.text.from_hex(v[1])?
+        let wide = [0u64; 8]
+        for i in 0u64..8 { wide[i] = std.bytes.load_u64_be(bytes.view_of(), 56 - 8 * i) }
+
+        let limbs = if v[0] == "p" { P256.reduce_coordinate(wide) } else { P256.reduce_scalar(wide) }
+        let got = [0u8; 32]
+        modular_write(Modular<Order<P256>> { limbs }, mut got, 0)
+        if std.text.to_hex(got.to_vec()) != v[2] { std.r#test.fail_msg("${v[1]} modulo ${v[0]} gave ${std.text.to_hex(got.to_vec())}") }
+        count = count + 1
+    }
+    assert count == 96
+}

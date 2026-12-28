@@ -15,13 +15,13 @@
 
 There is no release yet. These packages are on `master`:
 
-- `noble_blood.core` has the interfaces for hashes, signatures, ciphers, and key encapsulation, the secret key, and the errors that the other packages share.
+- `noble_blood.core` has the interfaces for hashes, signatures, ciphers, key agreement, and key encapsulation, the secret key, and the errors that the other packages share.
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
-- `noble_blood.curves` has signatures over elliptic curves: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1.
+- `noble_blood.curves` has signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. It also has key agreement: X25519, and ECDH over P-256 and secp256k1.
 - `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
 - `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: SLH-DSA in its twelve parameter sets.
 
-The page [Install](docs/guide/install.md) says how to add it to a project, [Interfaces](docs/guide/interfaces.md) how to use it, [Curves](docs/guide/curves.md) what the signatures accept and refuse, [Ciphers](docs/guide/ciphers.md) how to encrypt and how to pick a nonce, [Post-quantum](docs/guide/post-quantum.md) how to agree on a secret and how to sign, and [Hashes](docs/guide/hashes.md) how to use HMAC and HKDF.
+The page [Install](docs/guide/install.md) says how to add it to a project, [Interfaces](docs/guide/interfaces.md) how to use it, [Curves](docs/guide/curves.md) what the signatures accept and refuse, and how two sides agree on a secret, [Ciphers](docs/guide/ciphers.md) how to encrypt and how to pick a nonce, [Post-quantum](docs/guide/post-quantum.md) how to send a secret to a public key and how to sign, and [Hashes](docs/guide/hashes.md) how to use HMAC and HKDF.
 
 ## Test vectors
 
@@ -29,11 +29,11 @@ A test vector is an input with its published result. Our packages give the right
 
 | Source | Algorithms | Vectors |
 | --- | --- | ---: |
-| [NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) | SHA-2, SHA-3, AES-GCM, HMAC | 3,903 |
-| [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, ML-KEM, SLH-DSA, HMAC, HKDF | 12,578 |
-| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, ML-KEM, HMAC, HKDF, ChaCha20-Poly1305, XChaCha20-Poly1305 | 5,938 |
+| [NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) | SHA-2, SHA-3, AES-GCM, HMAC, ECDSA, ECDH | 4,135 |
+| [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, ECDSA, ML-KEM, SLH-DSA, HMAC, HKDF, X25519 | 13,103 |
+| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, ECDH, X25519, ML-KEM, HMAC, HKDF, ChaCha20-Poly1305, XChaCha20-Poly1305 | 8,746 |
 | [Keccak team](https://keccak.team/archives.html) | Keccak-256 | 321 |
-| RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439) | HMAC, HKDF, Ed25519, ChaCha20-Poly1305 | 31 |
+| RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [6979](https://www.rfc-editor.org/rfc/rfc6979), [7748](https://www.rfc-editor.org/rfc/rfc7748), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439) | X25519, HMAC, HKDF, ECDSA, Ed25519, ChaCha20-Poly1305 | 46 |
 | [XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03) | XChaCha20-Poly1305 | 1 |
 | [BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki) | Schnorr | 19 |
 | [ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck) | Ed25519 | 12 |
@@ -47,7 +47,7 @@ They also give the same results as the noble libraries for random input:
 
 | Library | Algorithms | Random inputs |
 | --- | --- | ---: |
-| [noble-curves 2.5.2](https://github.com/paulmillr/noble-curves) | Schnorr, ECDSA, Public key recovery, Ed25519 | 24,000 |
+| [noble-curves 2.5.2](https://github.com/paulmillr/noble-curves) | Schnorr, ECDSA, ECDH, X25519, Public key recovery, Ed25519 | 48,000 |
 | [noble-hashes 2.5.1](https://github.com/paulmillr/noble-hashes) | SHA-2, SHA-3, Keccak-256, HMAC, HKDF | 72,000 |
 | [noble-ciphers 2.5.0](https://github.com/paulmillr/noble-ciphers) | AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 | 24,000 |
 | [noble-post-quantum 0.8.1](https://github.com/paulmillr/noble-post-quantum) | SLH-DSA, ML-KEM, X-Wing | 6,366 |

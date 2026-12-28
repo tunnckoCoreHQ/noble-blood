@@ -30,7 +30,7 @@ fn ethereum_address_hex(public_key: str) -> str fails { std.Malformed } {
 /// The low `s` of a signature with a high one.
 fn secp256k1_low(signature: str) -> str fails { std.Malformed } {
     let bytes = std.text.from_hex(signature)?
-    let (s, _) = modular_from_bytes<Secp256k1N>(bytes.view_of()[32..64])
+    let (s, _) = modular_from_bytes<Order<Secp256k1>>(bytes.view_of()[32..64])
     modular_write(modular_negate(s), mut bytes.view_of_mut(), 32)
     std.text.to_hex(bytes)
 }
@@ -45,7 +45,7 @@ test "secp256k1 recovers the addresses of ecrecover in the execution specs of Et
         let v = line.split(",")
         let number = if v[2] == "0" { 0u8 } else { 1u8 }
         let bytes = std.text.from_hex(v[3])?
-        let (s, below) = modular_from_bytes<Secp256k1N>(bytes.view_of()[32..64])
+        let (s, below) = modular_from_bytes<Order<Secp256k1>>(bytes.view_of()[32..64])
 
         let key = secp256k1_recovered(v[1], v[3], number)?
         if below == 1 && modular_is_high(s) == 1 {
@@ -72,7 +72,7 @@ test "secp256k1 recovers the public key for each of the four numbers, and its ch
                 assert secp256k1_accepts<Secp256k1EcdsaDigest>(key, v[0], v[1])?
                 let digest = std.text.from_hex(v[0])?
                 let signature = std.text.from_hex(v[1])?
-                assert secp256k1_matches(secp256k1_point(key)?, digest.view_of(), signature.view_of()) == (1, number)
+                assert ecdsa_matches(secp256k1_point(key)?, digest.view_of(), signature.view_of()) == (1, number)
                 counts[number] = counts[number] + 1
             }
         }

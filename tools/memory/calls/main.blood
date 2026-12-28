@@ -126,6 +126,35 @@ priv fn sign_digest_recoverable() needs { Memory } fails { noble_blood.core.Erro
     Memory.wipe(mut randomness.view_of_mut())
 }
 
+/// `refused` is a public key that everybody has to refuse.
+priv fn run_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(refused: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+    refuse_short_key<A>()
+    call_agreement<A>(refused)?
+    Memory.stop("the wipe of the key", "")
+}
+
+priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(refused: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+    let key = secret_key<A>()?
+    defer key.wipe()
+    Memory.stop("from_mut", "key")
+    let public = noble_blood.core.agreement_public_key(key)
+    Memory.stop("agreement_public_key", "key")
+
+    let shared = noble_blood.core.agree(key, public.view_of())?
+    Memory.stop("agree", "key,shared secret")
+    shared.wipe()
+
+    let made = try noble_blood.core.agree(key, refused)
+    Memory.stop("agree with a refused public key", "key")
+    match move made {
+        .Ok(wrong) => {
+            wrong.wipe()
+            assert false
+        },
+        .Err(_) => {},
+    }
+}
+
 priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Memory } fails { noble_blood.core.Error } {
     refuse_short_key<K>()
     call_kem<K>()?
@@ -172,7 +201,7 @@ priv fn refuse_short_key<S: noble_blood.core.Keyed>() needs { Memory } {
     Memory.stop("a key of a wrong length", "")
 }
 
-/// A key above the order of secp256k1: 16 bytes of 0xff, and then secret ones.
+/// A key above the order of secp256k1 and of P-256: 16 bytes of 0xff, and then secret ones.
 priv fn refuse_large_key<S: noble_blood.core.Keyed>() needs { Memory } {
     let bytes: Vec<u8> = Vec.filled(32, 0xffu8)
     Memory.secret("refused key", mut bytes.slice_mut(16, 32))
@@ -260,6 +289,23 @@ priv fn run(name: str) -> bool needs { Memory } fails { noble_blood.core.Error }
             refuse_large_key<noble_blood.curves.Secp256k1Schnorr>()
             run_signer<noble_blood.curves.Secp256k1Schnorr>()?
         },
+        "ECDSA over P-256" => {
+            refuse_large_key<noble_blood.curves.P256Ecdsa>()
+            run_signer<noble_blood.curves.P256Ecdsa>()?
+        },
+        "ECDSA over P-256 of a digest" => {
+            refuse_large_key<noble_blood.curves.P256EcdsaDigest>()
+            run_signer<noble_blood.curves.P256EcdsaDigest>()?
+        },
+        "ECDH over P-256" => {
+            refuse_large_key<noble_blood.curves.P256Ecdh>()
+            run_agreement<noble_blood.curves.P256Ecdh>([4u8; 33])?
+        },
+        "ECDH over secp256k1" => {
+            refuse_large_key<noble_blood.curves.Secp256k1Ecdh>()
+            run_agreement<noble_blood.curves.Secp256k1Ecdh>([4u8; 33])?
+        },
+        "X25519" => { run_agreement<noble_blood.curves.X25519>([0u8; 32])? },
         "ML-KEM-512" => { run_kem<noble_blood.pq.MlKem512>()? },
         "ML-KEM-768" => { run_kem<noble_blood.pq.MlKem768>()? },
         "ML-KEM-1024" => { run_kem<noble_blood.pq.MlKem1024>()? },

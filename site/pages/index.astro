@@ -33,8 +33,8 @@ const packages = [
   {
     name: "noble_blood.curves",
     href: "/docs/guide/curves",
-    text: "Sign, and verify with strict rules for odd signatures and keys.",
-    items: ["Ed25519", "ECDSA over secp256k1", "Public key recovery", "Schnorr over secp256k1"],
+    text: "Sign, verify with strict rules for odd signatures and keys, and agree on a secret with another side.",
+    items: ["Ed25519", "ECDSA over P-256", "ECDSA over secp256k1", "Public key recovery", "Schnorr over secp256k1", "X25519", "ECDH over P-256", "ECDH over secp256k1"],
   },
   {
     name: "noble_blood.ciphers",
@@ -52,7 +52,7 @@ const packages = [
     name: "noble_blood.core",
     href: "/docs/guide/interfaces",
     text: "The types that the other packages share. Code that forgets to wipe a secret key does not compile.",
-    items: ["Hash", "Signer", "Aead", "Kem", "Keyed", "SecretKey", "SharedSecret", "Error"],
+    items: ["Hash", "Signer", "Aead", "KeyAgreement", "Kem", "Keyed", "SecretKey", "SharedSecret", "Error"],
   },
 ];
 

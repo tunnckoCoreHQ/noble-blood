@@ -1,0 +1,55 @@
+/// `agree` promises the same for every implementation, so the one here is no cryptography. It checks the
+/// lengths that reach it, and refuses what starts with 9.
+namespace noble_blood.core
+
+@derive(Copy)
+struct FakeAgreement {}
+
+impl Keyed for FakeAgreement {
+    fn secret_key_len() -> u64 { 1 }
+    fn check_secret_key(bytes: [u8]) fails { Error } {}
+}
+
+impl KeyAgreement for FakeAgreement {
+    fn public_key_len() -> u64 { 2 }
+    fn shared_secret_len() -> u64 { 3 }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) {
+        assert out.len() == 2
+        out[1] = key.expose_bytes()[0]
+    }
+    fn write_shared_secret(key: SecretKey<Self>, public_key: [u8], mut out: [u8]) fails { Error } {
+        assert public_key.len() == 2 && out.len() == 3
+        out[0] = key.expose_bytes()[0] + public_key[1]
+        if public_key[0] == 9 { fail .InvalidPublicKey }
+    }
+}
+
+fn agreed_with(public_key: [u8]) -> Result<Vec<u8>, Error> {
+    try {
+        let bytes = [8u8]
+        let key = SecretKey.from_mut<FakeAgreement>(mut bytes)?
+        defer key.wipe()
+        let secret = agree(key, public_key)?
+        defer secret.wipe()
+        secret.expose_bytes().to_vec()
+    }
+}
+
+test "a key agreement gives the public key and the shared secret" {
+    let bytes = [8u8]
+    let key = SecretKey.from_mut<FakeAgreement>(mut bytes)?
+    defer key.wipe()
+    assert agreement_public_key(key) == [0, 8]
+    assert agreed_with([1, 2]).ok() == .Some([10u8, 0, 0].to_vec())
+}
+
+test "a public key of a wrong length is refused before the key agreement sees it" {
+    let wrong: [[u8]] = [[], [1], [1, 2, 3]]
+    for public_key in wrong {
+        assert agreed_with(public_key).err() == .Some(Error.WrongLength { want: 2, got: public_key.len() })
+    }
+}
+
+test "an error of the key agreement goes to the caller" {
+    assert agreed_with([9, 2]).err() == .Some(Error.InvalidPublicKey)
+}

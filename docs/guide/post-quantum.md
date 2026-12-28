@@ -19,7 +19,7 @@ The package `noble_blood.pq` lets two sides agree on a shared secret even when o
 
 The shared secret has 32 bytes in each of them.
 
-Use `XWing` when you are free to choose. It runs ML-KEM-768 and X25519 together, so its secret holds as long as one of the two does. It is still a draft, and a later one can change it. Take an ML-KEM alone when a protocol asks for it.
+Use `XWing` when you are free to choose. It runs ML-KEM-768 and X25519 together, so its secret holds as long as one of the two does. It is still a draft, and a later one can change it. Take an ML-KEM alone when a protocol asks for it. For X25519 or ECDH alone, see [Key agreement](curves.md#key-agreement). They do not hold against a large quantum computer.
 
 ## Send a message to a public key
 

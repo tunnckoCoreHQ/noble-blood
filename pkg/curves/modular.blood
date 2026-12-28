@@ -2,7 +2,7 @@
 ///
 /// Arithmetic modulo a prime of 256 bits, for the coordinates and the scalars of a curve. The time of
 /// each function depends on no value, only on the public exponent of [[modular_pow]].
-// @lat: [[overview#The curves#secp256k1#The arithmetic]]
+// @lat: [[overview#The curves#The shared code of the curves#The arithmetic]]
 namespace noble_blood.curves
 
 /// A prime between 2^255 and 2^256. The type that implements it names the prime and holds nothing.
@@ -53,11 +53,7 @@ priv fn modular_equal<M: Modulus>(a: Modular<M>, b: Modular<M>) -> u64 {
 
 /// 1 when `a` is above half of the prime, else 0.
 priv fn modular_is_high<M: Modulus>(a: Modular<M>) -> u64 {
-    let half = [0u64; 4]
-    let m = M.modulus()
-    for i in 0u64..4 { half[i] = (m[i] >> 1) | if i < 3 { m[i + 1] << 63 } else { 0u64 } }
-
-    let (_, above) = limbs_sub(half, a.limbs)
+    let (_, above) = limbs_sub(limbs_half(M.modulus()), a.limbs)
     above
 }
 
@@ -81,6 +77,9 @@ priv fn modular_sub<M: Modulus>(a: Modular<M>, b: Modular<M>) -> Modular<M> {
 }
 
 priv fn modular_negate<M: Modulus>(a: Modular<M>) -> Modular<M> { modular_sub(modular_zero(), a) }
+
+@inline
+priv fn modular_triple<M: Modulus>(a: Modular<M>) -> Modular<M> { modular_add(modular_add(a, a), a) }
 
 @inline
 priv fn modular_mul<M: Modulus>(a: Modular<M>, b: Modular<M>) -> Modular<M> {
@@ -132,6 +131,12 @@ priv fn limbs_select(bit: u64, a: [u64; 4], b: [u64; 4]) -> [u64; 4] {
         std.crypto.ct_pick_u64(mask, a[0], b[0]), std.crypto.ct_pick_u64(mask, a[1], b[1]),
         std.crypto.ct_pick_u64(mask, a[2], b[2]), std.crypto.ct_pick_u64(mask, a[3], b[3]),
     ]
+}
+
+/// Half of `a`, rounded down.
+@inline(always)
+priv fn limbs_half(a: [u64; 4]) -> [u64; 4] {
+    [(a[0] >> 1) | (a[1] << 63), (a[1] >> 1) | (a[2] << 63), (a[2] >> 1) | (a[3] << 63), a[3] >> 1]
 }
 
 /// The sum modulo 2^256, and the carry.

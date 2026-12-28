@@ -1,0 +1,78 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.curves
+
+/// ECDSA of FIPS 186-5 over the curve P-256, which is also called secp256r1, with SHA-256 of the message. The
+/// secret key has 32 bytes, the public key 33 in the compressed form, and the signature 64: the number `r`,
+/// then `s`.
+///
+/// The nonce is the one of RFC 6979, so the same input always gives the same signature. The 32 bytes of
+/// extra randomness go into it, as section 3.6 says. A new signature leaves only after a check, else signing
+/// fails.
+///
+/// A signature has two valid forms, with `s` and with the order minus `s`. Both are accepted, because other
+/// software sends both. So never take a signature for the name of what it signs.
+// @lat: [[overview#The curves#P-256]]
+@derive(Copy)
+pub struct P256Ecdsa {}
+
+/// [[P256Ecdsa]] for a message that the caller hashed already, with any hash. The message is the digest of
+/// 32 bytes, and any other length is refused.
+// @lat: [[overview#The core#Signing a digest]]
+@derive(Copy)
+pub struct P256EcdsaDigest {}
+
+impl noble_blood.core.Keyed for P256Ecdsa {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Refuses zero, and every number at or above the order of the curve.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { check_scalar_key<P256>(bytes)? }
+}
+
+impl noble_blood.core.Signer for P256Ecdsa {
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        write_scalar_public_key<P256>(key.expose_bytes(), mut out)
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let made = ecdsa_sign_message<P256>(key.expose_bytes(), message, randomness)?
+        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+        ecdsa_verify<P256>(public_key, digest.view_of(), signature)
+    }
+}
+
+impl noble_blood.core.Keyed for P256EcdsaDigest {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Refuses zero, and every number at or above the order of the curve.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { check_scalar_key<P256>(bytes)? }
+}
+
+impl noble_blood.core.Signer for P256EcdsaDigest {
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        write_scalar_public_key<P256>(key.expose_bytes(), mut out)
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let made = ecdsa_sign_digest<P256>(key.expose_bytes(), message, randomness)?
+        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        if message.len() != 32 {
+            return false
+        }
+        ecdsa_verify<P256>(public_key, message, signature)
+    }
+}

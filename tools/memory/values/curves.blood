@@ -1,16 +1,20 @@
-/// The secret values between the steps of a signature over secp256k1, for the program `search` of
+/// The secret values between the steps of the algorithms over our own curves, for the program `search` of
 /// `tools/memory.sh`. The script adds this file to its own copy of `noble_blood.curves`, because it needs the
 /// private functions there. The program whose memory it searches does not get it.
 // @lat: [[development#The search of the memory]]
 namespace noble_blood.curves
 
 /// The names and the bytes of the values. The last one is the signature, so the caller can check the rest.
-pub fn ecdsa_values(secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
+pub fn ecdsa_values(curve: str, secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
+    if curve == "P-256" { ecdsa_values_over<P256>(secret, digest, randomness) } else { ecdsa_values_over<Secp256k1>(secret, digest, randomness) }
+}
+
+priv fn ecdsa_values_over<C: Curve>(secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
     let all: Vec<(str, Vec<u8>)> = []
-    let (d, _) = secp256k1_read_scalar(secret)
+    let (d, _) = read_scalar<C>(secret)
     add_multiplication(mut all, "key", d)
 
-    let (z, _) = modular_from_bytes<Secp256k1N>(digest)
+    let (z, _) = modular_from_bytes<Order<C>>(digest)
     let reduced = [0u8; 32]
     modular_write(z, mut reduced, 0)
     let state = Rfc6979 { key: [0; 32], value: [1; 32] }
@@ -22,14 +26,14 @@ pub fn ecdsa_values(secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, V
     rfc6979_step(mut state)
     all.push(("nonce", state.value.to_vec()))
 
-    let (k, _) = secp256k1_read_scalar(state.value)
+    let (k, _) = read_scalar<C>(state.value)
     add_multiplication(mut all, "nonce", k)
-    let (r, _) = secp256k1_x_scalar(secp256k1_mul(secp256k1_generator(), k))
+    let (r, _) = ecdsa_x_scalar(point_mul(point_generator(), k))
     let inverse = modular_inverse(k)
     let product = modular_mul(r, d)
     let sum = modular_add(z, product)
     let s = modular_mul(inverse, sum)
-    s = modular_select(modular_is_high(s), modular_negate(s), s)
+    s = modular_select(modular_is_high(s) & C.needs_low_s(), modular_negate(s), s)
     add_number(mut all, "inverse of the nonce", inverse)
     add_number(mut all, "r times the key", product)
     add_number(mut all, "digest plus r times the key", sum)
@@ -42,10 +46,30 @@ pub fn ecdsa_values(secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, V
     all
 }
 
+/// The same for a key agreement of the secret key with its own public key. The last one is the shared secret.
+pub fn ecdh_values(curve: str, secret: [u8]) -> Vec<(str, Vec<u8>)> {
+    if curve == "P-256" { ecdh_values_over<P256>(secret) } else { ecdh_values_over<Secp256k1>(secret) }
+}
+
+priv fn ecdh_values_over<C: Curve>(secret: [u8]) -> Vec<(str, Vec<u8>)> {
+    let all: Vec<(str, Vec<u8>)> = []
+    let (d, _) = read_scalar<C>(secret)
+    add_multiplication(mut all, "key", d)
+
+    // The other side has the affine point, whose multiples are other numbers than the ones of this product.
+    let (peer_x, peer_y) = point_affine(point_mul(point_generator<C>(), d))
+    let product = point_mul(Point<C> { x: peer_x, y: peer_y, z: modular_one() }, d)
+    add_product(mut all, "common point", product)
+    let (x, y) = point_affine(product)
+    add_number(mut all, "affine y of the common point", y)
+    add_number(mut all, "shared secret", x)
+    all
+}
+
 /// The same for Schnorr of BIP 340.
 pub fn schnorr_values(secret: [u8], message: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
     let all: Vec<(str, Vec<u8>)> = []
-    let (d, _) = secp256k1_read_scalar(secret)
+    let (d, _) = read_scalar<Secp256k1>(secret)
     add_multiplication(mut all, "key", d)
     let (key, owner) = bip340_even_y(d)
     add_number(mut all, "key with the even y", key)
@@ -62,7 +86,7 @@ pub fn schnorr_values(secret: [u8], message: [u8], randomness: [u8]) -> Vec<(str
     let digest = [0u8; 32]
     bip340_hash("BIP0340/nonce", [masked, public, message], mut digest)
     all.push(("nonce", digest.to_vec()))
-    let (candidate, _) = modular_from_bytes<Secp256k1N>(digest)
+    let (candidate, _) = modular_from_bytes<Order<Secp256k1>>(digest)
     add_multiplication(mut all, "nonce", candidate)
     let (k, point) = bip340_even_y(candidate)
     add_number(mut all, "nonce with the even y", k)
@@ -83,13 +107,16 @@ priv fn add_number<M: Modulus>(mut all: Vec<(str, Vec<u8>)>, name: str, number: 
 }
 
 /// The point of a secret scalar before its division by z. The point is public, and its z tells about the scalar.
-priv fn add_multiplication(mut all: Vec<(str, Vec<u8>)>, name: str, scalar: Modular<Secp256k1N>) {
-    let point = secp256k1_mul(secp256k1_generator(), scalar)
-    add_number(mut all, "x of the point of the $name", point.x)
-    add_number(mut all, "y of the point of the $name", point.y)
-    add_number(mut all, "z of the point of the $name", point.z)
-    add_number(mut all, "inverse of the z of the $name", modular_inverse(point.z))
+priv fn add_multiplication<C: Curve>(mut all: Vec<(str, Vec<u8>)>, name: str, scalar: Modular<Order<C>>) {
+    add_product(mut all, "point of the $name", point_mul(point_generator(), scalar))
     add_number(mut all, "$name", scalar)
+}
+
+priv fn add_product<C: Curve>(mut all: Vec<(str, Vec<u8>)>, name: str, point: Point<C>) {
+    add_number(mut all, "x of the $name", point.x)
+    add_number(mut all, "y of the $name", point.y)
+    add_number(mut all, "z of the $name", point.z)
+    add_number(mut all, "inverse of the z of the $name", modular_inverse(point.z))
 }
 
 /// The powers that `modular_pow` keeps in a table.

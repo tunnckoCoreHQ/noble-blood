@@ -137,6 +137,12 @@ priv fn run_all() needs { Marks } fails { noble_blood.core.Error, std.Malformed 
     run_signer<noble_blood.curves.Secp256k1Ecdsa>([1, 2, 3], "")?
     run_recoverable(digest.view_of())?
     run_signer<noble_blood.curves.Secp256k1Schnorr>([1, 2, 3], "")?
+    run_signer<noble_blood.curves.P256EcdsaDigest>(digest.view_of(), "")?
+    run_signer<noble_blood.curves.P256Ecdsa>([1, 2, 3], "")?
+    run_agreement<noble_blood.curves.P256Ecdh>()?
+    run_agreement<noble_blood.curves.Secp256k1Ecdh>()?
+    run_agreement<noble_blood.curves.X25519>()?
+    run_refused_x25519()?
     run_kem<noble_blood.pq.MlKem512>()?
     run_kem<noble_blood.pq.MlKem768>()?
     run_kem<noble_blood.pq.MlKem1024>()?
@@ -183,6 +189,44 @@ priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Mark
         let forged = noble_blood.core.decapsulate(key, ciphertext.view_of())?
         defer forged.wipe()
         assert public_copy(forged) != secret
+    }
+}
+
+/// Two sides that agree, with both secret keys marked.
+priv fn run_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>() needs { Marks } fails { noble_blood.core.Error } {
+    let ours = noble_blood.core.SecretKey.generate<A>({ n => drawn(n) })?
+    defer ours.wipe()
+    let theirs = noble_blood.core.SecretKey.generate<A>({ n =>
+        let bytes: Vec<u8> = Vec.filled(n, 0x73u8)
+        Marks.mark(mut bytes.view_of_mut())
+        bytes
+    })?
+    defer theirs.wipe()
+
+    // The two sides send each other their public keys.
+    let our_public = noble_blood.core.agreement_public_key(ours)
+    Marks.unmark(mut our_public.view_of_mut())
+    let their_public = noble_blood.core.agreement_public_key(theirs)
+    Marks.unmark(mut their_public.view_of_mut())
+
+    let one = noble_blood.core.agree(ours, their_public.view_of())?
+    defer one.wipe()
+    let other = noble_blood.core.agree(theirs, our_public.view_of())?
+    defer other.wipe()
+    assert public_copy(one) == public_copy(other)
+}
+
+/// X25519 refuses a public key that gives zero, after it has used the secret key.
+priv fn run_refused_x25519() needs { Marks } fails { noble_blood.core.Error } {
+    let key = noble_blood.core.SecretKey.generate<noble_blood.curves.X25519>({ n => drawn(n) })?
+    defer key.wipe()
+    let refused = try noble_blood.core.agree(key, [0u8; 32])
+    match move refused {
+        .Ok(wrong) => {
+            wrong.wipe()
+            assert false
+        },
+        .Err(e) => { assert e == noble_blood.core.Error.InvalidPublicKey },
     }
 }
 
@@ -239,7 +283,7 @@ pub fn main() -> u8 {
         if args.len() != 1 || args[0] != "all" { return 2 }
         let ran: Option<()> = try run_all()
         if ran.is_none() { return 4 }
-        std.sys.Stdio.eprintln("every signature and key encapsulation function ran")
+        std.sys.Stdio.eprintln("every function of the signatures, the key agreements, and the key encapsulations ran")
         0
     }
 }

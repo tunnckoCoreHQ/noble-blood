@@ -1,0 +1,32 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// ECDH of SEC 1, section 3.3.1, over any curve of this package. The shared secret is the coordinate x of
+/// the public point times the secret key.
+// @lat: [[overview#The curves#Key agreement over the curves]]
+namespace noble_blood.curves
+
+/// Refuses a public key that is not on the curve, and a product that is the neutral point.
+priv fn ecdh_agree<C: Curve>(secret: [u8], public_key: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+    let .Some(peer) = point_decompress<C>(public_key) else { fail .InvalidPublicKey }
+
+    let valid = ecdh_multiply(secret, peer, mut out)
+    noble_blood.core.wipe_stack()
+    if !valid {
+        fail .InvalidPublicKey
+    }
+}
+
+/// False when the product is the neutral point, which has no x. A product with x = 0 is a normal one.
+@inline(never)
+priv fn ecdh_multiply<C: Curve>(secret: [u8], peer: Point<C>, mut out: [u8]) -> bool {
+    let (d, _) = read_scalar<C>(secret)
+    defer modular_wipe(mut d)
+    let product = point_mul(peer, d)
+    defer point_wipe(mut product)
+    let (x, y) = point_affine(product)
+    defer modular_wipe(mut x)
+    defer modular_wipe(mut y)
+
+    modular_write(x, mut out, 0)
+    declassify(modular_is_zero(product.z) ^ 1)
+}
