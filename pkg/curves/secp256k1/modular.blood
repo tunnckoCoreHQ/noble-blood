@@ -1,0 +1,172 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// Arithmetic modulo a prime of 256 bits, for the coordinates and the scalars of a curve. The time of
+/// each function depends on no value, only on the public exponent of [[modular_pow]].
+// @lat: [[overview#The curves#secp256k1#The arithmetic]]
+namespace noble_blood.curves
+
+/// A prime between 2^255 and 2^256. The type that implements it names the prime and holds nothing.
+priv trait Modulus {
+    /// The prime, the lowest limb first.
+    fn modulus() -> [u64; 4];
+    /// The number below the prime that is congruent to the 512 bits of `wide`.
+    fn reduce(wide: [u64; 8]) -> [u64; 4];
+}
+
+/// A number below the prime `M`, the lowest limb first. It is not `Copy`, so a copy of a secret shows
+/// in the code.
+priv struct Modular<M> { priv limbs: [u64; 4] }
+
+priv fn modular_zero<M: Modulus>() -> Modular<M> { Modular<M> { limbs: [0; 4] } }
+
+priv fn modular_one<M: Modulus>() -> Modular<M> { Modular<M> { limbs: [1, 0, 0, 0] } }
+
+priv fn modular_copy<M: Modulus>(a: Modular<M>) -> Modular<M> { Modular<M> { limbs: a.limbs } }
+
+priv fn modular_wipe<M: Modulus>(mut a: Modular<M>) { std.mem.volatile_zero_slice(mut a.limbs) }
+
+/// Reads 32 bytes, the highest first, modulo the prime. The second value is 1 when the bytes were
+/// already below the prime, else 0.
+priv fn modular_from_bytes<M: Modulus>(bytes: [u8]) -> (Modular<M>, u64) {
+    let limbs = [0u64; 4]
+    for i in 0u64..4 { limbs[i] = std.bytes.load_u64_be(bytes, 24 - 8 * i) }
+
+    let (_, below) = limbs_sub(limbs, M.modulus())
+    (Modular<M> { limbs: subtract_once<M>(limbs, 0) }, below)
+}
+
+/// Writes 32 bytes from the place `at` on, the highest first.
+priv fn modular_write<M: Modulus>(a: Modular<M>, mut out: [u8], at: u64) {
+    for i in 0u64..4 { std.bytes.store_u64_be_slice(mut out, at + 24 - 8 * i, a.limbs[i]) }
+}
+
+/// 1 when `a` is zero, else 0.
+priv fn modular_is_zero<M: Modulus>(a: Modular<M>) -> u64 {
+    std.crypto.ct_is_zero_u64(a.limbs[0] | a.limbs[1] | a.limbs[2] | a.limbs[3])
+}
+
+/// 1 when `a` and `b` are the same number, else 0.
+priv fn modular_equal<M: Modulus>(a: Modular<M>, b: Modular<M>) -> u64 {
+    let difference = modular_sub(a, b)
+    modular_is_zero(difference)
+}
+
+/// 1 when `a` is above half of the prime, else 0.
+priv fn modular_is_high<M: Modulus>(a: Modular<M>) -> u64 {
+    let half = [0u64; 4]
+    let m = M.modulus()
+    for i in 0u64..4 { half[i] = (m[i] >> 1) | if i < 3 { m[i + 1] << 63 } else { 0u64 } }
+
+    let (_, above) = limbs_sub(half, a.limbs)
+    above
+}
+
+/// `a` when `bit` is 1, and `b` when it is 0.
+@inline(always)
+priv fn modular_select<M: Modulus>(bit: u64, a: Modular<M>, b: Modular<M>) -> Modular<M> {
+    Modular<M> { limbs: limbs_select(bit, a.limbs, b.limbs) }
+}
+
+@inline
+priv fn modular_add<M: Modulus>(a: Modular<M>, b: Modular<M>) -> Modular<M> {
+    let (sum, carry) = limbs_add(a.limbs, b.limbs)
+    Modular<M> { limbs: subtract_once<M>(sum, carry) }
+}
+
+@inline
+priv fn modular_sub<M: Modulus>(a: Modular<M>, b: Modular<M>) -> Modular<M> {
+    let (difference, borrow) = limbs_sub(a.limbs, b.limbs)
+    let (wrapped, _) = limbs_add(difference, M.modulus())
+    Modular<M> { limbs: limbs_select(borrow, wrapped, difference) }
+}
+
+priv fn modular_negate<M: Modulus>(a: Modular<M>) -> Modular<M> { modular_sub(modular_zero(), a) }
+
+@inline
+priv fn modular_mul<M: Modulus>(a: Modular<M>, b: Modular<M>) -> Modular<M> {
+    let wide = [0u64; 8]
+    for i in 0u64..4 {
+        let carry = 0u64
+        for j in 0u64..4 {
+            let (low, high) = multiply_add(wide[i + j], a.limbs[i], b.limbs[j], carry)
+            wide[i + j] = low
+            carry = high
+        }
+        wide[i + 4] = carry
+    }
+
+    Modular<M> { limbs: M.reduce(wide) }
+}
+
+/// `a` to the power of `exponent`, which is public, because the time depends on it. It goes 4 bits at a time.
+priv fn modular_pow<M: Modulus>(a: Modular<M>, exponent: [u64; 4]) -> Modular<M> {
+    let powers: [Modular<M>; 16] = [
+        modular_one(), modular_copy(a), modular_zero(), modular_zero(), modular_zero(), modular_zero(), modular_zero(), modular_zero(),
+        modular_zero(), modular_zero(), modular_zero(), modular_zero(), modular_zero(), modular_zero(), modular_zero(), modular_zero(),
+    ]
+    defer { for i in 0u64..16 { modular_wipe(mut powers[i]) } }
+    for i in 2u64..16 { powers[i] = modular_mul(powers[i - 1], a) }
+
+    let result: Modular<M> = modular_one()
+    for step in 0u64..64 {
+        for _ in 0u64..4 { result = modular_mul(result, result) }
+        result = modular_mul(result, powers[limbs_digit(exponent, 63 - step)])
+    }
+    result
+}
+
+/// The inverse of `a` by the theorem of Fermat, and zero for zero.
+priv fn modular_inverse<M: Modulus>(a: Modular<M>) -> Modular<M> {
+    let (exponent, _) = limbs_sub(M.modulus(), [2, 0, 0, 0])
+    modular_pow(a, exponent)
+}
+
+/// The 4 bits of `a` at the place `index`, with 0 for the lowest ones.
+@inline(always)
+priv fn limbs_digit(a: [u64; 4], index: u64) -> u64 { (a[index / 16] >> (index % 16 * 4)) & 15 }
+
+@inline(always)
+priv fn limbs_select(bit: u64, a: [u64; 4], b: [u64; 4]) -> [u64; 4] {
+    let mask = std.crypto.ct_mask_u64(bit)
+    [
+        std.crypto.ct_pick_u64(mask, a[0], b[0]), std.crypto.ct_pick_u64(mask, a[1], b[1]),
+        std.crypto.ct_pick_u64(mask, a[2], b[2]), std.crypto.ct_pick_u64(mask, a[3], b[3]),
+    ]
+}
+
+/// The sum modulo 2^256, and the carry.
+@inline(always)
+priv fn limbs_add(a: [u64; 4], b: [u64; 4]) -> ([u64; 4], u64) {
+    let (s0, carry) = std.crypto.ct_add_carry_u64(a[0], b[0], 0)
+    let (s1, carry) = std.crypto.ct_add_carry_u64(a[1], b[1], carry)
+    let (s2, carry) = std.crypto.ct_add_carry_u64(a[2], b[2], carry)
+    let (s3, carry) = std.crypto.ct_add_carry_u64(a[3], b[3], carry);
+    ([s0, s1, s2, s3], carry)
+}
+
+/// The difference modulo 2^256, and 1 when `a` is below `b`.
+@inline(always)
+priv fn limbs_sub(a: [u64; 4], b: [u64; 4]) -> ([u64; 4], u64) {
+    let (d0, borrow) = std.u64.sub_borrow(a[0], b[0], 0)
+    let (d1, borrow) = std.u64.sub_borrow(a[1], b[1], borrow)
+    let (d2, borrow) = std.u64.sub_borrow(a[2], b[2], borrow)
+    let (d3, borrow) = std.u64.sub_borrow(a[3], b[3], borrow);
+    ([d0, d1, d2, d3], borrow)
+}
+
+/// The number `a + carry * 2^256` modulo the prime, for a number below two times the prime.
+@inline(always)
+priv fn subtract_once<M: Modulus>(a: [u64; 4], carry: u64) -> [u64; 4] {
+    let (reduced, below) = limbs_sub(a, M.modulus())
+    limbs_select(carry | (below ^ 1), reduced, a)
+}
+
+/// The low and the high limb of `sum + a * b + carry`, which always fits into two.
+@inline(always)
+@overflow(wrap)
+priv fn multiply_add(sum: u64, a: u64, b: u64, carry: u64) -> (u64, u64) {
+    let product = a.mul_wide(b)
+    let (low, first) = std.crypto.ct_add_carry_u64(product.lo, sum, 0)
+    let (low, second) = std.crypto.ct_add_carry_u64(low, carry, 0);
+    (low, product.hi + first + second)
+}

@@ -1,0 +1,183 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.curves
+
+/// ECDSA of SEC 1 over the curve secp256k1, with SHA-256 of the message. The secret key has 32 bytes,
+/// the public key 33 in the compressed form, and the signature 64: the number `r`, then `s`.
+///
+/// The nonce is the one of RFC 6979, so the same input always gives the same signature. The 32 bytes of
+/// extra randomness go into it, as section 3.6 says. Every signature has the low `s`, and
+/// a high one is refused.
+// @lat: [[overview#The curves#secp256k1]]
+@derive(Copy)
+pub struct Secp256k1Ecdsa {}
+
+/// [[Secp256k1Ecdsa]] for a message that the caller hashed already, with any hash. The message is the
+/// digest of 32 bytes, and any other length is refused.
+// @lat: [[overview#The core#Signing a digest]]
+@derive(Copy)
+pub struct Secp256k1EcdsaDigest {}
+
+impl noble_blood.core.Signer for Secp256k1Ecdsa {
+    fn secret_key_len() -> u64 { 32 }
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+
+    /// Refuses zero, and every number at or above the order of the curve.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { secp256k1_check_secret_key(bytes)? }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        secp256k1_public_key(key.expose_bytes(), mut out)
+        secp256k1_wipe_stack()
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+        secp256k1_sign(key.expose_bytes(), digest.view_of(), randomness, mut out)
+        secp256k1_wipe_stack()
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+        secp256k1_verify(public_key, digest.view_of(), signature)
+    }
+}
+
+impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
+    fn secret_key_len() -> u64 { 32 }
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+
+    /// Refuses zero, and every number at or above the order of the curve.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { secp256k1_check_secret_key(bytes)? }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        secp256k1_public_key(key.expose_bytes(), mut out)
+        secp256k1_wipe_stack()
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        noble_blood.core.check_length(message, 32)?
+        secp256k1_sign(key.expose_bytes(), message, randomness, mut out)
+        secp256k1_wipe_stack()
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        if message.len() != 32 {
+            return false
+        }
+        secp256k1_verify(public_key, message, signature)
+    }
+}
+
+priv fn secp256k1_check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {
+    let valid = secp256k1_is_secret_key(bytes)
+    secp256k1_wipe_stack()
+    if !valid {
+        fail .InvalidSecretKey
+    }
+}
+
+@inline(never)
+priv fn secp256k1_is_secret_key(bytes: [u8]) -> bool {
+    let (d, valid) = secp256k1_read_scalar(bytes)
+    defer modular_wipe(mut d)
+    declassify(valid)
+}
+
+/// The second value is 1 when the bytes are a number from 1 to the order minus 1, else 0.
+priv fn secp256k1_read_scalar(bytes: [u8]) -> (Modular<Secp256k1N>, u64) {
+    let (scalar, canonical) = modular_from_bytes<Secp256k1N>(bytes)
+    let valid = canonical & (modular_is_zero(scalar) ^ 1);
+    (scalar, valid)
+}
+
+@inline(never)
+priv fn secp256k1_public_key(secret: [u8], mut out: [u8]) {
+    let (d, _) = secp256k1_read_scalar(secret)
+    defer modular_wipe(mut d)
+    let point = secp256k1_mul(secp256k1_generator(), d)
+    defer secp256k1_wipe_point(mut point)
+    secp256k1_compress(point, mut out)
+}
+
+/// The digest has 32 bytes, so its first 256 bits of SEC 1 are all of it.
+@inline(never)
+priv fn secp256k1_sign(secret: [u8], digest: [u8], randomness: [u8], mut out: [u8]) {
+    let (d, _) = secp256k1_read_scalar(secret)
+    defer modular_wipe(mut d)
+    let (z, _) = modular_from_bytes<Secp256k1N>(digest)
+    let reduced = [0u8; 32]
+    modular_write(z, mut reduced, 0)
+
+    let nonces = rfc6979_start(secret, reduced, randomness)
+    defer rfc6979_wipe(mut nonces)
+    let candidate = [0u8; 32]
+    defer std.mem.volatile_zero(mut candidate)
+
+    while true {
+        rfc6979_next(mut nonces, mut candidate)
+        let (k, valid) = secp256k1_read_scalar(candidate)
+        defer modular_wipe(mut k)
+        // Nobody uses a refused candidate, so it is public that this one was refused.
+        if declassify(valid) && secp256k1_sign_with_nonce(d, z, k, mut out) {
+            return
+        }
+    }
+}
+
+/// Writes the signature with the low `s`. False when `r` or `s` is zero, which is no signature.
+priv fn secp256k1_sign_with_nonce(d: Modular<Secp256k1N>, z: Modular<Secp256k1N>, k: Modular<Secp256k1N>, mut out: [u8]) -> bool {
+    let point = secp256k1_mul(secp256k1_generator(), k)
+    defer secp256k1_wipe_point(mut point)
+    let r = secp256k1_x_scalar(point)
+
+    let inverse = modular_inverse(k)
+    defer modular_wipe(mut inverse)
+    let product = modular_mul(r, d)
+    defer modular_wipe(mut product)
+    let sum = modular_add(z, product)
+    defer modular_wipe(mut sum)
+    let s = modular_mul(inverse, sum)
+    s = modular_select(modular_is_high(s), modular_negate(s), s)
+
+    modular_write(r, mut out, 0)
+    modular_write(s, mut out, 32)
+    declassify((modular_is_zero(r) | modular_is_zero(s)) ^ 1)
+}
+
+/// The coordinate x modulo the order, which is the `r` of a signature.
+priv fn secp256k1_x_scalar(point: Secp256k1Point) -> Modular<Secp256k1N> {
+    let (x, _) = secp256k1_affine(point)
+    let bytes = [0u8; 32]
+    modular_write(x, mut bytes, 0)
+    let (r, _) = modular_from_bytes<Secp256k1N>(bytes)
+    r
+}
+
+/// Everything here is public.
+priv fn secp256k1_verify(public_key: [u8], digest: [u8], signature: [u8]) -> bool {
+    let (r, r_valid) = secp256k1_read_scalar(signature[0..32])
+    let (s, s_valid) = secp256k1_read_scalar(signature[32..64])
+    if r_valid == 0 || s_valid == 0 || modular_is_high(s) == 1 {
+        return false
+    }
+    let .Some(owner) = secp256k1_decompress(public_key) else { return false }
+
+    let (z, _) = modular_from_bytes<Secp256k1N>(digest)
+    let inverse = modular_inverse(s)
+    let left = secp256k1_mul(secp256k1_generator(), modular_mul(z, inverse))
+    let right = secp256k1_mul(owner, modular_mul(r, inverse))
+    // The neutral point is no valid result. Its x is 0 here, and r never is.
+    modular_equal(secp256k1_x_scalar(secp256k1_add(left, right)), r) == 1
+}
+
+/// Overwrites the part of the stack that the function before it used. The compiler keeps values of the
+/// arithmetic there that have no name in the code, so no other wipe reaches them.
+// @lat: [[overview#The curves#secp256k1#The wipes of secp256k1]]
+@inline(never)
+priv fn secp256k1_wipe_stack() {
+    let used = [0u8; 16384]
+    std.mem.volatile_zero(mut used)
+}

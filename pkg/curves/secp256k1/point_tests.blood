@@ -1,0 +1,95 @@
+namespace noble_blood.curves
+
+fn secp256k1_point(hex: str) -> Secp256k1Point fails { std.Malformed } {
+    let bytes = std.text.from_hex(hex)?
+    let .Some(point) = secp256k1_decompress(bytes.view_of()) else { fail std.Malformed { at: 0 } }
+    point
+}
+
+/// The compressed form, or nothing for the neutral point.
+fn secp256k1_hex(point: Secp256k1Point) -> str {
+    if modular_is_zero(point.z) == 1 {
+        return ""
+    }
+    let out = [0u8; 33]
+    secp256k1_compress(point, mut out)
+    std.text.to_hex(out.to_vec())
+}
+
+test "the points of secp256k1 add up as in noble-secp256k1, also equal, opposite, and neutral ones" {
+    let count = 0u64
+    for line in secp256k1_sums().split("\n") {
+        let v = line.split(",")
+        let p = secp256k1_point(v[0])?
+        let q = secp256k1_point(v[1])?
+        assert secp256k1_hex(secp256k1_add(p, q)) == v[2]
+        assert secp256k1_hex(secp256k1_add(q, p)) == v[2]
+        assert secp256k1_hex(secp256k1_double(p)) == secp256k1_hex(secp256k1_add(p, p))
+        assert secp256k1_hex(secp256k1_add(p, secp256k1_neutral())) == v[0]
+        count = count + 1
+    }
+    assert count == 118
+    assert secp256k1_hex(secp256k1_add(secp256k1_neutral(), secp256k1_neutral())) == ""
+    assert secp256k1_hex(secp256k1_double(secp256k1_neutral())) == ""
+}
+
+test "a compressed form of no point of secp256k1 is refused" {
+    let count = 0u64
+    for line in secp256k1_no_points().split("\n") {
+        let bytes = std.text.from_hex(line)?
+        assert secp256k1_decompress(bytes.view_of()).is_none()
+        count = count + 1
+    }
+    assert count == 8
+}
+
+/// Each line has a prime, a number of 512 bits, and the number modulo the prime, made with BigInt of
+/// JavaScript. Random numbers never reach most of the carries, so these are chosen for them.
+test "the reductions of secp256k1 are right at every carry" {
+    let count = 0u64
+    for line in secp256k1_reductions().split("\n") {
+        let v = line.split(",")
+        let bytes = std.text.from_hex(v[1])?
+        let wide = [0u64; 8]
+        for i in 0u64..8 { wide[i] = std.bytes.load_u64_be(bytes.view_of(), 56 - 8 * i) }
+
+        let limbs = if v[0] == "p" { Secp256k1P.reduce(wide) } else { Secp256k1N.reduce(wide) }
+        let got = [0u8; 32]
+        modular_write(Modular<Secp256k1N> { limbs }, mut got, 0)
+        if std.text.to_hex(got.to_vec()) != v[2] { std.r#test.fail_msg("${v[1]} modulo ${v[0]} gave ${std.text.to_hex(got.to_vec())}") }
+        count = count + 1
+    }
+    assert count == 24
+}
+
+test "a number modulo a prime wraps at the borders, and its wipe leaves zeros" {
+    let one: Modular<Secp256k1P> = modular_one()
+    let last = modular_negate(one)
+    assert modular_is_zero(modular_add(last, one)) == 1
+    assert modular_equal(modular_add(last, last), modular_sub(last, one)) == 1
+    assert modular_equal(modular_mul(last, last), one) == 1
+    assert modular_is_zero(modular_negate(modular_zero<Secp256k1P>())) == 1
+    assert modular_equal(modular_mul(modular_inverse(last), last), one) == 1
+
+    let (from_prime, below) = modular_from_bytes<Secp256k1P>(std.text.from_hex("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f")?.view_of())
+    assert below == 0
+    assert modular_is_zero(from_prime) == 1
+
+    modular_wipe(mut last)
+    assert last.limbs == [0u64; 4]
+    let point = secp256k1_generator()
+    secp256k1_wipe_point(mut point)
+    assert point.x.limbs == [0u64; 4]
+    assert point.y.limbs == [0u64; 4]
+    assert point.z.limbs == [0u64; 4]
+}
+
+/// Half of the order, rounded down, is the largest low number.
+test "a scalar of secp256k1 is high above half of the order" {
+    let half = std.text.from_hex("7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0")?
+    let (low, _) = modular_from_bytes<Secp256k1N>(half.view_of())
+    assert modular_is_high(low) == 0
+    assert modular_is_high(modular_add(low, modular_one())) == 1
+    assert modular_is_high(modular_zero<Secp256k1N>()) == 0
+    assert modular_is_high(modular_negate(modular_one<Secp256k1N>())) == 1
+}

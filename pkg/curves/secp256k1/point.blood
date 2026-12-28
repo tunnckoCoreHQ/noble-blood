@@ -1,0 +1,207 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The curve secp256k1 of SEC 2: the points of y^2 = x^3 + 7. No function here branches on a value or
+/// picks a memory address with one, except [[secp256k1_decompress]], which reads public bytes.
+// @lat: [[overview#The curves#secp256k1#The arithmetic]]
+namespace noble_blood.curves
+
+/// The prime of the coordinates, 2^256 - 2^32 - 977.
+@derive(Copy)
+priv struct Secp256k1P {}
+
+/// The number of points of the curve, which is a prime too. The scalars are modulo this one.
+@derive(Copy)
+priv struct Secp256k1N {}
+
+/// 2^256 minus the prime of the coordinates.
+priv const SECP256K1_P_REST: u64 = 0x1_0000_03d1
+
+/// 2^256 minus the number of points.
+priv const SECP256K1_N_REST: [u64; 3] = [0x402d_a173_2fc9_bebf, 0x4551_2319_50b7_5fc4, 1]
+
+impl Modulus for Secp256k1P {
+    fn modulus() -> [u64; 4] { [0xffff_fffe_ffff_fc2f, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff] }
+
+    /// 2^256 is congruent to the rest, so the high half times the rest goes onto the low half. That
+    /// leaves less than 2^34 above 2^256, and the second time at most 1.
+    @inline(always)
+    fn reduce(wide: [u64; 8]) -> [u64; 4] {
+        let (r0, high) = multiply_add(wide[0], wide[4], SECP256K1_P_REST, 0)
+        let (r1, high) = multiply_add(wide[1], wide[5], SECP256K1_P_REST, high)
+        let (r2, high) = multiply_add(wide[2], wide[6], SECP256K1_P_REST, high)
+        let (r3, high) = multiply_add(wide[3], wide[7], SECP256K1_P_REST, high)
+
+        let (r0, carry) = multiply_add(r0, high, SECP256K1_P_REST, 0)
+        let (sum, carry) = limbs_add([r0, r1, r2, r3], [0, carry, 0, 0])
+        subtract_once<Secp256k1P>(sum, carry)
+    }
+}
+
+impl Modulus for Secp256k1N {
+    fn modulus() -> [u64; 4] { [0xbfd2_5e8c_d036_4141, 0xbaae_dce6_af48_a03b, 0xffff_ffff_ffff_fffe, 0xffff_ffff_ffff_ffff] }
+
+    /// The rest has 129 bits, so the three rounds leave less than 2^386, 2^260, and 2^256 + 2^133.
+    fn reduce(wide: [u64; 8]) -> [u64; 4] {
+        let once = secp256k1_n_fold(wide)
+        let twice = secp256k1_n_fold(once)
+        let last = secp256k1_n_fold(twice)
+        subtract_once<Secp256k1N>([last[0], last[1], last[2], last[3]], last[4])
+    }
+}
+
+/// The low half of `wide` plus the high half times the rest, which is congruent to `wide`.
+@inline(always)
+priv fn secp256k1_n_fold(wide: [u64; 8]) -> [u64; 8] {
+    let sum: [u64; 8] = [wide[0], wide[1], wide[2], wide[3], 0, 0, 0, 0]
+    for i in 0u64..4 {
+        let carry = 0u64
+        for j in 0u64..3 {
+            let (low, high) = multiply_add(sum[i + j], wide[i + 4], SECP256K1_N_REST[j], carry)
+            sum[i + j] = low
+            carry = high
+        }
+        for j in (i + 3)..8 {
+            let (low, high) = std.crypto.ct_add_carry_u64(sum[j], carry, 0)
+            sum[j] = low
+            carry = high
+        }
+    }
+    sum
+}
+
+/// The point (x / z, y / z). The neutral point has z = 0.
+priv struct Secp256k1Point {
+    priv x: Modular<Secp256k1P>,
+    priv y: Modular<Secp256k1P>,
+    priv z: Modular<Secp256k1P>,
+}
+
+priv fn secp256k1_neutral() -> Secp256k1Point {
+    Secp256k1Point { x: modular_zero(), y: modular_one(), z: modular_zero() }
+}
+
+/// The generator of SEC 2, section 2.4.1.
+priv fn secp256k1_generator() -> Secp256k1Point {
+    Secp256k1Point {
+        x: Modular<Secp256k1P> { limbs: [0x59f2_815b_16f8_1798, 0x029b_fcdb_2dce_28d9, 0x55a0_6295_ce87_0b07, 0x79be_667e_f9dc_bbac] }
+        y: Modular<Secp256k1P> { limbs: [0x9c47_d08f_fb10_d4b8, 0xfd17_b448_a685_5419, 0x5da4_fbfc_0e11_08a8, 0x483a_da77_26a3_c465] }
+        z: modular_one()
+    }
+}
+
+priv fn secp256k1_wipe_point(mut p: Secp256k1Point) {
+    modular_wipe(mut p.x)
+    modular_wipe(mut p.y)
+    modular_wipe(mut p.z)
+}
+
+/// Three times the 7 of the curve, which is the constant of the formulas.
+priv fn secp256k1_b3() -> Modular<Secp256k1P> { Modular<Secp256k1P> { limbs: [21, 0, 0, 0] } }
+
+/// The sum, by algorithm 7 of Renes, Costello, and Batina, https://eprint.iacr.org/2015/1060. It holds
+/// for every two points of the curve, also equal, opposite, and neutral ones.
+priv fn secp256k1_add(p: Secp256k1Point, q: Secp256k1Point) -> Secp256k1Point {
+    let xx = modular_mul(p.x, q.x)
+    let yy = modular_mul(p.y, q.y)
+    let zz = modular_mul(p.z, q.z)
+    let xy = modular_mul(modular_add(p.x, p.y), modular_add(q.x, q.y))
+    xy = modular_sub(modular_sub(xy, xx), yy)
+    let yz = modular_mul(modular_add(p.y, p.z), modular_add(q.y, q.z))
+    yz = modular_sub(modular_sub(yz, yy), zz)
+    let xz = modular_mul(modular_add(p.x, p.z), modular_add(q.x, q.z))
+    xz = modular_sub(modular_sub(xz, xx), zz)
+
+    let xx3 = modular_add(modular_add(xx, xx), xx)
+    let bzz = modular_mul(zz, secp256k1_b3())
+    let bxz = modular_mul(xz, secp256k1_b3())
+    let plus = modular_add(yy, bzz)
+    let minus = modular_sub(yy, bzz)
+
+    Secp256k1Point {
+        x: modular_sub(modular_mul(xy, minus), modular_mul(yz, bxz))
+        y: modular_add(modular_mul(plus, minus), modular_mul(xx3, bxz))
+        z: modular_add(modular_mul(yz, plus), modular_mul(xx3, xy))
+    }
+}
+
+/// The point plus itself, by algorithm 9 of the same paper. It holds for every point.
+priv fn secp256k1_double(p: Secp256k1Point) -> Secp256k1Point {
+    let yy = modular_mul(p.y, p.y)
+    let xy = modular_mul(p.x, p.y)
+    let yz = modular_mul(p.y, p.z)
+    let bzz = modular_mul(modular_mul(p.z, p.z), secp256k1_b3())
+
+    let yy2 = modular_add(yy, yy)
+    let yy4 = modular_add(yy2, yy2)
+    let yy8 = modular_add(yy4, yy4)
+    let minus = modular_sub(yy, modular_add(modular_add(bzz, bzz), bzz))
+    let half = modular_mul(xy, minus)
+
+    Secp256k1Point {
+        x: modular_add(half, half)
+        y: modular_add(modular_mul(minus, modular_add(yy, bzz)), modular_mul(yy8, bzz))
+        z: modular_mul(yy8, yz)
+    }
+}
+
+/// The point `p` times the secret `k`, 4 bits at a time. `p` is public. Each step reads all 16
+/// multiples, so the memory addresses do not depend on `k`.
+priv fn secp256k1_mul(p: Secp256k1Point, k: Modular<Secp256k1N>) -> Secp256k1Point {
+    let multiples: Vec<Secp256k1Point> = [secp256k1_neutral()]
+    for i in 1u64..16 {
+        let next = secp256k1_add(multiples[i - 1], p)
+        multiples.push(move next)
+    }
+
+    let picked = secp256k1_neutral()
+    defer secp256k1_wipe_point(mut picked)
+    let sum = secp256k1_neutral()
+    for step in 0u64..64 {
+        for _ in 0u64..4 { sum = secp256k1_double(sum) }
+
+        let digit = limbs_digit(k.limbs, 63 - step)
+        for i in 0u64..16 {
+            let wanted = std.crypto.ct_is_zero_u64(digit ^ i)
+            picked.x = modular_select(wanted, multiples[i].x, picked.x)
+            picked.y = modular_select(wanted, multiples[i].y, picked.y)
+            picked.z = modular_select(wanted, multiples[i].z, picked.z)
+        }
+        sum = secp256k1_add(sum, picked)
+    }
+    sum
+}
+
+/// The coordinates x and y. Both are zero for the neutral point.
+priv fn secp256k1_affine(p: Secp256k1Point) -> (Modular<Secp256k1P>, Modular<Secp256k1P>) {
+    let inverse = modular_inverse(p.z)
+    defer modular_wipe(mut inverse);
+    (modular_mul(p.x, inverse), modular_mul(p.y, inverse))
+}
+
+/// Writes the compressed form of SEC 1, section 2.3.3: 2 for an even y or 3 for an odd one, then x.
+priv fn secp256k1_compress(p: Secp256k1Point, mut out: [u8]) {
+    let (x, y) = secp256k1_affine(p)
+    out[0] = 2 | (y.limbs[0] & 1).to_u8()
+    modular_write(x, mut out, 1)
+}
+
+/// Reads the compressed form of 33 public bytes. It gives nothing for another first byte, for an x at
+/// or above the prime, and for an x with no point on the curve.
+priv fn secp256k1_decompress(bytes: [u8]) -> Option<Secp256k1Point> {
+    let (x, canonical) = modular_from_bytes<Secp256k1P>(bytes[1..33])
+    if (bytes[0] != 2 && bytes[0] != 3) || canonical == 0 {
+        return .None
+    }
+
+    // The prime is 3 modulo 4, so this power is a root of every number that has one.
+    let seven = Modular<Secp256k1P> { limbs: [7, 0, 0, 0] }
+    let square = modular_add(modular_mul(modular_mul(x, x), x), seven)
+    let y = modular_pow(square, [0xffff_ffff_bfff_ff0c, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff, 0x3fff_ffff_ffff_ffff])
+    if modular_equal(modular_mul(y, y), square) == 0 {
+        return .None
+    }
+
+    let odd = (bytes[0] & 1).to_u64()
+    if y.limbs[0] & 1 != odd { y = modular_negate(y) }
+    .Some(Secp256k1Point { x, y, z: modular_one() })
+}

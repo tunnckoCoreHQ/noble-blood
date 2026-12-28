@@ -1,5 +1,5 @@
 ---
-description: Ed25519, its formats, and which signatures and keys it refuses
+description: Ed25519 and ECDSA over secp256k1, their formats, and which signatures and keys they refuse
 ---
 
 # Curves
@@ -45,3 +45,45 @@ Libraries for Ed25519 agree on normal signatures and differ on odd ones. The fun
 One odd signature is valid: `R` can be the neutral point when the equation holds. Only the owner of the secret key can make it.
 
 A later version refuses and accepts the same. The tests hold it to that with every test vector of [Wycheproof](https://github.com/C2SP/wycheproof) and [ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck). Wycheproof calls 29 of its 210 vectors "acceptable", because the RFC leaves the choice open. All 29 have a public key of small or mixed order, and `verify` refuses them.
+
+## ECDSA over secp256k1
+
+ECDSA of [SEC 1](https://www.secg.org/sec1-v2.pdf) over the curve secp256k1, which Bitcoin and Ethereum use. It has two types, and they differ only in what they sign:
+
+| Type | Message |
+| --- | --- |
+| `noble_blood.curves.Secp256k1Ecdsa` | Any bytes. It signs their SHA-256. |
+| `noble_blood.curves.Secp256k1EcdsaDigest` | A digest of 32 bytes that you made, with any hash. `sign` fails with `WrongLength` for another length, and `verify` is false. |
+
+```rust
+pub fn sign_transfer(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1Ecdsa>, transfer: [u8]) -> Vec<u8> needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+    let randomness = std.sys.Random.bytes(32)?
+    noble_blood.core.sign_with_randomness(key, transfer, randomness.view_of())?
+}
+```
+
+| Format | Bytes |
+| --- | --- |
+| Secret key | 32, a number from 1 to the order of the curve minus 1, with the highest byte first. Any other number fails with `InvalidSecretKey`. |
+| Public key | 33, the compressed form of SEC 1: `2` or `3`, then the coordinate `x` |
+| Signature | 64, the number `r` and then the number `s`, each with the highest byte first. It is not DER. |
+| Extra randomness | 32 |
+
+The function `sign` takes the nonce from the secret key and the digest, as [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) says. So it needs no randomness, and the same input always gives the same signature. The function `sign_with_randomness` adds your 32 bytes to that, as section 3.6 of the RFC says. A bad source of randomness there does not make the signature weaker than one of `sign`.
+
+A signature does not hide which digest it is for. With `Secp256k1EcdsaDigest`, always make the digest yourself. Anybody can invent a digest together with a signature that fits it.
+
+### What verify refuses
+
+For each signature `(r, s)`, the pair `(r, -s)` fits the same message. So anybody could change a valid signature into another valid one. As in Bitcoin, only the low `s` counts here, and `sign` always gives that one.
+
+The function `verify` gives false in each of these cases:
+
+- **The number `s` is high.** It must be at most half of the order of the curve. Other libraries may give a high one: replace `s` with the order minus `s` first.
+- **The number `r` or `s` is zero, or not below the order of the curve.**
+- **The public key is not in the compressed form.** The first byte must be `2` or `3`, and the length 33. The form with 65 bytes is refused.
+- **The coordinate `x` of the public key is not below the prime of the curve.** So a point has only one form.
+- **The public key is not on the curve.** No point has this `x`.
+- **The digest does not have 32 bytes,** for `Secp256k1EcdsaDigest`.
+
+A later version refuses and accepts the same. The tests hold it to that with test vectors of [Wycheproof](https://github.com/C2SP/wycheproof) and [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1). Wycheproof calls 72 signatures with a high `s` valid, because ECDSA itself allows them, and `verify` refuses them.

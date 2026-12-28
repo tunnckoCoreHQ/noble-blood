@@ -20,6 +20,7 @@ blood pkg fetch        # once in a new checkout
 blood check
 blood lint
 blood test
+bash tools/ctgrind.sh  # a change to code that handles a secret
 ```
 
 A change to `lat.md`, `docs`, or `site` also runs these commands in the folder `site`:

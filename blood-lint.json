@@ -1,0 +1,6 @@
+{
+  "affine": [
+    "noble_blood.curves.Modular",
+    "noble_blood.curves.Rfc6979"
+  ]
+}

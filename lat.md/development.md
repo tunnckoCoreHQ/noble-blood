@@ -79,6 +79,28 @@ NixOS cannot run the released binary, and a patched one refuses the released sta
 
 It takes about a minute for each version, and Nix keeps the result for every checkout. CI uses the released binary as it is.
 
+## The check for timing leaks
+
+The script [[tools/ctgrind.sh]] builds a release and runs it in Valgrind, with the secret key and the randomness marked as undefined memory. Valgrind then reports each branch and each memory address that depends on them.
+
+The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness, and reads two keys that are refused. A new algorithm of our own that handles a secret joins it.
+
+- **Two planted leaks must fail,** one by a branch and one by an address. Else Valgrind sees nothing, and a pass means nothing.
+- **One function may branch.** [[overview#The curves#secp256k1#Where a secret meets a branch|declassify]] is the only entry in `tools/ctgrind/declassify.supp`. Its result is a constant for Valgrind, so the packages run as we ship them.
+- **No division.** Valgrind does not report one, so the script looks for the instruction in our packages and in `std.crypto`. It has to find a planted one.
+- **Two processors.** It checks the default build and the one for `BLOOD_CPU=generic`.
+
+It is a part of `ci / test`, so a leak blocks a merge, also a move to a new Blood.
+
+### What the check cannot see
+
+It watches one run on one machine, and it proves nothing about the paths that this run does not take.
+
+- It runs on x86-64 only. Code for ARM is not checked.
+- Another version of Clang can make other code. CI and the flake have different ones.
+- Valgrind does not have the SHA instructions of newer processors, so SHA-256 runs in its version without them.
+- A build with `--dev` is not checked.
+
 ## Workflows
 
 Six workflows run on Depot CI. Each lists only its own jobs, and a check is named `<workflow> / <job>`.
