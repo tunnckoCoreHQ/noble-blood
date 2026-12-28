@@ -6,7 +6,7 @@ description: How to write code that works with any algorithm, and how to add one
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble_blood.core` has one interface for each kind of algorithm: hashes, signatures, and ciphers. You pick the algorithm as a type, so the same code works with any of them. The package [noble_blood.hashes](hashes.md) has hashes, [noble_blood.curves](curves.md) has signatures, [noble_blood.ciphers](ciphers.md) has ciphers, and you can supply an algorithm of your own.
+The package `noble_blood.core` has one interface for each kind of algorithm: hashes, signatures, ciphers, and key encapsulation. You pick the algorithm as a type, so the same code works with any of them. The package [noble_blood.hashes](hashes.md) has hashes, [noble_blood.curves](curves.md) has signatures, [noble_blood.ciphers](ciphers.md) has ciphers, [noble_blood.pq](post-quantum.md) has key encapsulation, and you can supply an algorithm of your own.
 
 ## Hash
 
@@ -50,7 +50,7 @@ The call `from_mut` leaves zeros in the bytes that you gave it, also when it ref
 
 The wipe has limits. A trap ends the program without it. A copy that you make of `key.expose_bytes()` stays in memory.
 
-Making a key needs the trait `Keyed`, and using it needs another one, such as `Signer` or `Aead`. So code that does both asks for `S: noble_blood.core.Keyed + noble_blood.core.Signer`. With two traits, Blood wants the name of the trait in a call of a method, such as `noble_blood.core.Keyed.secret_key_len<S>()` and not `S.secret_key_len()`.
+Making a key needs the trait `Keyed`, and using it needs another one, such as `Signer`, `Aead`, or `Kem`. So code that does both asks for `S: noble_blood.core.Keyed + noble_blood.core.Signer`. With two traits, Blood wants the name of the trait in a call of a method, such as `noble_blood.core.Keyed.secret_key_len<S>()` and not `S.secret_key_len()`.
 
 An algorithm supplies the methods of the trait `Keyed`:
 
@@ -130,5 +130,41 @@ An algorithm supplies the methods of the traits `Keyed` and `Aead`:
 | `max_message_len()` | The most bytes of one message |
 | `write_ciphertext(key, nonce, extra_data, message, mut out)` | Writes the encrypted message and then the tag |
 | `write_message(key, nonce, extra_data, ciphertext, mut out)` | Writes the message and gives true. For a wrong tag it gives false, and leaves nothing of the message in `out`. |
+
+Call the functions and not these methods, because the functions check the lengths first.
+
+## Key encapsulation
+
+Two sides agree on a secret: one publishes a public key, and the other one sends a ciphertext back.
+
+| Function | What it does |
+| --- | --- |
+| `kem_public_key(key)` | The public key of a secret key |
+| `encapsulate<K>(public_key, random)` | A ciphertext for the owner of the public key, and the shared secret |
+| `decapsulate(key, ciphertext)` | The shared secret of a ciphertext |
+
+A forged ciphertext gives a wrong secret and no error. The page [Post-quantum](post-quantum.md#a-forged-ciphertext-gives-no-error) says what to do about it.
+
+The function `encapsulate` takes the source of random bytes like `SecretKey.generate`. It wipes them, because who knows them knows the secret.
+
+```rust
+pub fn new_session<K: noble_blood.core.Kem>(public_key: [u8], info: [u8]) -> (Vec<u8>, Vec<u8>) needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+    let (ciphertext, secret) = noble_blood.core.encapsulate<K>(public_key, { n => std.sys.Random.bytes(n)? })?
+    defer secret.wipe()
+    (ciphertext, noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>([], secret.expose_bytes(), info, 32)?)
+}
+```
+
+The type `SharedSecret` must end in `wipe()` on every path, or the code does not compile. A copy of its bytes and a key that you derive are yours to wipe, here the second result.
+
+An algorithm supplies the methods of the traits `Keyed` and `Kem`:
+
+| Method | What it does |
+| --- | --- |
+| `public_key_len()`, `ciphertext_len()`, `shared_secret_len()` | The lengths of the formats |
+| `randomness_len()` | The random bytes of one encapsulation |
+| `write_public_key(key, mut out)` | Writes the public key |
+| `write_encapsulation(public_key, randomness, mut ciphertext, mut shared_secret)` | Writes both, or fails with `InvalidPublicKey` |
+| `write_shared_secret(key, ciphertext, mut out)` | Writes the shared secret. For a forged ciphertext it writes a wrong one and does not fail. It fails with `InvalidCiphertext` only for a ciphertext that everybody can see is wrong. |
 
 Call the functions and not these methods, because the functions check the lengths first.

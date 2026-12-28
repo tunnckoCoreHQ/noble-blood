@@ -43,10 +43,16 @@ const packages = [
     items: ["XChaCha20-Poly1305", "ChaCha20-Poly1305", "AES-256-GCM", "AES-128-GCM"],
   },
   {
+    name: "noble_blood.pq",
+    href: "/docs/guide/post-quantum",
+    text: "Agree on a shared secret, with algorithms made to hold against quantum computers.",
+    items: ["X-Wing", "ML-KEM-1024", "ML-KEM-768", "ML-KEM-512"],
+  },
+  {
     name: "noble_blood.core",
     href: "/docs/guide/interfaces",
     text: "The types that the other packages share. Code that forgets to wipe a secret key does not compile.",
-    items: ["Hash", "Signer", "Aead", "Keyed", "SecretKey", "Error"],
+    items: ["Hash", "Signer", "Aead", "Kem", "Keyed", "SecretKey", "Error"],
   },
 ];
 
@@ -92,7 +98,7 @@ const bars = Array.from({ length: barCount }, (_, index) => {
   <section class="hero">
     <div class="wrap">
       <h1>Noble blood <br />runs red.</h1>
-      <p class="lead">Hashes, signatures, and key derivation for Blood.</p>
+      <p class="lead">Hashes, signatures, encryption, key derivation, and post-quantum key exchange for Blood.</p>
       <div class="actions">
         <a class="button filled" href="/docs">Read the docs</a>
         <a class="button" href="#install">Install</a>
@@ -143,7 +149,7 @@ const bars = Array.from({ length: barCount }, (_, index) => {
         ))}
       </ul>
       <p class="planned"><a href="/docs/guide/vectors">The published test vectors that it passes</a></p>
-      <p class="planned"><strong>Planned, with no code yet:</strong> post-quantum algorithms.</p>
+      <p class="planned"><strong>Planned, with no code yet:</strong> post-quantum signatures.</p>
     </section>
   </div>
 </PageLayout>

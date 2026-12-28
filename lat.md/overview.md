@@ -18,12 +18,13 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA and Schnorr over secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
+| `pkg/pq` | The package `noble_blood.pq`: post-quantum key exchange: ML-KEM in three sizes, and X-Wing. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
 
-### The packages to come
+### What each package holds
 
-One more package is planned: `pkg/pq` for post-quantum algorithms. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
+Post-quantum signatures are planned for `pkg/pq`. `pkg/core` itself has no algorithm: the ones that prove its interfaces are in its tests.
 
 The packages are separate, because Blood checks a whole package, so a project approves the rights of code that it never calls.
 
@@ -41,7 +42,7 @@ The package `noble_blood.core` lets generic code work with any algorithm. A type
 
 ### The interfaces
 
-The traits in [[pkg/core/hash.blood]], [[pkg/core/keyed.blood]], [[pkg/core/signer.blood]], and [[pkg/core/aead.blood]] say what an algorithm supplies. Free functions beside them, such as `hash`, `sign`, and `decrypt`, are what a caller uses.
+The traits in [[pkg/core/hash.blood]], [[pkg/core/keyed.blood]], [[pkg/core/signer.blood]], [[pkg/core/aead.blood]], and [[pkg/core/kem.blood]] say what an algorithm supplies. Free functions beside them, such as `hash`, `sign`, and `decrypt`, are what a caller uses.
 
 They are two things because the free functions check the lengths, once for every algorithm. As default methods of the trait, an implementation could replace them and lose the check. So `verify` answers false for a wrong length before any implementation sees it.
 
@@ -51,7 +52,7 @@ Blood shapes the traits in three ways:
 
 - A trait has no associated types, so generic code cannot name the length of a digest or a signature. The traits write into a slice, and the free functions return a `Vec<u8>`. A package can also have a function for one algorithm that returns an array.
 - A `requires` of a trait cannot call a method of the trait. So the length of an `out` is a rule in the comment, and a wrong one traps in the implementation.
-- A trait cannot extend another one, so the length and the check of a secret key are in `Keyed`, beside `Signer` and `Aead`. A `SecretKey` needs only `Keyed`, and code that also makes the key names both. A type parameter with two traits has to name the trait in each call of a method, such as `Keyed.secret_key_len<S>()`.
+- A trait cannot extend another one, so the length and the check of a secret key are in `Keyed`, beside `Signer`, `Aead`, and `Kem`. A `SecretKey` needs only `Keyed`, and code that also makes the key names both. A type parameter with two traits has to name the trait in each call of a method, such as `Keyed.secret_key_len<S>()`.
 
 ### Encrypting and decrypting
 
@@ -61,6 +62,15 @@ The trait in [[pkg/core/aead.blood]] is for a cipher that authenticates. An algo
 - **`write_message` answers true or false.** So no implementation can say why a decryption failed. `decrypt` makes the one error `DecryptionFailed` of it, and wipes the buffer, whatever the implementation left there.
 - **A nonce of a wrong length is another error.** Its length is public and a bug of the caller, and no decryption starts with it.
 - **The limit of a message is a method.** Else a message that is too long would reach a native function that fails, and the adapter would have to trap.
+
+### Encapsulating and decapsulating
+
+The trait in [[pkg/core/kem.blood]] is for a key encapsulation. The shared secret has a linear type, for the reason in [[0002-linear-secret-keys#The shared secret of a key encapsulation]].
+
+- **A forged ciphertext is no error.** An implementation gives another secret for it, and the docs say what to do. An error of our own would undo what the algorithm protects.
+- **`InvalidCiphertext` is only for what everybody can see,** without the secret key. Else the error would be the leak.
+- **`kem_public_key` has the prefix,** because `public_key` belongs to `Signer`, and Blood has no overloading. A trait for both would break every signer for the sake of a name.
+- **The core wipes the secret after a failure,** whatever the implementation left there, as `decrypt` does.
 
 ### Signing a digest
 
@@ -227,6 +237,51 @@ The deepest call used 33 KB, in a build with `--dev`. Registers are not wiped. A
 The tests hold the Wycheproof files of all four, without AES-192, which we do not have. They also hold the vectors of RFC 8439 and of the draft of XChaCha20, with the one for HChaCha20 alone.
 
 From `gcmtestvectors.zip` of NIST they hold a part, two vectors for each combination of lengths. An implementation that replaces the native one has to pass all 1,500 vectors with a key of 128 or 256 bits, a nonce of 96 bits, and a tag of 128 bits. The script [[tools/vectors.sh]] runs them.
+
+## The post-quantum algorithms
+
+The package `noble_blood.pq` has ML-KEM and X-Wing. The arithmetic is a copy of blood-pq, for the reasons in [[0004-a-copy-of-blood-pq]], and the code around it is our own.
+
+### ML-KEM
+
+The adapter in [[pkg/pq/ml_kem.blood]] keeps only the seed as the secret key, and derives the long decapsulation key in each call. That costs one key generation for each decapsulation.
+
+So no key from outside can have parts that do not fit together, and the check of section 7.3 of FIPS 203 has nothing to find. A key that exists only in the long form cannot be used here.
+
+### X-Wing
+
+The code in [[pkg/pq/x_wing.blood]] follows draft 11. It refuses the public points of X25519 that give zero for every secret key, which the draft leaves open. Go, noble-post-quantum, and blood-pq do the same.
+
+It calls `x25519` and not `x25519_shared` of `std.crypto`, because the second one branches on the result in native code. Our own check takes the way of the next section.
+
+### Where the seed becomes public
+
+Two functions branch on a value that comes from the seed, and `tools/ctgrind/declassify.supp` allows both. For all other code, the seed and the randomness stay secret until the public key or the ciphertext leaves the library.
+
+- **`sample_ntt` in [[pkg/pq/taken.blood]]** draws the public matrix from `rho`, and throws numbers away that are too large. `rho` is the end of every public key. The function gets nothing but `rho` and two counters, so allowing all of it hides no other secret.
+- **`declassify` in [[pkg/pq/declassify.blood]]** has one caller: whether X25519 gave zero. The public point of the other side decides that alone.
+
+Whether a ciphertext is forged is not on this list. It stays secret, because the caller does not learn it either.
+
+### The checks for an overflow
+
+Blood checks a sum, a difference, and a product with a branch to a trap. In blood-pq the numbers are secret, so the first build had such branches on noise and on coefficients. None is ever taken, because no number comes near the limit.
+
+They still had to go: they hide a real leak from Valgrind, and Clang removes other ones in each build. In one program two functions kept them, in another one a third. So [[pkg/pq/take.ts]] marks every function that calculates with a secret.
+
+### The wipes of the post-quantum algorithms
+
+The copy wipes what has a name. The compiler leaves more on the stack, so `wipe_stack` in [[pkg/pq/wipe_stack.blood]] overwrites 64 KB of it after each call. The deepest call used 41 KB, in a build with `--dev`, and 31 KB in a release.
+
+We searched the memory after each step of all four algorithms, for every secret value that FIPS 203 names and for each layer of the transforms. No check of CI repeats that. With the wipe nothing was left, in release builds for both processors of the check for timing leaks and in one with `--dev`.
+
+Without the wipe, the message of an encapsulation was there, which gives the shared secret away. So were noise, `sigma`, and products of the secret vector.
+
+### The test vectors of the post-quantum algorithms
+
+The tests hold the vectors of Wycheproof with forged ciphertexts, one encapsulation of NIST for each size, a hash of Go over 100 keys, and the three vectors of the draft of X-Wing.
+
+An implementation that replaces this one has to pass the complete files first: `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` of NIST ACVP, the `mlkem_*` files of Wycheproof, the modulus vectors of CCTV, and the hash of Go over 10,000 keys. X-Wing also has to pass `test-vectors-MLKEM768X25519.json` of noble-post-quantum, and Wycheproof's `x25519_test.json` for its second half.
 
 ## The hashes
 

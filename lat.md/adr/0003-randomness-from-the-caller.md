@@ -8,6 +8,8 @@ Blood checks every function of a fetched package, also one that nobody calls. So
 
 A package of its own for the keys would keep the right apart too. It was rejected, because the redraw and the wipe belong to `SecretKey`, and each user would add one more package for one function.
 
+An encapsulation takes the source in the same way, and not the bytes. They are as secret as the shared secret, so the library draws them, wipes them, and checks their number. The extra randomness of a signature stays an argument of bytes, because nobody has to keep it secret afterwards.
+
 ## What follows
 
 The caller gets more to decide, and the checks of this repo cannot prove that a package needs no right.

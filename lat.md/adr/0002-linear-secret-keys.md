@@ -25,6 +25,15 @@ An implementation reads the bytes with `expose_bytes` and derives what it needs 
 
 The storage is `std.crypto.Secret`, in a private field, so rule one of [[0001-one-api-over-any-implementation]] holds.
 
+## The shared secret of a key encapsulation
+
+A `SharedSecret` in [[pkg/core/kem.blood]] is linear too, for the same reason. It has no type of its algorithm, because no function takes it back, so there is nothing to mix up.
+
+The alternatives were an array, which forgets silently, and a `SecretKey` of a cipher as the result. The second one would tie the interface to a cipher, and a shared secret often gives more than one key.
+
+- **`encapsulate` gives a pair.** Blood lets only the package that declares a linear struct take it apart, so a struct with two named fields would need a function for that. The two halves have different types, and a caller cannot swap them.
+- **We tried the same misuse as above:** the secret dropped, taken as `_`, left in the pair, lost by a `?` before the wipe, used after the wipe, and wiped two times through a copy. Blood 0.0.25 refuses each.
+
 ## What it does not cover
 
 These limits belong to Blood or to the caller, and no type of ours removes them.

@@ -7,3 +7,4 @@ A page is `NNNN-<slug>.md`, and this page lists it with one line. A decision tha
 - [[0001-one-api-over-any-implementation]]: the four rules that let us replace an implementation without a change for users
 - [[0002-linear-secret-keys]]: why a secret key that nobody wipes does not compile
 - [[0003-randomness-from-the-caller]]: why no package has a right to randomness, and the caller lends it
+- [[0004-a-copy-of-blood-pq]]: why the arithmetic of ML-KEM is a copy, and what happens when Blood has it
