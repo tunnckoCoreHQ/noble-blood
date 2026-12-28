@@ -45,8 +45,8 @@ const packages = [
   {
     name: "noble_blood.pq",
     href: "/docs/guide/post-quantum",
-    text: "Agree on a shared secret, with algorithms made to hold against quantum computers.",
-    items: ["X-Wing", "ML-KEM-1024", "ML-KEM-768", "ML-KEM-512"],
+    text: "Agree on a shared secret, and sign, with algorithms made to hold against quantum computers.",
+    items: ["X-Wing", "ML-KEM-1024", "ML-KEM-768", "ML-KEM-512", "SLH-DSA with SHA-2", "SLH-DSA with SHAKE"],
   },
   {
     name: "noble_blood.core",
@@ -149,7 +149,6 @@ const bars = Array.from({ length: barCount }, (_, index) => {
         ))}
       </ul>
       <p class="planned"><a href="/docs/guide/vectors">The published test vectors that it passes</a></p>
-      <p class="planned"><strong>Planned, with no code yet:</strong> post-quantum signatures.</p>
     </section>
   </div>
 </PageLayout>

@@ -16,13 +16,13 @@ There is no release yet. These packages are on `master`:
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
 - `noble_blood.curves` has signatures over elliptic curves: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1.
 - `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
-- `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing.
+- `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: SLH-DSA in its twelve parameter sets.
 
 - [Install](guide/install.md): how to add noble-blood to a Blood project
 - [Interfaces](guide/interfaces.md): code that works with any algorithm
 - [Ciphers](guide/ciphers.md): AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305, and how to pick a nonce
 - [Curves](guide/curves.md): Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1, and which signatures they refuse
-- [Post-quantum](guide/post-quantum.md): X-Wing and ML-KEM, how to agree on a secret, and what a forged ciphertext gives
+- [Post-quantum](guide/post-quantum.md): X-Wing and ML-KEM, how to agree on a secret, what a forged ciphertext gives, and signatures with SLH-DSA
 - [Hashes](guide/hashes.md): the hashes, HMAC with its check, and HKDF
 - [Test vectors](guide/vectors.md): the published vectors that noble-blood passes, and how to run them
 - [Glossary](reference/glossary.md): the terms, one meaning each

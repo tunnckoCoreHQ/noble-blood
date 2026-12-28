@@ -264,6 +264,9 @@ priv fn run(name: str) -> bool needs { Memory } fails { noble_blood.core.Error }
         "ML-KEM-768" => { run_kem<noble_blood.pq.MlKem768>()? },
         "ML-KEM-1024" => { run_kem<noble_blood.pq.MlKem1024>()? },
         "X-Wing" => { run_kem<noble_blood.pq.XWing>()? },
+        "SLH-DSA-SHA2-128f" => { run_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128f>>()? },
+        "SLH-DSA-SHA2-192f" => { run_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_192f>>()? },
+        "SLH-DSA-SHAKE-128f" => { run_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_128f>>()? },
         _ => { return false },
     }
     true

@@ -1,0 +1,368 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The hashes and the trees of SLH-DSA. The names of FIPS 205 are in the comments.
+// @lat: [[overview#The post-quantum algorithms#SLH-DSA#The hashes and the trees]]
+namespace noble_blood.pq
+
+/// A parameter set: `n`, `d`, `h'`, `a`, and `k` of FIPS 205, and whether its hash is SHAKE256 or SHA-2.
+@derive(Copy)
+priv struct SlhParams {
+    shake: bool,
+    n: u64,
+    layers: u64,
+    height: u64,
+    fors_height: u64,
+    fors_trees: u64,
+}
+
+/// `len`: the hash chains of a one-time key, two for each byte that it signs and three for the checksum.
+priv fn slh_chains(p: SlhParams) -> u64 { 2 * p.n + 3 }
+priv fn slh_fors_len(p: SlhParams) -> u64 { p.fors_trees * (p.fors_height + 1) * p.n }
+priv fn slh_layer_len(p: SlhParams) -> u64 { (slh_chains(p) + p.height) * p.n }
+
+/// `ADRS`: the place of a hash, which goes into it, so that no two places share a hash. It is public.
+@derive(Copy)
+priv struct SlhAddress {
+    layer: u64 = 0,
+    tree: u64 = 0,
+    kind: u64 = 0,
+    /// The key pair, which is a leaf of the tree.
+    pair: u64 = 0,
+    /// The number of a hash chain, or the height of a node.
+    chain: u64 = 0,
+    /// The step in a hash chain, or the number of a node.
+    index: u64 = 0,
+}
+
+priv const SLH_CHAIN: u64 = 0
+priv const SLH_CHAIN_ENDS: u64 = 1
+priv const SLH_NODE: u64 = 2
+priv const SLH_FORS_NODE: u64 = 3
+priv const SLH_FORS_ROOTS: u64 = 4
+priv const SLH_CHAIN_SECRET: u64 = 5
+priv const SLH_FORS_SECRET: u64 = 6
+
+/// The parameter set and `PK.seed`, which starts every hash of a node. The two states of SHA-2 have read it
+/// already, with the zeros that fill its block.
+priv struct SlhHasher {
+    p: SlhParams,
+    seed: [u8; 32],
+    sha256: noble_blood.hashes.Sha256,
+    sha512: noble_blood.hashes.Sha512,
+}
+
+priv fn slh_hasher(p: SlhParams, public_seed: [u8]) -> SlhHasher {
+    let block = [0u8; 128]
+    copy_bytes(mut block[0..p.n], public_seed)
+    let seed = [0u8; 32]
+    copy_bytes(mut seed[0..p.n], public_seed)
+    let sha256: noble_blood.hashes.Sha256 = noble_blood.hashes.Sha256.start()
+    sha256.update(block[0..64])
+    let sha512: noble_blood.hashes.Sha512 = noble_blood.hashes.Sha512.start()
+    sha512.update(block)
+    SlhHasher { p, seed, sha256, sha512 }
+}
+
+/// `PRF`, `F`, `H`, and `T` of sections 11.1 and 11.2: the hash of `input` for one place.
+priv fn slh_hash(hasher: SlhHasher, at: SlhAddress, input: [u8], mut out: [u8]) {
+    let n = hasher.p.n
+    let place = [0u8; 32]
+    std.bytes.store_u32_be_slice(mut place, 0, at.layer.to_u32())
+    std.bytes.store_u64_be_slice(mut place, 8, at.tree)
+    std.bytes.store_u32_be_slice(mut place, 16, at.kind.to_u32())
+    std.bytes.store_u32_be_slice(mut place, 20, at.pair.to_u32())
+    std.bytes.store_u32_be_slice(mut place, 24, at.chain.to_u32())
+    std.bytes.store_u32_be_slice(mut place, 28, at.index.to_u32())
+
+    if hasher.p.shake {
+        let state = std.crypto.Shake256.new()
+        state.update(hasher.seed[0..n])
+        state.update(place)
+        state.update(input)
+        state.finish_into_wipe(mut out)
+        return
+    }
+
+    // `ADRSc`: SHA-2 takes the place without its bytes that are always zero.
+    let short = [0u8; 22]
+    short[0] = place[3]
+    copy_bytes(mut short[1..9], place[8..16])
+    short[9] = place[19]
+    copy_bytes(mut short[10..22], place[20..32])
+    let digest = [0u8; 64]
+    // `PRF` and `F` read one value of n bytes and take SHA-256 in every set. `H` and `T` read more.
+    if n == 16 || input.len() == n {
+        let state = hasher.sha256.fork()
+        state.update(short)
+        state.update(input)
+        state.finish_into(mut digest[0..32])
+    } else {
+        let state = hasher.sha512.fork()
+        state.update(short)
+        state.update(input)
+        state.finish_into(mut digest)
+    }
+    copy_bytes(mut out, digest[0..n])
+    noble_blood.core.wipe(mut digest)
+}
+
+/// `PRF_msg`: the randomizer `R`, the first part of a signature, which decides with the message which leaves sign it.
+priv fn slh_hash_randomness(p: SlhParams, secret: [u8], extra: [u8], message: [[u8]], mut out: [u8]) {
+    // Filled once at its full length, because a `Vec` that grows leaves a copy behind.
+    let len = extra.len()
+    for part in message { len = len + part.len() }
+    let input: Vec<u8> = Vec.filled(len, 0u8)
+    defer noble_blood.core.wipe(mut input)
+    copy_bytes(mut input.slice_mut(0, extra.len()), extra)
+    let at = extra.len()
+    for part in message {
+        copy_bytes(mut input.slice_mut(at, at + part.len()), part)
+        at = at + part.len()
+    }
+
+    if p.shake {
+        let state = std.crypto.Shake256.new()
+        state.update(secret)
+        state.update(input.view_of())
+        state.finish_into_wipe(mut out)
+        return
+    }
+    let code = if p.n == 16 {
+        noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(secret, input.view_of())
+    } else {
+        noble_blood.hashes.hmac<noble_blood.hashes.Sha512>(secret, input.view_of())
+    }
+    copy_bytes(mut out, code.view_of()[0..p.n])
+    noble_blood.core.wipe(mut code)
+}
+
+/// `H_msg`: the bytes that pick the leaves. The ones after `m` of FIPS 205 stay zero.
+priv fn slh_hash_message(p: SlhParams, randomizer: [u8], public_seed: [u8], public_root: [u8], message: [[u8]]) -> [u8; 64] {
+    let out = [0u8; 64]
+    let len = slh_digest_len(p)
+    if p.shake {
+        let state = std.crypto.Shake256.new()
+        for part in [randomizer, public_seed, public_root] { state.update(part) }
+        for part in message { state.update(part) }
+        state.finish_into_wipe(mut out[0..len])
+    } else if p.n == 16 {
+        slh_mgf1<noble_blood.hashes.Sha256>(randomizer, public_seed, public_root, message, mut out[0..len])
+    } else {
+        slh_mgf1<noble_blood.hashes.Sha512>(randomizer, public_seed, public_root, message, mut out[0..len])
+    }
+    out
+}
+
+/// MGF1 over the digest of all parts, as section 11.2 says.
+priv fn slh_mgf1<H: noble_blood.core.Hash>(randomizer: [u8], public_seed: [u8], public_root: [u8], message: [[u8]], mut out: [u8]) {
+    let state: H = H.start()
+    for part in [randomizer, public_seed, public_root] { state.update(part) }
+    for part in message { state.update(part) }
+    let inner: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    state.finish_into(mut inner.view_of_mut())
+
+    let block: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    for i in 0..out.len() {
+        let at = i % H.digest_len()
+        if at == 0 {
+            let counter = [0u8, 0, 0, (i / H.digest_len()).to_u8()]
+            let next: H = H.start()
+            for part in [randomizer, public_seed, inner.view_of(), counter] { next.update(part) }
+            next.finish_into(mut block.view_of_mut())
+        }
+        out[i] = block[at]
+    }
+}
+
+priv fn slh_bytes_for(bits: u64) -> u64 { (bits + 7) / 8 }
+
+/// `m`: the digest has the leaves of FORS, then the tree of the lowest layer, then its leaf.
+priv fn slh_digest_len(p: SlhParams) -> u64 {
+    slh_bytes_for(p.fors_trees * p.fors_height) + slh_bytes_for((p.layers - 1) * p.height) + slh_bytes_for(p.height)
+}
+
+/// `idx_tree` and `idx_leaf`: the tree of the lowest layer that signs, and its leaf.
+priv fn slh_position(p: SlhParams, digest: [u8]) -> (u64, u64) {
+    let start = slh_bytes_for(p.fors_trees * p.fors_height)
+    let tree_bits = (p.layers - 1) * p.height
+    let middle = start + slh_bytes_for(tree_bits)
+    let tree = slh_number(digest[start..middle]) & (std.u64.MAX >> (64 - tree_bits))
+    let leaf = slh_number(digest[middle..slh_digest_len(p)]) & ((1 << p.height) - 1);
+    (tree, leaf)
+}
+
+/// A number of at most 8 bytes, the highest first.
+priv fn slh_number(bytes: [u8]) -> u64 {
+    let number = 0u64
+    for byte in bytes { number = (number << 8) | byte.to_u64() }
+    number
+}
+
+/// The leaf that signs in one tree of FORS: `base_2b` for the number at the place `tree`.
+priv fn slh_fors_leaf(p: SlhParams, digest: [u8], tree: u64) -> u64 {
+    let leaf = 0u64
+    for bit in tree * p.fors_height..(tree + 1) * p.fors_height {
+        leaf = (leaf << 1) | ((digest[bit / 8] >> (7 - bit % 8).to_u8()) & 1).to_u64()
+    }
+    leaf
+}
+
+/// The bytes of a node as numbers from 0 to 15, and then their checksum. Each number says how far a hash
+/// chain goes. The node is public later, but until then no branch may depend on it.
+@overflow(wrap)
+priv fn slh_digits(node: [u8]) -> [u8; 67] {
+    let digits = [0u8; 67]
+    let checksum = 0u64
+    for i in 0..node.len() {
+        digits[2 * i] = node[i] >> 4
+        digits[2 * i + 1] = node[i] & 15
+        checksum = checksum + 30 - (node[i] >> 4).to_u64() - (node[i] & 15).to_u64()
+    }
+    for i in 0u64..3 { digits[2 * node.len() + i] = ((checksum >> (8 - 4 * i)) & 15).to_u8() }
+    digits
+}
+
+/// Hashes the leaves in `nodes` up to the root, which is then the first node. Into `path` it writes the
+/// neighbors on the way from `leaf`, which is the authentication path, unless `path` is empty. The first leaf
+/// of the tree has the number `first`.
+priv fn slh_grow(hasher: SlhHasher, at: SlhAddress, height: u64, first: u64, leaf: u64, mut nodes: [u8], mut path: [u8]) {
+    let n = hasher.p.n
+    for level in 0..height {
+        if path.len() > 0 {
+            let neighbor = (leaf >> level) ^ 1
+            copy_bytes(mut path[level * n..(level + 1) * n], nodes[neighbor * n..(neighbor + 1) * n])
+        }
+        for i in 0..(1 << (height - level - 1)) {
+            let node = [0u8; 32]
+            let place = SlhAddress { chain: level + 1, index: (first >> (level + 1)) + i, ..at }
+            slh_hash(hasher, place, nodes[2 * i * n..2 * (i + 1) * n], mut node[0..n])
+            copy_bytes(mut nodes[i * n..(i + 1) * n], node[0..n])
+        }
+    }
+}
+
+/// Hashes `node` with the neighbors in `path` up to the root, and leaves the root in `node`.
+priv fn slh_climb(hasher: SlhHasher, at: SlhAddress, height: u64, leaf: u64, path: [u8], mut node: [u8]) {
+    let n = hasher.p.n
+    for level in 0..height {
+        let side = (leaf >> level) & 1
+        let pair = [0u8; 64]
+        copy_bytes(mut pair[side * n..(side + 1) * n], node)
+        copy_bytes(mut pair[(1 - side) * n..(2 - side) * n], path[level * n..(level + 1) * n])
+        slh_hash(hasher, SlhAddress { chain: level + 1, index: leaf >> (level + 1), ..at }, pair[0..2 * n], mut node)
+    }
+}
+
+/// `fors_sign`: one secret leaf of each tree, with its path. The root over all trees goes into `root`.
+priv fn slh_fors_sign(hasher: SlhHasher, secret: [u8], at: SlhAddress, digest: [u8], mut signature: [u8], mut root: [u8]) {
+    let p = hasher.p
+    let n = p.n
+    let leaves = 1 << p.fors_height
+    let part = (p.fors_height + 1) * n
+    let nodes: Vec<u8> = Vec.filled(leaves * n, 0u8)
+    let roots: Vec<u8> = Vec.filled(p.fors_trees * n, 0u8)
+    let value = [0u8; 32]
+    defer noble_blood.core.wipe(mut value)
+
+    for tree in 0..p.fors_trees {
+        let leaf = slh_fors_leaf(p, digest, tree)
+        let first = tree * leaves
+        for i in 0..leaves {
+            slh_hash(hasher, SlhAddress { kind: SLH_FORS_SECRET, index: first + i, ..at }, secret, mut value[0..n])
+            if i == leaf { copy_bytes(mut signature[tree * part..tree * part + n], value[0..n]) }
+            slh_hash(hasher, SlhAddress { kind: SLH_FORS_NODE, index: first + i, ..at }, value[0..n], mut nodes.slice_mut(i * n, (i + 1) * n))
+        }
+        slh_grow(hasher, SlhAddress { kind: SLH_FORS_NODE, ..at }, p.fors_height, first, leaf, mut nodes.view_of_mut(), mut signature[tree * part + n..(tree + 1) * part])
+        copy_bytes(mut roots.slice_mut(tree * n, (tree + 1) * n), nodes.view_of()[0..n])
+    }
+    slh_hash(hasher, SlhAddress { kind: SLH_FORS_ROOTS, ..at }, roots.view_of(), mut root)
+}
+
+/// `fors_pkFromSig`: the root over all trees that a signature leads to.
+priv fn slh_fors_root(hasher: SlhHasher, at: SlhAddress, digest: [u8], signature: [u8], mut root: [u8]) {
+    let p = hasher.p
+    let n = p.n
+    let part = (p.fors_height + 1) * n
+    let roots: Vec<u8> = Vec.filled(p.fors_trees * n, 0u8)
+    let place = SlhAddress { kind: SLH_FORS_NODE, ..at }
+    for tree in 0..p.fors_trees {
+        let leaf = (tree << p.fors_height) + slh_fors_leaf(p, digest, tree)
+        let own = signature[tree * part..(tree + 1) * part]
+        let node = roots.slice_mut(tree * n, (tree + 1) * n)
+        slh_hash(hasher, SlhAddress { index: leaf, ..place }, own[0..n], mut node)
+        slh_climb(hasher, place, p.fors_height, leaf, own[n..part], mut node)
+    }
+    slh_hash(hasher, SlhAddress { kind: SLH_FORS_ROOTS, ..at }, roots.view_of(), mut root)
+}
+
+/// `xmss_node`: the root of one tree of a layer.
+priv fn slh_layer_root(hasher: SlhHasher, secret: [u8], at: SlhAddress, mut root: [u8]) {
+    let nothing: Vec<u8> = []
+    slh_layer_sign(hasher, secret, at, 0, [], mut nothing.view_of_mut(), mut root)
+}
+
+/// `xmss_sign`: signs `digits` with the key pair `leaf` of one tree, and writes the root of that tree into
+/// `root`. Without digits it signs nothing.
+priv fn slh_layer_sign(hasher: SlhHasher, secret: [u8], at: SlhAddress, leaf: u64, digits: [u8], mut signature: [u8], mut root: [u8]) {
+    let p = hasher.p
+    let n = p.n
+    let nothing: Vec<u8> = []
+    let chains = digits.len() * n
+    let len = signature.len()
+    let nodes: Vec<u8> = Vec.filled(n << p.height, 0u8)
+    for pair in 0..(1 << p.height) {
+        let node = nodes.slice_mut(pair * n, (pair + 1) * n)
+        if pair == leaf {
+            slh_chains_sign(hasher, secret, SlhAddress { pair, ..at }, digits, mut signature[0..chains], mut node)
+        } else {
+            slh_chains_sign(hasher, secret, SlhAddress { pair, ..at }, [], mut nothing.view_of_mut(), mut node)
+        }
+    }
+    slh_grow(hasher, SlhAddress { kind: SLH_NODE, ..at }, p.height, 0, leaf, mut nodes.view_of_mut(), mut signature[chains..len])
+    copy_bytes(mut root, nodes.view_of()[0..n])
+}
+
+/// `wots_pkGen` and `wots_sign` in one: runs each hash chain to its end, and hashes the ends into `out`. On the
+/// way it copies the value at each digit into the signature. It looks at every step, because the digits are not
+/// public yet.
+priv fn slh_chains_sign(hasher: SlhHasher, secret: [u8], at: SlhAddress, digits: [u8], mut signature: [u8], mut out: [u8]) {
+    let n = hasher.p.n
+    let len = slh_chains(hasher.p)
+    // The 67 chains of 32 bytes that the largest sets have.
+    let ends = [0u8; 2144]
+    let value = [0u8; 32]
+    let next = [0u8; 32]
+    for chain in 0..len {
+        slh_hash(hasher, SlhAddress { kind: SLH_CHAIN_SECRET, chain, ..at }, secret, mut value[0..n])
+        for step in 0u64..16 {
+            if digits.len() > 0 {
+                let here = std.crypto.ct_is_zero_u64(digits[chain].to_u64() ^ step)
+                std.crypto.ct_copy_if(here.to_u8(), mut signature[chain * n..(chain + 1) * n], value[0..n])
+            }
+            if step < 15 {
+                slh_hash(hasher, SlhAddress { kind: SLH_CHAIN, chain, index: step, ..at }, value[0..n], mut next[0..n])
+                value = next
+            }
+        }
+        copy_bytes(mut ends[chain * n..(chain + 1) * n], value[0..n])
+    }
+    slh_hash(hasher, SlhAddress { kind: SLH_CHAIN_ENDS, ..at }, ends[0..len * n], mut out)
+    noble_blood.core.wipe(mut value)
+    noble_blood.core.wipe(mut next)
+}
+
+/// `xmss_pkFromSig`: the root of the tree that the signature of `digits` leads to. `at` has its key pair.
+priv fn slh_layer_climb(hasher: SlhHasher, at: SlhAddress, digits: [u8], signature: [u8], mut root: [u8]) {
+    let n = hasher.p.n
+    let ends: Vec<u8> = signature[0..digits.len() * n].to_vec()
+    for chain in 0..digits.len() {
+        let value = ends.slice_mut(chain * n, (chain + 1) * n)
+        for step in digits[chain].to_u64()..15 {
+            let next = [0u8; 32]
+            slh_hash(hasher, SlhAddress { kind: SLH_CHAIN, chain, index: step, ..at }, value, mut next[0..n])
+            copy_bytes(mut value, next[0..n])
+        }
+    }
+    slh_hash(hasher, SlhAddress { kind: SLH_CHAIN_ENDS, ..at }, ends.view_of(), mut root)
+    slh_climb(hasher, SlhAddress { layer: at.layer, tree: at.tree, kind: SLH_NODE }, hasher.p.height, at.pair, signature[digits.len() * n..signature.len()], mut root)
+}

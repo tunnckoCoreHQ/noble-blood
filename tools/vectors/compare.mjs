@@ -247,6 +247,37 @@ async function* compareKem(name, load, keyLength, randomnessLength) {
   }
 }
 
+// The same as `signerVector`, and then the answers for a random signature, for a changed public key, and for a
+// signature that is too short or too long.
+async function* compareSlhDsa(name, count) {
+  const [, hash, set] = name.match(/^SLH-DSA-(\w+)-(\w+)$/);
+  const signer = (await noble("post-quantum/slh-dsa.js"))[`slh_dsa_${hash.toLowerCase()}_${set}`];
+  const source = random(name);
+  const { bytes, below } = source;
+  const { seed: seedLength, signRand } = signer.lengths;
+  for (let i = 0; i < count; i++) {
+    const [seed, message] = [bytes(seedLength), bytes(below(300))];
+    const keys = signer.keygen(seed);
+    const theirs = {
+      publicKey: () => keys.publicKey,
+      sign: (_message, _seed, randomness) => signer.sign(message, keys.secretKey, { extraEntropy: randomness ?? false }),
+      verify: (signature, other, publicKey) => signer.verify(signature, other, publicKey),
+    };
+    const vector = signerVector(name, source, name, message, i % 2 === 0 ? bytes(signRand) : undefined, seed, theirs);
+    const [publicKey, signature] = [vector.calls[0][1], vector.calls[1][1]].map((text) => Uint8Array.from(Buffer.from(text, "hex")));
+    const verify = (changed, key, answer) => [`verify ${name} ${hex(key)} ${hex(message)} ${hex(changed)}`, `${answer}`];
+    const forged = bytes(signature.length);
+    const otherKey = flipped(publicKey, below(8 * publicKey.length));
+    vector.calls.push(
+      verify(forged, publicKey, theirs.verify(forged, message, publicKey)),
+      verify(signature, otherKey, theirs.verify(signature, message, otherKey)),
+      verify(signature.subarray(1), publicKey, false),
+      verify(Buffer.concat([signature, bytes(1)]), publicKey, false),
+    );
+    yield vector;
+  }
+}
+
 const mlKem = (size) => async () => (await noble("post-quantum/ml-kem.js"))[`ml_kem${size}`];
 const xWing = async () => (await noble("post-quantum/hybrid.js")).ml_kem768_x25519;
 
@@ -267,8 +298,21 @@ const inParts = (name, compare) =>
 
 const hashNames = ["SHA-256", "SHA-384", "SHA-512", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512", "Keccak-256"];
 
+// The small sets sign slowly in JavaScript, and SHAKE does too, so they have fewer inputs.
+const slhDsaCounts = {
+  "SHAKE-128s": 6, "SHAKE-128f": 50, "SHAKE-192s": 4, "SHAKE-192f": 40, "SHAKE-256s": 4, "SHAKE-256f": 30,
+  "SHA2-128s": 10, "SHA2-128f": 100, "SHA2-192s": 6, "SHA2-192f": 60, "SHA2-256s": 6, "SHA2-256f": 50,
+};
+const slhDsa = Object.fromEntries(
+  Object.entries(slhDsaCounts).map(([set, count]) => [
+    `noble-post-quantum: SLH-DSA-${set}`,
+    { ...library("post-quantum"), vectors: () => compareSlhDsa(`SLH-DSA-${set}`, count) },
+  ]),
+);
+
 // The key names the job. Jobs of one library share a row of the table.
 export const comparisons = {
+  ...slhDsa,
   ...inParts("Schnorr", compareSchnorr),
   ...inParts("ECDSA", compareEcdsa),
   ...inParts("Public key recovery", compareRecovery),

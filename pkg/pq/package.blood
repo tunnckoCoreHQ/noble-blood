@@ -1,9 +1,10 @@
-/// `noble_blood.pq`: key encapsulation that has to hold against a quantum computer.
+/// `noble_blood.pq`: key encapsulation and signatures that have to hold against a quantum computer.
 Package {
     name: "noble_blood.pq"
     version: "0.0.0"
     caps: []
     deps: [
         Dep { name: "noble_blood.core", caps: [] },
+        Dep { name: "noble_blood.hashes", caps: [] },
     ]
 }

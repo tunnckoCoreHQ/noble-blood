@@ -18,6 +18,9 @@ impl noble_blood.core.Hash for Sha256 {
     }
 }
 
+/// A second state that has read the same data. Both stay in memory until they are finished.
+pub fn Sha256.fork(state: Sha256) -> Sha256 { Sha256 { state: state.state } }
+
 /// SHA-384.
 pub struct Sha384 { priv state: std.crypto.Sha384 }
 
@@ -45,3 +48,6 @@ impl noble_blood.core.Hash for Sha512 {
         state.state.finish_into_wipe(mut out)
     }
 }
+
+/// A second state that has read the same data. Both stay in memory until they are finished.
+pub fn Sha512.fork(state: Sha512) -> Sha512 { Sha512 { state: state.state } }

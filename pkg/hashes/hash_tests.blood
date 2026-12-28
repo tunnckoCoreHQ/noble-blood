@@ -133,3 +133,29 @@ test "input in parts at the borders of a block gives the digest of the whole inp
     check_parts<Sha3_512>()
     check_parts<Keccak256>()
 }
+
+/// Both states go on after the fork on their own, at the borders of a block too.
+test "a forked hash gives the digest of all that it has read" {
+    let data = [7u8; 200]
+    for at in [0u64, 1, 63, 64, 65, 127, 128, 129] {
+        let small: Sha256 = Sha256.start()
+        small.update(data[0..at])
+        let small_fork = small.fork()
+        small_fork.update(data[at..200])
+        let digest = [0u8; 32]
+        small_fork.finish_into(mut digest)
+        assert digest.to_vec() == noble_blood.core.hash<Sha256>(data)
+        small.finish_into(mut digest)
+        assert digest.to_vec() == noble_blood.core.hash<Sha256>(data[0..at])
+
+        let large: Sha512 = Sha512.start()
+        large.update(data[0..at])
+        let large_fork = large.fork()
+        large_fork.update(data[at..200])
+        let long = [0u8; 64]
+        large_fork.finish_into(mut long)
+        assert long.to_vec() == noble_blood.core.hash<Sha512>(data)
+        large.finish_into(mut long)
+        assert long.to_vec() == noble_blood.core.hash<Sha512>(data[0..at])
+    }
+}

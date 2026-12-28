@@ -205,6 +205,102 @@
         "a secret key in the expanded form, without its seed": 20
       }
     },
+    "SLH-DSA-SHA2-128f": {
+      "passed": 14,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 62,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHA2-192f": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHA2-256f": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHAKE-128f": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHAKE-192f": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHAKE-256f": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHA2-128s": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHA2-192s": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHA2-256s": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHAKE-128s": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHAKE-192s": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
+    "SLH-DSA-SHAKE-256s": {
+      "passed": 13,
+      "failed": 0,
+      "leftOut": {
+        "SLH-DSA with a context or a hashed message": 63,
+        "the inner function of FIPS 205, which signs other bytes than the message": 28
+      }
+    },
     "HMAC-SHA-256": {
       "passed": 1125,
       "failed": 0,
@@ -559,6 +655,88 @@
       }
     }
   },
+  "noble-post-quantum 0.8.1": {
+    "SLH-DSA-SHAKE-128s": {
+      "passed": 6,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHAKE-128f": {
+      "passed": 50,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHAKE-192s": {
+      "passed": 4,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHAKE-192f": {
+      "passed": 40,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHAKE-256s": {
+      "passed": 4,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHAKE-256f": {
+      "passed": 30,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHA2-128s": {
+      "passed": 10,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHA2-128f": {
+      "passed": 100,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHA2-192s": {
+      "passed": 6,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHA2-192f": {
+      "passed": 60,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHA2-256s": {
+      "passed": 6,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "SLH-DSA-SHA2-256f": {
+      "passed": 50,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ML-KEM-512": {
+      "passed": 1500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ML-KEM-768": {
+      "passed": 1500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ML-KEM-1024": {
+      "passed": 1500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "X-Wing": {
+      "passed": 1500,
+      "failed": 0,
+      "leftOut": {}
+    }
+  },
   "noble-curves 2.5.2": {
     "Schnorr": {
       "passed": 6000,
@@ -721,28 +899,6 @@
     },
     "XChaCha20-Poly1305": {
       "passed": 6000,
-      "failed": 0,
-      "leftOut": {}
-    }
-  },
-  "noble-post-quantum 0.8.1": {
-    "ML-KEM-512": {
-      "passed": 1500,
-      "failed": 0,
-      "leftOut": {}
-    },
-    "ML-KEM-768": {
-      "passed": 1500,
-      "failed": 0,
-      "leftOut": {}
-    },
-    "ML-KEM-1024": {
-      "passed": 1500,
-      "failed": 0,
-      "leftOut": {}
-    },
-    "X-Wing": {
-      "passed": 1500,
       "failed": 0,
       "leftOut": {}
     }

@@ -76,6 +76,10 @@ _Avoid_: IV, ephemeral key, random number
 A number from 0 to 3 that says which public key belongs to an ECDSA signature and its digest. It is not a part of the signature.
 _Avoid_: Recovery id, `v`, parity
 
+**Parameter set**:
+One of the versions of an algorithm that its specification names, with fixed lengths and a fixed strength, such as SLH-DSA-SHA2-128s.
+_Avoid_: Variant, level, mode
+
 **Test vector**:
 An input with the result that an algorithm must give for it.
 _Avoid_: Fixture, sample
