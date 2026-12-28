@@ -2,14 +2,21 @@
 import CodeBlock from "blume/components/content/CodeBlock.astro";
 import PageLayout from "blume/components/layout/PageLayout.astro";
 import data from "blume:data";
+import manifest from "../../pkg/core/package.blood?raw";
 
 const { config } = data;
+
+// A release writes the version into the packages, the README, and the guide only, so this page reads it.
+const version = manifest.match(/^ *version: "(.+)"/m)?.[1];
+if (!version) {
+  throw new Error("pkg/core/package.blood has no version.");
+}
 
 const dependency = `Dep {
     name: "noble_blood.hashes"
     source: .Git {
         url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
-        branch: "master"
+        tag: "v${version}"
         path: "pkg/hashes"
     }
     caps: []
@@ -117,7 +124,6 @@ const bars = Array.from({ length: barCount }, (_, index) => {
       <div>
         <h2>Install</h2>
         <p>Add the package to <code>deps</code> in your <code>package.blood</code>, then run <code>blood pkg lock</code>.</p>
-        <p>There is no release yet, so a project follows the branch <code>master</code>.</p>
         <p><a href="/docs/guide/install">What you need first</a></p>
       </div>
       <CodeBlock lang="rust" title="package.blood" icons={false} code={dependency} />

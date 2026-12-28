@@ -1,7 +1,7 @@
 /// `noble_blood.hashes`: hash algorithms behind the `Hash` interface of `noble_blood.core`, with HMAC and HKDF.
 Package {
     name: "noble_blood.hashes"
-    version: "0.0.0"
+    version: "0.1.0"
     deps: [Dep { name: "noble_blood.core", caps: [] }]
     caps: []
 }

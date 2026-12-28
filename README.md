@@ -13,7 +13,7 @@
 
 ## What is there
 
-There is no release yet. These packages are on `master`:
+There are five packages:
 
 - `noble_blood.core` has the interfaces for hashes, signatures, ciphers, key agreement, and key encapsulation, the secret key, and the errors that the other packages share.
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
@@ -21,7 +21,14 @@ There is no release yet. These packages are on `master`:
 - `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
 - `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: SLH-DSA in its twelve parameter sets.
 
-The page [Install](docs/guide/install.md) says how to add it to a project, [Interfaces](docs/guide/interfaces.md) how to use it, [Curves](docs/guide/curves.md) what the signatures accept and refuse, and how two sides agree on a secret, [Ciphers](docs/guide/ciphers.md) how to encrypt and how to pick a nonce, [Post-quantum](docs/guide/post-quantum.md) how to send a secret to a public key and how to sign, and [Hashes](docs/guide/hashes.md) how to use HMAC and HKDF.
+These pages say how to use them:
+
+- [Install](docs/guide/install.md): how to add noble-blood to a project
+- [Interfaces](docs/guide/interfaces.md): how to write code that works with any algorithm
+- [Ciphers](docs/guide/ciphers.md): how to encrypt, and how to pick a nonce
+- [Curves](docs/guide/curves.md): what the signatures accept and refuse, and how two sides agree on a secret
+- [Post-quantum](docs/guide/post-quantum.md): how to send a secret to a public key, and how to sign
+- [Hashes](docs/guide/hashes.md): how to use the hashes, HMAC, and HKDF
 
 ## Test vectors
 

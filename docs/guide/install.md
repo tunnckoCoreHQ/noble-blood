@@ -4,14 +4,16 @@ description: How to add noble-blood to a Blood project
 
 # Install
 
-You need Clang 16 or newer, and the version of [Blood](https://blood-lang.org) that [workspace.blood](https://github.com/tunnckoCoreHQ/noble-blood/blob/master/workspace.blood) names. There is no release yet, so a project depends on the branch `master`.
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-Add the package to `deps` in your `package.blood`:
+You need Clang 16 or newer, and the version of [Blood](https://blood-lang.org) that [workspace.blood](https://github.com/tunnckoCoreHQ/noble-blood/blob/master/workspace.blood) names.
+
+Add `noble_blood.core` to `deps` in your `package.blood`. The tag names the release:
 
 ```rust
 Dep {
     name: "noble_blood.core"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", branch: "master", path: "pkg/core" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.1.0", path: "pkg/core" }
     caps: []
 }
 ```
@@ -21,7 +23,7 @@ A package with algorithms is another `Dep` beside it, because your code calls th
 ```rust
 Dep {
     name: "noble_blood.curves"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", branch: "master", path: "pkg/curves" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.1.0", path: "pkg/curves" }
     caps: []
 }
 ```
@@ -34,11 +36,11 @@ Then pin the exact commit in `package.lock`:
 blood pkg lock
 ```
 
-The empty `caps` say that the package gets no access to files, the network, randomness or anything else of the machine. Only a program that makes [new secret keys](interfaces.md#a-new-secret-key) needs `.Random`, and it needs it for itself.
+The empty `caps` say that the package gets no access to files, the network, randomness or anything else of the machine. Only a program that draws random bytes needs `.Random`, such as for a [new secret key](interfaces.md#a-new-secret-key) or a [nonce](ciphers.md#the-nonce), and it needs it for itself.
 
 ## Try the nightly
 
-Each merge to `master` replaces the [nightly prerelease](https://github.com/tunnckoCoreHQ/noble-blood/releases/tag/nightly) and moves the tag `nightly` to the newest commit. Its page lists what changed. To try it, name the tag in place of the branch or the version:
+Each merge to `master` replaces the [nightly prerelease](https://github.com/tunnckoCoreHQ/noble-blood/releases/tag/nightly) and moves the tag `nightly` to the newest commit. Its page lists what changed. To try it, name this tag in place of the one of the release:
 
 ```rust
 Dep {
@@ -50,7 +52,7 @@ Dep {
 
 Your `package.lock` keeps the commit that it has when the tag moves, and `blood pkg update` takes the new one. But a machine that does not have the packages yet, such as a CI runner, then refuses the old lock. There, `blood pkg lock` moves it to the new commit.
 
-So a moving tag is only for trying something out. A project that you keep needs the `Dep` from the start of this page, or `rev` with the full SHA of a commit. The nightly is not audited, and not for production.
+So a moving tag is only for trying something out. A project that you keep needs the `Dep` from the start of this page, or `rev` with the full SHA of a commit.
 
 ## The packages
 
