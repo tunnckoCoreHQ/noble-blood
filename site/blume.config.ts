@@ -3,11 +3,12 @@ import { cloudflare } from "blume/deploy";
 import { codeThemes, colors, ogPalette } from "./theme.ts";
 
 const description = "A crypto library for Blood: hashes, signatures, ciphers, and key derivation.";
-const note = "Inspired by the noble libraries. Not affiliated with Paul Miller, not audited, and not for production.";
+const warning =
+  "Do not use it in production: Blood is a pre-alpha language, and nobody audited its cryptography or this library. Inspired by the noble libraries, not affiliated with Paul Miller.";
 
 export default defineConfig({
   title: "noble-blood",
-  description: `${description} ${note}`,
+  description,
   // Blume takes the favicon from `public/icon.svg`.
   logo: "/logo.svg",
   basePath: "/docs",
@@ -42,7 +43,7 @@ export default defineConfig({
   },
   agents: {
     llmsTxt: {
-      details: `${description} ${note}`,
+      details: warning,
     },
   },
   seo: {

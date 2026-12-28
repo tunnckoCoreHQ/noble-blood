@@ -8,7 +8,7 @@ The project is the folder `site`, with its own `package.json` and lockfile.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
 - The logo is `site/public/logo.svg`, a crown in vertical bars, which is how an engraving shows the color red. The favicon `site/public/icon.svg` is the same crown without the bars, because they vanish at that size.
 - A code block in Blood is written as `rust`, because no highlighter knows Blood. The file `site/theme.css` shows the label "Blood" on it.
-- Blume also writes a Markdown copy of each page and an `llms.txt` for agents. The text of `agents.llmsTxt.details` in [[site/blume.config.ts]] opens it, and says when to use noble-blood.
+- Blume also writes a Markdown copy of each page and an `llms.txt` for agents. The text of `agents.llmsTxt.details` in [[site/blume.config.ts]] is the warning, which follows the description.
 
 ## Colors
 

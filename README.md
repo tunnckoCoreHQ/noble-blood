@@ -1,13 +1,11 @@
-# noble-blood [![license](https://badgen.net/github/license/tunnckoCoreHQ/noble-blood)](LICENSE)
+# noble-blood
 
-Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited.
+**Noble blood runs red.** A crypto library for [Blood](https://blood-lang.org): hashes, signatures, ciphers, and key derivation.
 
-[![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/noble-blood/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/noble-blood/commits/master)
+[![license](https://badgen.net/github/license/tunnckoCoreHQ/noble-blood)](LICENSE) [![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/noble-blood/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/noble-blood/commits/master)
 
 > [!WARNING]
-> **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
-
-**Noble blood runs red.** noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, signatures, ciphers, and key derivation.
+> **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. Inspired by the noble libraries, not affiliated with Paul Miller.
 
 **Thank you, [Depot CI](https://depot.dev/products/ci), for powering our builds and publishing.**
 

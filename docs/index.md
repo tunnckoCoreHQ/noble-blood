@@ -6,11 +6,9 @@ sidebar:
 
 # noble-blood
 
-Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited.
+noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, signatures, ciphers, and key derivation. You write against its types. Underneath runs the native `std.crypto` of Blood, another package, or our own code, and noble-blood picks which one. When that changes, your code does not.
 
-**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
-
-noble-blood is one crypto API for [Blood](https://blood-lang.org). You write against its types. Underneath runs the native `std.crypto` of Blood, another package, or our own code, and noble-blood picks which one. When that changes, your code does not.
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. Inspired by the noble libraries, not affiliated with Paul Miller.
 
 There is no release yet. These packages are on `master`:
 

@@ -6,6 +6,8 @@ The rules that make this swap possible are in [[0001-one-api-over-any-implementa
 
 Blood is pre-alpha, and nobody audited its cryptography or this library. So every page for users says that nobody should use it in production.
 
+The README, the docs, `llms.txt`, and the notes of a release open with what noble-blood is. The warning follows, and it ends with the note about the noble libraries. The description of the repo on GitHub and the meta description of the site say only what it is.
+
 ## The parts
 
 The folder `site` builds the landing page and the docs from `docs`. The other parts are what the repo ships.
