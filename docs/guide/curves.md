@@ -1,5 +1,5 @@
 ---
-description: Ed25519 and ECDSA over secp256k1, their formats, and which signatures and keys they refuse
+description: Ed25519, and ECDSA and Schnorr over secp256k1, their formats, and which signatures and keys they refuse
 ---
 
 # Curves
@@ -87,3 +87,44 @@ The function `verify` gives false in each of these cases:
 - **The digest does not have 32 bytes,** for `Secp256k1EcdsaDigest`.
 
 A later version refuses and accepts the same. The tests hold it to that with test vectors of [Wycheproof](https://github.com/C2SP/wycheproof) and [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1). Wycheproof calls 72 signatures with a high `s` valid, because ECDSA itself allows them, and `verify` refuses them.
+
+## Schnorr over secp256k1
+
+The type `noble_blood.curves.Secp256k1Schnorr` has the Schnorr signatures of [BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki), which Bitcoin uses for Taproot. It signs a message of any length as it is, so you do not hash it first.
+
+```rust
+pub fn sign_note(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1Schnorr>, note: [u8]) -> Vec<u8> needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+    let randomness = std.sys.Random.bytes(32)?
+    noble_blood.core.sign_with_randomness(key, note, randomness.view_of())?
+}
+```
+
+| Format | Bytes |
+| --- | --- |
+| Secret key | 32, a number from 1 to the order of the curve minus 1, with the highest byte first. Any other number fails with `InvalidSecretKey`. |
+| Public key | 32, only the coordinate `x`. It stands for the point with the even `y`. |
+| Signature | 64, the coordinate `x` of the nonce point, which is `r`, and then the number `s`, each with the highest byte first |
+| Extra randomness | 32, the "auxiliary random data" of BIP 340 |
+
+The public key is not the one of ECDSA, which has one byte more in front. A secret key and the order minus that key have the same public key here.
+
+The function `sign` uses 32 zero bytes as the extra randomness, which BIP 340 allows. So the same input always gives the same signature. BIP 340 recommends fresh randomness when you have it, so prefer `sign_with_randomness`. A bad source of randomness there does not make the signature weaker than one of `sign`.
+
+Both functions check the new signature as `verify` does before they give it to you. When the computer made an error, they fail with `SigningFailed`, because a wrong signature can give the secret key away.
+
+Use one secret key for one purpose. When the same key signs messages of different kinds, put a fixed prefix for each kind in front, or a signature for one can count for another.
+
+### What verify refuses
+
+BIP 340 says for every input whether it is valid, and `verify` follows it. It gives false in each of these cases:
+
+- **The public key is not on the curve.** No point has this `x`.
+- **The public key is not below the prime of the curve.**
+- **The number `r` is not below the prime of the curve.**
+- **The number `s` is not below the order of the curve.**
+- **The computed nonce point has an odd `y`.** So nobody can change `s` into another valid one.
+- **The computed nonce point is the neutral point.**
+- **The computed nonce point has another `x` than `r`.** This covers an `r` that is on no point of the curve.
+- **The length is wrong.** A public key with 33 or 65 bytes is refused.
+
+A later version refuses and accepts the same. The tests hold it to that with every test vector of BIP 340.

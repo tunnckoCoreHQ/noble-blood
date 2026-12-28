@@ -85,6 +85,7 @@ priv fn run_all() needs { Marks } fails { noble_blood.core.Error, std.Malformed 
     let digest = std.text.from_hex("235c1d402d5f36619d93b7bf82da697e17a6597af1386dfa2d3e5303603040d4")?
     run_signer<noble_blood.curves.Secp256k1EcdsaDigest>(digest.view_of(), "02b4deb8a1d02cce12277468dbd3417fcfbe2d947f84dbc6db13518e617cd071168d5e4d60b7d388f00f1bd12da0e2a65ed5a25c6ba69b4226ee0e7cc3dbfab5")?
     run_signer<noble_blood.curves.Secp256k1Ecdsa>([1, 2, 3], "")?
+    run_signer<noble_blood.curves.Secp256k1Schnorr>([1, 2, 3], "")?
 }
 
 /// The controls. Valgrind has to find the leak in each, or it finds nothing at all.
