@@ -22,24 +22,6 @@ pub trait Kem {
     fn write_shared_secret(key: SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { Error };
 }
 
-/// The secret that both sides have after an encapsulation. It is linear like a [[SecretKey]]: the compiler
-/// refuses code that drops it, so every path ends in [[SharedSecret.wipe]].
-// @lat: [[0002-linear-secret-keys#The shared secret of a key encapsulation]]
-pub linear struct SharedSecret {
-    priv bytes: std.crypto.Secret<Vec<u8>>,
-}
-
-/// Lends the bytes, such as to derive keys from them. A copy of them is not wiped with the secret.
-pub fn SharedSecret.expose_bytes(secret: SharedSecret) -> [u8] from { secret } {
-    secret.bytes.expose_bytes()
-}
-
-/// Overwrites the secret with zeros and ends it.
-pub fn SharedSecret.wipe(move secret: SharedSecret) {
-    let SharedSecret { bytes } = move secret
-    bytes.wipe()
-}
-
 /// The public key that belongs to a secret key.
 pub fn kem_public_key<K: Kem>(key: SecretKey<K>) -> Vec<u8> {
     let out: Vec<u8> = Vec.filled(K.public_key_len(), 0u8)
@@ -79,15 +61,4 @@ pub fn decapsulate<K: Kem>(key: SecretKey<K>, ciphertext: [u8]) -> SharedSecret 
     let secret: Vec<u8> = Vec.filled(K.shared_secret_len(), 0u8)
     let made = try K.write_shared_secret(key, ciphertext, mut secret.view_of_mut())
     shared_secret_of(made, mut secret)?
-}
-
-/// Takes the secret out of `bytes`, and leaves zeros there. The implementation can be somebody else's, and
-/// fail with a part of the secret in `bytes`, so a failure wipes them too.
-priv fn shared_secret_of(made: Result<(), Error>, mut bytes: Vec<u8>) -> SharedSecret fails { Error } {
-    if made is .Err(e) {
-        let rest = bytes.view_of_mut()
-        wipe(mut rest)
-        fail e
-    }
-    SharedSecret { bytes: std.crypto.Secret.from_mut(mut bytes) }
 }

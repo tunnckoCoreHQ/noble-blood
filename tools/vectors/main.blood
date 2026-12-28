@@ -35,10 +35,6 @@ priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(v: [str
 
 /// The number of a line has one hex byte. A recovery that gives nothing is `none`.
 priv fn call_recovery(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
-    if v[0] == "uncompressed" {
-        let .Some(uncompressed) = noble_blood.curves.secp256k1_uncompressed_public_key(bytes(v[2])?.view_of()) else { return "none" }
-        return std.text.to_hex(uncompressed.to_vec())
-    }
     if v[0] == "recover" || v[0] == "ecrecover" {
         let number = bytes(v[4])?
         let .Some(public_key) = noble_blood.curves.Secp256k1EcdsaDigest.recover_public_key(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), number[0]) else { return "none" }
@@ -108,6 +104,33 @@ priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(v: [str]) -> 
     fail std.Malformed { at: 0 }
 }
 
+/// The two forms of a public key. A key that is refused gives `none`.
+priv fn call_public_key(v: [str]) -> str fails { std.Malformed } {
+    let given = bytes(v[2])?
+    let converted: Option<Vec<u8>> = match "${v[0]} ${v[1]}" {
+        "compressed P-256" => noble_blood.curves.p256_compressed_public_key(given.view_of()).map({ move key => key.to_vec() }),
+        "uncompressed P-256" => noble_blood.curves.p256_uncompressed_public_key(given.view_of()).map({ move key => key.to_vec() }),
+        "compressed secp256k1" => noble_blood.curves.secp256k1_compressed_public_key(given.view_of()).map({ move key => key.to_vec() }),
+        "uncompressed secp256k1" => noble_blood.curves.secp256k1_uncompressed_public_key(given.view_of()).map({ move key => key.to_vec() }),
+        _ => fail std.Malformed { at: 0 },
+    }
+    let .Some(key) = converted else { return "none" }
+    std.text.to_hex(key)
+}
+
+priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+    let bytes_of_key = bytes(v[2])?
+    let key = noble_blood.core.SecretKey.from_mut<A>(mut bytes_of_key.view_of_mut())?
+    defer key.wipe()
+    if v[0] == "agreement_public_key" { return std.text.to_hex(noble_blood.core.agreement_public_key(key)) }
+    if v[0] == "agree" {
+        let secret = noble_blood.core.agree(key, bytes(v[3])?.view_of())?
+        defer secret.wipe()
+        return std.text.to_hex(secret.expose_bytes().to_vec())
+    }
+    fail std.Malformed { at: 0 }
+}
+
 priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
     let v = line.split(" ")
     match v[1] {
@@ -125,6 +148,12 @@ priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
         "ECDSA-recovery" => call_recovery(v)?,
         "ECDSA-digest-recovery" => call_recovery(v)?,
         "Schnorr" => call_signer<noble_blood.curves.Secp256k1Schnorr>(v)?,
+        "ECDSA-P-256" => call_signer<noble_blood.curves.P256Ecdsa>(v)?,
+        "ECDSA-P-256-digest" => call_signer<noble_blood.curves.P256EcdsaDigest>(v)?,
+        "ECDH-P-256" => call_agreement<noble_blood.curves.P256Ecdh>(v)?,
+        "ECDH-secp256k1" => call_agreement<noble_blood.curves.Secp256k1Ecdh>(v)?,
+        "X25519" => call_agreement<noble_blood.curves.X25519>(v)?,
+        "P-256" | "secp256k1" => call_public_key(v)?,
         "AES-128-GCM" => call_cipher<noble_blood.ciphers.Aes128Gcm>(v)?,
         "AES-256-GCM" => call_cipher<noble_blood.ciphers.Aes256Gcm>(v)?,
         "ChaCha20-Poly1305" => call_cipher<noble_blood.ciphers.ChaCha20Poly1305>(v)?,

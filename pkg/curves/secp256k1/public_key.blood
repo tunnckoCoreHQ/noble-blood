@@ -1,0 +1,11 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.curves
+
+/// The uncompressed form of SEC 1 for a compressed public key: 4, then the coordinates x and y. It gives
+/// nothing for bytes that `verify` refuses as a public key.
+pub fn secp256k1_uncompressed_public_key(public_key: [u8]) -> Option<[u8; 65]> { public_key_uncompressed<Secp256k1>(public_key) }
+
+/// The compressed form of SEC 1, which every function of this library takes, for an uncompressed public key
+/// of 65 bytes. It gives nothing for another length, for another first byte than 4, for a
+/// coordinate at or above the prime, and for a point that is not on the curve.
+pub fn secp256k1_compressed_public_key(public_key: [u8]) -> Option<[u8; 33]> { public_key_compressed<Secp256k1>(public_key) }

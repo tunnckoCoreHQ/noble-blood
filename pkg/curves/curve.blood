@@ -1,0 +1,206 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The points of a curve y^2 = x^3 + a * x + b over a prime of 256 bits, with a number of points that is a
+/// prime of 256 bits too. No function here branches on a value or picks a memory address with one,
+/// except the ones that read a point, which get public bytes.
+// @lat: [[overview#The curves#The shared code of the curves]]
+namespace noble_blood.curves
+
+/// What a curve supplies. The type that implements it names the curve and holds nothing.
+priv trait Curve {
+    /// The prime of the coordinates, the lowest limb first. It is 3 modulo 4.
+    fn coordinate_prime() -> [u64; 4];
+    /// See [[Modulus.reduce]].
+    fn reduce_coordinate(wide: [u64; 8]) -> [u64; 4];
+    /// The number of points.
+    fn order() -> [u64; 4];
+    /// See [[Modulus.reduce]].
+    fn reduce_scalar(wide: [u64; 8]) -> [u64; 4];
+    /// 1 when a signature of ECDSA over this curve must have the low `s`, else 0.
+    fn needs_low_s() -> u64;
+    /// The coordinates x and y of the generator.
+    fn generator() -> ([u64; 4], [u64; 4]);
+    /// The value x^3 + a * x + b.
+    fn y_squared(x: Modular<Coordinate<Self>>) -> Modular<Coordinate<Self>>;
+    /// The sum of every two points of the curve, also of equal, opposite, and neutral ones.
+    fn add(p: Point<Self>, q: Point<Self>) -> Point<Self>;
+    /// The point plus itself, for every point of the curve.
+    fn double(p: Point<Self>) -> Point<Self>;
+}
+
+/// The prime of the coordinates of the curve `C`.
+@derive(Copy)
+priv struct Coordinate<C> {}
+
+/// The number of points of the curve `C`, which is a prime too. The scalars are modulo this one.
+@derive(Copy)
+priv struct Order<C> {}
+
+impl<C: Curve> Modulus for Coordinate<C> {
+    @inline(always)
+    fn modulus() -> [u64; 4] { C.coordinate_prime() }
+
+    @inline(always)
+    fn reduce(wide: [u64; 8]) -> [u64; 4] { C.reduce_coordinate(wide) }
+}
+
+impl<C: Curve> Modulus for Order<C> {
+    @inline(always)
+    fn modulus() -> [u64; 4] { C.order() }
+
+    @inline(always)
+    fn reduce(wide: [u64; 8]) -> [u64; 4] { C.reduce_scalar(wide) }
+}
+
+/// The point (x / z, y / z). The neutral point has z = 0.
+priv struct Point<C> {
+    priv x: Modular<Coordinate<C>>,
+    priv y: Modular<Coordinate<C>>,
+    priv z: Modular<Coordinate<C>>,
+}
+
+priv fn point_neutral<C: Curve>() -> Point<C> {
+    Point<C> { x: modular_zero(), y: modular_one(), z: modular_zero() }
+}
+
+priv fn point_generator<C: Curve>() -> Point<C> {
+    let (x, y) = C.generator()
+    Point<C> { x: Modular<Coordinate<C>> { limbs: x }, y: Modular<Coordinate<C>> { limbs: y }, z: modular_one() }
+}
+
+priv fn point_wipe<C: Curve>(mut p: Point<C>) {
+    modular_wipe(mut p.x)
+    modular_wipe(mut p.y)
+    modular_wipe(mut p.z)
+}
+
+/// The point `p` times the secret `k`, 4 bits at a time. `p` is public. Each step reads all 16
+/// multiples, so the memory addresses do not depend on `k`.
+priv fn point_mul<C: Curve>(p: Point<C>, k: Modular<Order<C>>) -> Point<C> {
+    let multiples: Vec<Point<C>> = [point_neutral()]
+    for i in 1u64..16 {
+        let next = C.add(multiples[i - 1], p)
+        multiples.push(move next)
+    }
+
+    let picked: Point<C> = point_neutral()
+    defer point_wipe(mut picked)
+    let sum: Point<C> = point_neutral()
+    for step in 0u64..64 {
+        for _ in 0u64..4 { sum = C.double(sum) }
+
+        let digit = limbs_digit(k.limbs, 63 - step)
+        for i in 0u64..16 {
+            let wanted = std.crypto.ct_is_zero_u64(digit ^ i)
+            picked.x = modular_select(wanted, multiples[i].x, picked.x)
+            picked.y = modular_select(wanted, multiples[i].y, picked.y)
+            picked.z = modular_select(wanted, multiples[i].z, picked.z)
+        }
+        sum = C.add(sum, picked)
+    }
+    sum
+}
+
+/// The coordinates x and y. Both are zero for the neutral point.
+priv fn point_affine<C: Curve>(p: Point<C>) -> (Modular<Coordinate<C>>, Modular<Coordinate<C>>) {
+    let inverse = modular_inverse(p.z)
+    defer modular_wipe(mut inverse);
+    (modular_mul(p.x, inverse), modular_mul(p.y, inverse))
+}
+
+/// Writes the compressed form of SEC 1, section 2.3.3: 2 for an even y or 3 for an odd one, then x.
+priv fn point_compress<C: Curve>(p: Point<C>, mut out: [u8]) {
+    let (x, y) = point_affine(p)
+    out[0] = 2 | (y.limbs[0] & 1).to_u8()
+    modular_write(x, mut out, 1)
+}
+
+/// Reads the compressed form of 33 public bytes. It gives nothing for another first byte, for an x at
+/// or above the prime, and for an x with no point on the curve.
+priv fn point_decompress<C: Curve>(bytes: [u8]) -> Option<Point<C>> {
+    let (x, canonical) = modular_from_bytes<Coordinate<C>>(bytes[1..33])
+    if (bytes[0] != 2 && bytes[0] != 3) || canonical == 0 {
+        return .None
+    }
+
+    // The prime is 3 modulo 4, so the power of a quarter of the prime plus 1 is a root of every number
+    // that has one.
+    let square = C.y_squared(x)
+    let (exponent, _) = limbs_add(C.coordinate_prime(), [1, 0, 0, 0])
+    let y = modular_pow(square, limbs_half(limbs_half(exponent)))
+    if modular_equal(modular_mul(y, y), square) == 0 {
+        return .None
+    }
+
+    let odd = (bytes[0] & 1).to_u64()
+    if y.limbs[0] & 1 != odd { y = modular_negate(y) }
+    .Some(Point<C> { x, y, z: modular_one() })
+}
+
+/// The uncompressed form of SEC 1 for a compressed public key: 4, then the coordinates x and y. It gives
+/// nothing for a wrong length, and for what [[point_decompress]] refuses.
+priv fn public_key_uncompressed<C: Curve>(public_key: [u8]) -> Option<[u8; 65]> {
+    if public_key.len() != 33 {
+        return .None
+    }
+    let .Some(point) = point_decompress<C>(public_key) else { return .None }
+
+    let out = [4u8; 65]
+    modular_write(point.x, mut out, 1)
+    modular_write(point.y, mut out, 33)
+    .Some(out)
+}
+
+/// The compressed form for an uncompressed public key. It gives nothing for a wrong length, for another
+/// first byte than 4, for a coordinate at or above the prime, and for a point that is not on the curve.
+priv fn public_key_compressed<C: Curve>(public_key: [u8]) -> Option<[u8; 33]> {
+    if public_key.len() != 65 || public_key[0] != 4 {
+        return .None
+    }
+    let (x, x_canonical) = modular_from_bytes<Coordinate<C>>(public_key[1..33])
+    let (y, y_canonical) = modular_from_bytes<Coordinate<C>>(public_key[33..65])
+    if x_canonical & y_canonical & modular_equal(modular_mul(y, y), C.y_squared(x)) == 0 {
+        return .None
+    }
+
+    let out = [2 | (public_key[64] & 1); 33]
+    modular_write(x, mut out, 1)
+    .Some(out)
+}
+
+priv fn check_scalar_key<C: Curve>(bytes: [u8]) fails { noble_blood.core.Error } {
+    let valid = is_scalar_key<C>(bytes)
+    noble_blood.core.wipe_stack()
+    if !valid {
+        fail .InvalidSecretKey
+    }
+}
+
+@inline(never)
+priv fn is_scalar_key<C: Curve>(bytes: [u8]) -> bool {
+    let (d, valid) = read_scalar<C>(bytes)
+    defer modular_wipe(mut d)
+    declassify(valid)
+}
+
+/// The second value is 1 when the bytes are a number from 1 to the order minus 1, else 0.
+priv fn read_scalar<C: Curve>(bytes: [u8]) -> (Modular<Order<C>>, u64) {
+    let (scalar, canonical) = modular_from_bytes<Order<C>>(bytes)
+    let valid = canonical & (modular_is_zero(scalar) ^ 1);
+    (scalar, valid)
+}
+
+/// Writes the compressed public key of a secret scalar.
+priv fn write_scalar_public_key<C: Curve>(secret: [u8], mut out: [u8]) {
+    scalar_public_key<C>(secret, mut out)
+    noble_blood.core.wipe_stack()
+}
+
+@inline(never)
+priv fn scalar_public_key<C: Curve>(secret: [u8], mut out: [u8]) {
+    let (d, _) = read_scalar<C>(secret)
+    defer modular_wipe(mut d)
+    let point = point_mul(point_generator(), d)
+    defer point_wipe(mut point)
+    point_compress(point, mut out)
+}

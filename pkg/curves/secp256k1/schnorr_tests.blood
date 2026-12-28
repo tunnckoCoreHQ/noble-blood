@@ -75,19 +75,19 @@ test "a Schnorr signature that is not valid does not leave the signer" {
 
 /// The point of an owner whose equation holds for the signature, as if `r` and `s` were reduced. The nonce
 /// point has x = 1, and `s` is 5. Nobody knows the secret key of the owner.
-fn bip340_fitting_owner(e: Modular<Secp256k1N>) -> Secp256k1Point fails { std.Malformed } {
+fn bip340_fitting_owner(e: Modular<Order<Secp256k1>>) -> Point<Secp256k1> fails { std.Malformed } {
     let nonce_point = secp256k1_point("020000000000000000000000000000000000000000000000000000000000000001")?
-    let opposite = Secp256k1Point { x: modular_copy(nonce_point.x), y: modular_negate(nonce_point.y), z: modular_one() }
-    let s = secp256k1_scalar("0000000000000000000000000000000000000000000000000000000000000005")?
-    let sum = secp256k1_add(secp256k1_mul(secp256k1_generator(), s), opposite)
-    let (x, y) = secp256k1_affine(secp256k1_mul(sum, modular_inverse(e)))
-    Secp256k1Point { x, y, z: modular_one() }
+    let opposite = Point<Secp256k1> { x: modular_copy(nonce_point.x), y: modular_negate(nonce_point.y), z: modular_one() }
+    let s = test_scalar<Secp256k1>("0000000000000000000000000000000000000000000000000000000000000005")?
+    let sum = Secp256k1.add(point_mul(point_generator<Secp256k1>(), s), opposite)
+    let (x, y) = point_affine(point_mul(sum, modular_inverse(e)))
+    Point<Secp256k1> { x, y, z: modular_one() }
 }
 
 /// Such a signature for a known public key is not public, so the test vectors do not show these two
 /// checks alone.
 test "a Schnorr signature with a number that is not reduced is refused, also when the equation holds" {
-    let e = secp256k1_scalar("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+    let e = test_scalar<Secp256k1>("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
     let owner = bip340_fitting_owner(e)?
 
     // The first line has r = 1 and s = 5. The others add the prime of the curve to r, or its order to s.
@@ -105,7 +105,7 @@ test "a Schnorr signature with a number that is not reduced is refused, also whe
 test "the check of the Schnorr signer refuses a wrong nonce, key, public key, message, r, and s" {
     let (messages, odd, even) = ([[1u8, 2, 3], [1u8, 2, 4], [1u8, 2, 5], [1u8, 2, 6]], 0u64, 0u64)
     let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
-    let (d, _) = secp256k1_read_scalar(secret.view_of())
+    let (d, _) = read_scalar<Secp256k1>(secret.view_of())
 
     for message in messages {
         for (wrong, sound) in [
@@ -147,7 +147,7 @@ test "the check of the Schnorr signer refuses a wrong nonce, key, public key, me
 
 test "the check of the Schnorr signer makes the nonce from the same randomness" {
     let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
-    let (d, _) = secp256k1_read_scalar(secret.view_of())
+    let (d, _) = read_scalar<Secp256k1>(secret.view_of())
     let (key, owner) = bip340_even_y(d)
     let (k, _) = bip340_even_y(bip340_nonce(key, owner, [1, 2, 3], [5u8; 32]))
     let signature = [0u8; 64]

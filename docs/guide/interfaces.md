@@ -6,7 +6,7 @@ description: How to write code that works with any algorithm, and how to add one
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble_blood.core` has one interface for each kind of algorithm: hashes, signatures, ciphers, and key encapsulation. You pick the algorithm as a type, so the same code works with any of them. The package [noble_blood.hashes](hashes.md) has hashes, [noble_blood.curves](curves.md) has signatures, [noble_blood.ciphers](ciphers.md) has ciphers, [noble_blood.pq](post-quantum.md) has key encapsulation and signatures, and you can supply an algorithm of your own.
+The package `noble_blood.core` has one interface for each kind of algorithm: hashes, signatures, ciphers, key agreement, and key encapsulation. You pick the algorithm as a type, so the same code works with any of them. The package [noble_blood.hashes](hashes.md) has hashes, [noble_blood.curves](curves.md) has signatures and key agreement, [noble_blood.ciphers](ciphers.md) has ciphers, [noble_blood.pq](post-quantum.md) has key encapsulation and signatures, and you can supply an algorithm of your own.
 
 ## Hash
 
@@ -57,7 +57,7 @@ Your own implementation of an algorithm wipes with the functions of `noble_blood
 | `wipe(mut values)` | Overwrites the values of a slice with zeros |
 | `wipe_stack()` | Overwrites the part of the stack that the function before it used. That function needs `@inline(never)`. |
 
-Making a key needs the trait `Keyed`, and using it needs another one, such as `Signer`, `Aead`, or `Kem`. So code that does both asks for `S: noble_blood.core.Keyed + noble_blood.core.Signer`. With two traits, Blood wants the name of the trait in a call of a method, such as `noble_blood.core.Keyed.secret_key_len<S>()` and not `S.secret_key_len()`.
+Making a key needs the trait `Keyed`, and using it needs another one, such as `Signer`, `Aead`, `KeyAgreement`, or `Kem`. So code that does both asks for `S: noble_blood.core.Keyed + noble_blood.core.Signer`. With two traits, Blood wants the name of the trait in a call of a method, such as `noble_blood.core.Keyed.secret_key_len<S>()` and not `S.secret_key_len()`.
 
 An algorithm supplies the methods of the trait `Keyed`:
 
@@ -137,6 +137,37 @@ An algorithm supplies the methods of the traits `Keyed` and `Aead`:
 | `max_message_len()` | The most bytes of one message |
 | `write_ciphertext(key, nonce, extra_data, message, mut out)` | Writes the encrypted message and then the tag |
 | `write_message(key, nonce, extra_data, ciphertext, mut out)` | Writes the message and gives true. For a wrong tag it gives false, and leaves nothing of the message in `out`. |
+
+Call the functions and not these methods, because the functions check the lengths first.
+
+## Key agreement
+
+Two sides agree on a secret. Each has a key pair, and sends its public key to the other one.
+
+| Function | What it does |
+| --- | --- |
+| `agreement_public_key(key)` | The public key of a secret key |
+| `agree(key, public_key)` | The shared secret of your secret key and the public key of the other side |
+
+Both sides get the same `SharedSecret`. **It is not a key.** Its bits are not evenly random, so derive a key from it with [hkdf](hashes.md#hkdf):
+
+```rust
+pub fn session_key<A: noble_blood.core.KeyAgreement>(key: noble_blood.core.SecretKey<A>, their_public_key: [u8], info: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+    let secret = noble_blood.core.agree(key, their_public_key)?
+    defer secret.wipe()
+    noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>([], secret.expose_bytes(), info, 32)?
+}
+```
+
+The page [Curves](curves.md#key-agreement) says what belongs into `info`, and which public keys are refused. The type `SharedSecret` must end in `wipe()` on every path, as in the next section.
+
+An algorithm supplies the methods of the traits `Keyed` and `KeyAgreement`:
+
+| Method | What it does |
+| --- | --- |
+| `public_key_len()`, `shared_secret_len()` | The lengths of the formats |
+| `write_public_key(key, mut out)` | Writes the public key |
+| `write_shared_secret(key, public_key, mut out)` | Writes the shared secret, or fails with `InvalidPublicKey` |
 
 Call the functions and not these methods, because the functions check the lengths first.
 

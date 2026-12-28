@@ -1,12 +1,22 @@
 ---
-description: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1, their formats, and which signatures and keys they refuse
+description: Ed25519, ECDSA over P-256 and secp256k1 with public key recovery, Schnorr, and key agreement with X25519 and ECDH, their formats, and which signatures and keys they refuse
+search:
+  keywords: [Ed25519, X25519, Curve25519, EdDSA, P-256, secp256r1, prime256v1, ES256, WebAuthn, passkey, JWT, JWK, secp256k1, ES256K, Bitcoin, Ethereum, ECDSA, ECDH, Schnorr, BIP 340, Taproot, Diffie-Hellman]
 ---
 
 # Curves
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble_blood.curves` has signatures over elliptic curves. Each algorithm is a type for the functions of [noble_blood.core](interfaces.md#signatures).
+The package `noble_blood.curves` has signatures and key agreement over elliptic curves. Each algorithm is a type for the functions of [noble_blood.core](interfaces.md).
+
+| Type | What it is |
+| --- | --- |
+| `Ed25519` | [Signatures](#ed25519) |
+| `P256Ecdsa`, `P256EcdsaDigest` | [Signatures](#ecdsa-over-p-256), as in JWT with `ES256`, in WebAuthn, and in TLS |
+| `Secp256k1Ecdsa`, `Secp256k1EcdsaDigest` | [Signatures](#ecdsa-over-secp256k1), as in Bitcoin and Ethereum |
+| `Secp256k1Schnorr` | [Signatures](#schnorr-over-secp256k1), as in Taproot |
+| `X25519`, `P256Ecdh`, `Secp256k1Ecdh` | [Key agreement](#key-agreement) |
 
 ## Ed25519
 
@@ -48,6 +58,48 @@ One odd signature is valid: `R` can be the neutral point when the equation holds
 
 A later version refuses and accepts the same. The tests hold it to that with every test vector of [Wycheproof](https://github.com/C2SP/wycheproof) and [ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck). Wycheproof calls 29 of its 210 vectors "acceptable", because the RFC leaves the choice open. All 29 have a public key of small or mixed order, and `verify` refuses them.
 
+## ECDSA over P-256
+
+ECDSA of [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) over the curve P-256, which is also called secp256r1 and prime256v1. It has two types, and they differ only in what they sign:
+
+| Type | Message |
+| --- | --- |
+| `noble_blood.curves.P256Ecdsa` | Any bytes. It signs their SHA-256, as `ES256` does. |
+| `noble_blood.curves.P256EcdsaDigest` | A digest of 32 bytes that you made, with any hash. `sign` fails with `WrongLength` for another length, and `verify` is false. |
+
+The formats are the ones of [ECDSA over secp256k1](#ecdsa-over-secp256k1): a secret key of 32 bytes, a compressed public key of 33, a signature of 64 with `r` and then `s`, and 32 bytes of extra randomness. The nonce, the check of a new signature, and its limits are the same too.
+
+WebAuthn and JWK have the coordinates `x` and `y` of a public key. This function checks a signature with them:
+
+```rust
+pub fn is_signed_by_passkey(x: [u8], y: [u8], message: [u8], signature: [u8]) -> bool {
+    let uncompressed: Vec<u8> = [4u8]
+    for byte in x { uncompressed.push(byte) }
+    for byte in y { uncompressed.push(byte) }
+
+    let .Some(public_key) = noble_blood.curves.p256_compressed_public_key(uncompressed.view_of()) else { return false }
+    noble_blood.core.verify<noble_blood.curves.P256Ecdsa>(public_key, message, signature)
+}
+```
+
+JWT has the 64 bytes of a signature that this library takes. WebAuthn and TLS send a signature in DER, which this library does not read. Take the two numbers out first, and fill each with zeros in front to 32 bytes.
+
+### One signature has two valid forms
+
+For each signature `(r, s)`, the pair `(r, -s)` fits the same message. **Over P-256, `verify` accepts both.** Software for JWT, WebAuthn, and TLS makes signatures with a high `s`, and to refuse them would refuse about half of all valid ones. The function `sign` gives `s` as RFC 6979 computes it, high or low.
+
+So anybody can change a valid signature into the other valid one, without the secret key. The message stays the same. Never use a signature as the name of a message, or to find out whether you saw a message before. Use the digest of the message for that.
+
+### What verify refuses over P-256
+
+- **The number `r` or `s` is zero, or not below the order of the curve.**
+- **The public key is not in the compressed form.** [Two functions](#the-forms-of-a-public-key) change the form.
+- **The coordinate `x` of the public key is not below the prime of the curve.**
+- **The public key is not on the curve.**
+- **The digest does not have 32 bytes,** for `P256EcdsaDigest`.
+
+A later version refuses and accepts the same. The tests hold it to that with test vectors of [Wycheproof](https://github.com/C2SP/wycheproof) and NIST.
+
 ## ECDSA over secp256k1
 
 ECDSA of [SEC 1](https://www.secg.org/sec1-v2.pdf) over the curve secp256k1, which Bitcoin and Ethereum use. It has two types, and they differ only in what they sign:
@@ -88,13 +140,13 @@ A signature does not hide which digest it is for. With `Secp256k1EcdsaDigest`, a
 
 ### What verify refuses
 
-For each signature `(r, s)`, the pair `(r, -s)` fits the same message. So anybody could change a valid signature into another valid one. As in Bitcoin, only the low `s` counts here, and `sign` always gives that one.
+For each signature `(r, s)`, the pair `(r, -s)` fits the same message. So anybody could change a valid signature into another valid one. As in Bitcoin, only the low `s` counts here, unlike over P-256, and `sign` always gives that one.
 
 The function `verify` gives false in each of these cases:
 
 - **The number `s` is high.** It must be at most half of the order of the curve. Other libraries may give a high one: replace `s` with the order minus `s` first.
 - **The number `r` or `s` is zero, or not below the order of the curve.**
-- **The public key is not in the compressed form.** The first byte must be `2` or `3`, and the length 33. The form with 65 bytes is refused.
+- **The public key is not in the compressed form.** The first byte must be `2` or `3`, and the length 33. The form with 65 bytes is refused, and [a function](#the-forms-of-a-public-key) changes it.
 - **The coordinate `x` of the public key is not below the prime of the curve.** So a point has only one form.
 - **The public key is not on the curve.** No point has this `x`.
 - **The digest does not have 32 bytes,** for `Secp256k1EcdsaDigest`.
@@ -152,9 +204,7 @@ The function `recover_public_key` gives nothing in each of these cases, and it n
 
 ### Make an Ethereum address
 
-The function `noble_blood.curves.secp256k1_uncompressed_public_key` takes a public key of 33 bytes and gives the uncompressed form of SEC 1. It has 65 bytes: `4`, then the coordinates `x` and `y`. It gives nothing for a public key that `verify` refuses.
-
-An address of Ethereum is the last 20 bytes of the Keccak-256 of both coordinates, without the `4` in front. This example calls [noble_blood.hashes](hashes.md), so it needs a `Dep` for that package too:
+An address of Ethereum is the last 20 bytes of the Keccak-256 of both coordinates, without the `4` in front of the [uncompressed form](#the-forms-of-a-public-key). This example calls [noble_blood.hashes](hashes.md), so it needs a `Dep` for that package too:
 
 ```rust
 pub fn ethereum_address(public_key: [u8]) -> Option<[u8; 20]> {
@@ -218,3 +268,62 @@ BIP 340 says for every input whether it is valid, and `verify` follows it. It gi
 - **The length is wrong.** A public key with 33 or 65 bytes is refused.
 
 A later version refuses and accepts the same. The tests hold it to that with every test vector of BIP 340.
+
+## Key agreement
+
+Two sides with a key pair each get the same shared secret. Each one needs only its own secret key and the public key of the other one.
+
+| Type | Secret key | Public key | Specification |
+| --- | --- | --- | --- |
+| `noble_blood.curves.X25519` | 32 bytes | 32 bytes | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) |
+| `noble_blood.curves.P256Ecdh` | 32 bytes | 33 bytes, compressed | [SEC 1](https://www.secg.org/sec1-v2.pdf), section 3.3.1 |
+| `noble_blood.curves.Secp256k1Ecdh` | 32 bytes | 33 bytes, compressed | [SEC 1](https://www.secg.org/sec1-v2.pdf), section 3.3.1 |
+
+The shared secret has 32 bytes. Over P-256 and secp256k1 it is the coordinate `x` of the common point, without a hash. Some libraries hash it, such as libsecp256k1, and then the results differ.
+
+Use `X25519` when you are free to choose. The other two are for protocols that ask for them. None of the three holds against a large quantum computer. For that, see [Post-quantum](post-quantum.md).
+
+### Derive a key from the shared secret
+
+**The shared secret is not a key.** Its bits are not evenly random, and the same two key pairs always give the same one. Always give it to [hkdf](hashes.md#hkdf) first, and use the result as the key:
+
+```rust
+pub fn session_cipher(key: noble_blood.core.SecretKey<noble_blood.curves.X25519>, their_public_key: [u8], sender: [u8], receiver: [u8]) -> noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305> fails { noble_blood.core.Error } {
+    let secret = noble_blood.core.agree(key, their_public_key)?
+    defer secret.wipe()
+
+    let label: [u8] = "my app, session, version 1"
+    let info = label.to_vec()
+    for byte in sender { info.push(byte) }
+    for byte in receiver { info.push(byte) }
+    let bytes = noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>([], secret.expose_bytes(), info.view_of(), 32)?
+    noble_blood.core.SecretKey.from_mut<noble_blood.ciphers.XChaCha20Poly1305>(mut bytes.view_of_mut())?
+}
+```
+
+Here `sender` and `receiver` are the public keys of the two sides, and both sides pass them in the same order. They belong into `info`, because more than one public key can give the same shared secret.
+
+Nothing here proves who made a public key. Somebody between the two sides can replace both, and read everything. So get the public key over a way that you trust, or check a signature over it. Make a new key pair for each session, so that a key that leaks later does not open an old session.
+
+### What agree refuses
+
+The function `agree` fails with `WrongLength` for another length, and with `InvalidPublicKey` in each of these cases:
+
+- **X25519: the public key gives zero for every secret key.** These are the few points of small order, and no honest side sends one. RFC 7748 leaves this check to the caller, so another library can give 32 zero bytes. Every other 32 bytes are accepted, as the RFC says, also a number that is not below `2^255 - 19`.
+- **ECDH: the public key is not in the compressed form, not below the prime, or not on the curve.** Without this check, a chosen wrong point can tell an attacker a part of the secret key.
+- **ECDH: the common point is the neutral point.** No valid secret key gives it.
+
+Over P-256, a shared secret of 32 zero bytes is valid, because a point with `x = 0` exists. Nobody meets it by chance.
+
+A new shared secret is not checked, as a new signature is. When the computer makes an error, the two sides have different keys, and the first message does not decrypt.
+
+## The forms of a public key
+
+Over P-256 and secp256k1, every function here takes and gives a public key in the compressed form of SEC 1. It has 33 bytes: `2` for an even `y` or `3` for an odd one, then the coordinate `x`. The uncompressed form has 65: `4`, then `x` and `y`. WebAuthn, JWK, TLS, and Ethereum use both coordinates.
+
+| Function | Takes | Gives |
+| --- | --- | --- |
+| `p256_compressed_public_key`, `secp256k1_compressed_public_key` | 65 bytes | 33 bytes, or nothing |
+| `p256_uncompressed_public_key`, `secp256k1_uncompressed_public_key` | 33 bytes | 65 bytes, or nothing |
+
+They are in `noble_blood.curves`. They give nothing for another length, for another first byte, for a coordinate that is not below the prime, and for a point that is not on the curve. So a result is always a valid public key.

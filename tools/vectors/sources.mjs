@@ -79,8 +79,69 @@ function kemVector(algorithm, { secret, publicKey, randomness, ciphertext, share
   return { algorithm, calls };
 }
 
-const expandedKey = "a secret key in the expanded form, without its seed";
 const invalidPublicKey = "!Error.InvalidPublicKey";
+const otherCurve = "a curve that we do not have";
+
+const compressed = (uncompressed) => (/[13579bdf]$/i.test(uncompressed) ? "03" : "02") + lower(uncompressed.slice(2, 66));
+
+// The hashes that a source signs with, by all of its names for them. SEC 1 takes the first 32 bytes of a
+// longer digest. A shorter one is the same number with zeros in front.
+function digestFor(name, message) {
+  const hash = {
+    "SHA-512224": "sha512-224", "SHA2-512/224": "sha512-224", "SHA-512256": "sha512-256", "SHA2-512/256": "sha512-256",
+    "SHAKE-128": "shake128", "SHAKE-256": "shake256",
+  }[name] ?? lower(name).replace(/^sha2?-/, "sha").replace("_", "-");
+  const options = { shake128: { outputLength: 32 }, shake256: { outputLength: 64 } }[hash];
+  return createHash(hash, options).update(message, "hex").digest("hex").slice(0, 64).padStart(64, "0");
+}
+
+const isSha256 = (name) => ["SHA-256", "SHA2-256", "sha256"].includes(name);
+
+// A signature of ECDSA over P-256 with any hash, and the two forms of its public key.
+function p256Vector(hash, message, x, y, r, s, valid) {
+  const uncompressed = lower(`04${x}${y}`);
+  const vector = isSha256(hash)
+    ? verifyVector("ECDSA-P-256", "ECDSA-P-256", compressed(uncompressed), message, r + s, valid)
+    : verifyVector("ECDSA-P-256", "ECDSA-P-256-digest", compressed(uncompressed), digestFor(hash, message), r + s, valid);
+  vector.calls.push(publicKeyCall("P-256", uncompressed, true));
+  return vector;
+}
+
+// The nonce of RFC 6979 comes from the hash that signs. Ours is always SHA-256, so only there we can make the signature.
+function p256SignVector(hash, secret, message, x, y, r, s) {
+  const vector = p256Vector(hash, message, x, y, r, s, true);
+  if (isSha256(hash)) {
+    vector.calls.push(...signVector("ECDSA-P-256", "ECDSA-P-256", secret, compressed(`04${x}${y}`), message, undefined, r + s).calls);
+  }
+  return vector;
+}
+
+function p256KeyVector(secret, x, y) {
+  return { algorithm: "ECDSA-P-256", calls: [[`public_key ECDSA-P-256 ${hex(secret)}`, compressed(`04${x}${y}`)], publicKeyCall("P-256", lower(`04${x}${y}`), true)] };
+}
+
+function publicKeyCall(curve, uncompressed, valid) {
+  return [`compressed ${curve} ${hex(uncompressed)}`, valid ? compressed(uncompressed) : "none"];
+}
+
+// A key agreement over one of the two curves, with a public key in one of the forms of SEC 1.
+function ecdhVector(curve, secret, publicKey, shared) {
+  const algorithm = `ECDH-${curve}`;
+  const agree = (key, want) => [`agree ${algorithm} ${hex(secret)} ${hex(key)}`, want];
+  if (publicKey.length === 66) {
+    return { algorithm, calls: [agree(publicKey, shared ?? invalidPublicKey)] };
+  }
+  const calls = [publicKeyCall(curve, publicKey, shared !== undefined)];
+  calls.push(shared === undefined ? agree(publicKey, wrongLength) : agree(compressed(publicKey), lower(shared)));
+  return { algorithm, calls };
+}
+
+// A public key that gives zero is refused.
+function x25519Vector(secret, publicKey, shared) {
+  return { algorithm: "X25519", calls: [[`agree X25519 ${hex(secret)} ${hex(publicKey)}`, /^0+$/.test(shared) ? invalidPublicKey : lower(shared)]] };
+}
+
+const expandedKey = "a secret key in the expanded form, without its seed";
 
 // The blocks `Name = value` of the files of NIST and the Keccak team. A line `[Name = value]` holds for all blocks after it.
 function* responses(text) {
@@ -132,6 +193,8 @@ async function* cavpVectors() {
     yield hash ? hmacVector(hash, v.Key, v.Msg, v.Mac) : { algorithm: "HMAC", leftOut: "a hash that we do not have" };
   }
 
+  yield* cavpCurveVectors();
+
   const gcm = await download(`${cavp}/mac/gcmtestvectors.zip`, "sha256-f9fc479e134cde2980b3bb7cddbcb567b2cd96fd753835243ed067699f26a023");
   for (const size of ["128", "192", "256"]) {
     for (const file of [`gcmEncryptExtIV${size}.rsp`, `gcmDecrypt${size}.rsp`]) {
@@ -139,6 +202,47 @@ async function* cavpVectors() {
         yield gcmVector(file.startsWith("gcmEncrypt"), size, v.IVlen, v.Taglen, v.Key, v.IV, v.AAD, v.CT + v.Tag, "FAIL" in v ? undefined : v.PT);
       }
     }
+  }
+}
+
+// The files name the curve and the hash of a group in a line such as `[P-256,SHA-256]`.
+const withCurves = (text) => text.replace(/^\[([PBK]-\d+)(?:,(SHA-\d+))?\]/gm, (_, curve, hash) => `[curve = ${curve}]\n[hash = ${hash ?? ""}]`);
+
+// A number that is too large has 65 digits in these files.
+const wholeBytes = (digits) => digits.padStart(digits.length + (digits.length % 2), "0");
+
+async function* cavpCurveVectors() {
+  const dss = await download(`${cavp}/dss/186-4ecdsatestvectors.zip`, "sha256-fe47cc92b4cee418236125c9ffbcd9bb01c8c34e74a4ba195d954bcb72824752");
+  const read = (name) => responses(withCurves(unzip(dss, `186-4ecdsatestvectors/${name}.rsp`)));
+  for (const name of ["KeyPair", "PKV", "SigGen", "SigGen_TruncatedSHAs", "SigVer", "SigVer_TruncatedSHAs"]) {
+    for (const v of read(name)) {
+      if (!v.Qx) {
+        continue;
+      }
+      if (v.curve !== "P-256") {
+        yield { algorithm: "ECDSA", leftOut: otherCurve };
+      } else if (name === "KeyPair") {
+        yield p256KeyVector(v.d, v.Qx, v.Qy);
+      } else if (name === "PKV") {
+        yield { algorithm: "ECDSA-P-256", calls: [publicKeyCall("P-256", `04${wholeBytes(v.Qx)}${wholeBytes(v.Qy)}`, v.Result.startsWith("P"))] };
+      } else {
+        yield p256Vector(v.hash, v.Msg, v.Qx, v.Qy, v.R, v.S, !v.Result?.startsWith("F"));
+      }
+    }
+  }
+
+  const ecdh = await download(`${cavp}/components/ecccdhtestvectors.zip`, "sha256-5fff092551f2d72e89a3d9362711878708f9a14b502f0dfae819649105b0ea39");
+  for (const v of responses(withCurves(unzip(ecdh, "KAS_ECC_CDH_PrimitiveTest.txt")))) {
+    if (!v.ZIUT) {
+      continue;
+    }
+    if (v.curve !== "P-256") {
+      yield { algorithm: "ECDH", leftOut: otherCurve };
+      continue;
+    }
+    const vector = ecdhVector("P-256", v.dIUT, `04${v.QCAVSx}${v.QCAVSy}`, v.ZIUT);
+    vector.calls.push([`agreement_public_key ECDH-P-256 ${v.dIUT}`, compressed(`04${v.QIUTx}${v.QIUTy}`)]);
+    yield vector;
   }
 }
 
@@ -217,6 +321,48 @@ async function* acvpVectors() {
           yield signVector("Ed25519", "Ed25519", g.d, g.q, t.message, undefined, t.signature);
         } else {
           yield verifyVector("Ed25519", "Ed25519", t.q, t.message, t.signature, t.testPassed);
+        }
+      }
+    }
+  }
+
+  for (const name of ["ECDSA-KeyGen-1.0", "ECDSA-KeyGen-FIPS186-5", "ECDSA-KeyVer-1.0", "ECDSA-KeyVer-FIPS186-5", "ECDSA-SigGen-1.0", "ECDSA-SigGen-FIPS186-5", "ECDSA-SigVer-1.0", "ECDSA-SigVer-FIPS186-5", "DetECDSA-SigGen-FIPS186-5"]) {
+    for (const g of await read(name)) {
+      for (const t of g.tests) {
+        if (g.curve !== "P-256") {
+          yield { algorithm: "ECDSA", leftOut: otherCurve };
+        } else if (g.conformance) {
+          // SP 800-106 mixes random bytes into the message, and adds one bit at its end.
+          yield { algorithm: "ECDSA-P-256", leftOut: "a message that ends inside of a byte" };
+        } else if (name.includes("KeyGen")) {
+          yield p256KeyVector(t.d, t.qx, t.qy);
+        } else if (name.includes("KeyVer")) {
+          yield { algorithm: "ECDSA-P-256", calls: [publicKeyCall("P-256", `04${t.qx}${t.qy}`, t.testPassed)] };
+        } else if (name.includes("SigVer")) {
+          yield p256Vector(g.hashAlg, t.message, t.qx, t.qy, t.r, t.s, t.testPassed);
+        } else if (name.startsWith("Det")) {
+          yield p256SignVector(g.hashAlg, g.d, t.message, g.qx, g.qy, t.r, t.s);
+        } else {
+          yield p256Vector(g.hashAlg, t.message, g.qx, g.qy, t.r, t.s, true);
+        }
+      }
+    }
+  }
+
+  for (const part of ["keyGen", "keyVer", "SSC"]) {
+    for (const { curve, tests } of await read(`XECDH-${part}-RFC7748`)) {
+      for (const t of tests) {
+        if (curve !== "Curve25519") {
+          yield { algorithm: "X448", leftOut: "X448" };
+        } else if (part === "keyGen") {
+          yield { algorithm: "X25519", calls: [[`agreement_public_key X25519 ${hex(t.privateKey)}`, lower(t.publicKey)]] };
+        } else if (part === "keyVer") {
+          // Only the length can be wrong here.
+          yield { algorithm: "X25519", calls: [[`agree X25519 ${hex(t.privateKey)} ${hex(t.publicKey)}`, (result) => (t.testPassed ? !refused(result) : wrongLength(result))]] };
+        } else {
+          const vector = x25519Vector(t.privateIut, t.publicServer, t.z);
+          vector.calls.push([`agreement_public_key X25519 ${hex(t.privateIut)}`, lower(t.publicIut)]);
+          yield vector;
         }
       }
     }
@@ -319,7 +465,26 @@ async function* wycheproofVectors() {
 
   for (const file of ["sha256", "sha256_bitcoin", "sha256_p1363", "sha512", "sha512_p1363", "sha3_256", "sha3_512", "shake128", "shake128_p1363", "shake256", "shake256_p1363"]) {
     for (const t of await read(`ecdsa_secp256k1_${file}`)) {
-      yield ecdsaVector(file, t);
+      yield ecdsaVector("secp256k1", file, t);
+    }
+  }
+  for (const file of ["sha256", "sha256_p1363", "sha512", "sha512_p1363", "sha3_256", "sha3_512", "shake128", "shake128_p1363"]) {
+    for (const t of await read(`ecdsa_secp256r1_${file}`)) {
+      yield ecdsaVector("P-256", file, t);
+    }
+  }
+
+  // The same agreements in several formats of a key. An "acceptable" one is a compressed point, or has a mistake in its ASN.1.
+  for (const [curve, files] of [["P-256", ["secp256r1_ecpoint", "secp256r1", "secp256r1_pem", "secp256r1_webcrypto"]], ["secp256k1", ["secp256k1", "secp256k1_webcrypto"]]]) {
+    for (const file of files) {
+      for (const t of await read(`ecdh_${file}`)) {
+        yield wycheproofEcdh(curve, t);
+      }
+    }
+  }
+  for (const file of ["x25519", "x25519_asn", "x25519_pem", "x25519_jwk"]) {
+    for (const t of await read(file)) {
+      yield wycheproofX25519(t);
     }
   }
 
@@ -368,29 +533,83 @@ function aeadVector(algorithm, t) {
 
 const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
-// A valid signature with a high `s` is refused, as in Bitcoin.
-function ecdsaVector(file, t) {
+const base64url = (text) => Buffer.from(text, "base64url").toString("hex");
+const fromPem = (text) => Buffer.from(text.replace(/-----.*-----/g, ""), "base64").toString("hex");
+const foreignKey = "a public key of another algorithm, or in malformed ASN.1 or JWK";
+
+function leftOutKey(algorithm, t) {
+  if (t.result === "valid") {
+    throw new Error(`the script cannot read the valid key agreement ${t.tcId} of ${algorithm}`);
+  }
+  return { algorithm, leftOut: foreignKey };
+}
+
+// The start of a public key in ASN.1 for a point, by the length of the point.
+const pointHeaders = {
+  "P-256": { 130: "3059301306072a8648ce3d020106082a8648ce3d030107034200", 66: "3039301306072a8648ce3d020106082a8648ce3d030107032200" },
+  secp256k1: { 130: "3056301006072a8648ce3d020106052b8104000a034200", 66: "3036301006072a8648ce3d020106052b8104000a032200" },
+};
+
+function wycheproofEcdh(curve, t) {
+  const secret = (number) => number.replace(/^0+/, "").padStart(64, "0");
+  // Where only the ASN.1 or the PEM has a mistake, its start is another one. So with the right start, the point is the wrong part.
+  const shared = t.result === "invalid" || t.flags.some((flag) => ["InvalidAsn", "InvalidPem"].includes(flag)) ? undefined : t.shared;
+  if (t.group.encoding === "ecpoint") {
+    return ecdhVector(curve, secret(t.private), t.public, shared);
+  }
+  if (t.group.encoding === "webcrypto") {
+    const { crv, x, y } = t.public;
+    return crv === { "P-256": "P-256", secp256k1: "P-256K" }[curve] && x && y
+      ? ecdhVector(curve, secret(base64url(t.private.d)), `04${base64url(x)}${base64url(y)}`, shared)
+      : leftOutKey(`ECDH-${curve}`, t);
+  }
+
+  const pem = t.group.encoding === "pem";
+  const key = pem ? fromPem(t.public) : t.public;
+  const [length] = Object.entries(pointHeaders[curve]).find(([length, header]) => key.startsWith(header) && key.length === header.length + Number(length)) ?? [];
+  return length
+    ? ecdhVector(curve, secret(pem ? fromPem(t.private).match(/0201010420([0-9a-f]{64})/)[1] : t.private), key.slice(-length), shared)
+    : leftOutKey(`ECDH-${curve}`, t);
+}
+
+// All that are not "invalid" have a shared secret in the file, also the 254 "acceptable" ones.
+function wycheproofX25519(t) {
+  const [keyHeader, secretHeader] = ["302a300506032b656e032100", "302e020100300506032b656e04220420"];
+  const { type } = t.group;
+  if (type === "XdhComp") {
+    return x25519Vector(t.private, t.public, t.shared);
+  }
+  if (type === "XdhJwkComp") {
+    return t.public.kty === "OKP" && t.public.crv === "X25519" && t.public.x
+      ? x25519Vector(base64url(t.private.d), base64url(t.public.x), t.shared)
+      : leftOutKey("X25519", t);
+  }
+  const [key, secret] = type === "XdhPemComp" ? [fromPem(t.public), fromPem(t.private)] : [t.public, t.private];
+  return key.startsWith(keyHeader) && key.length === 88 && secret.startsWith(secretHeader) && secret.length === 96
+    ? x25519Vector(secret.slice(-64), key.slice(-64), t.shared)
+    : leftOutKey("X25519", t);
+}
+
+// A valid signature with a high `s` is refused for secp256k1, as in Bitcoin, and accepted for P-256.
+function ecdsaVector(curve, file, t) {
+  const algorithm = { secp256k1: "ECDSA", "P-256": "ECDSA-P-256" }[curve];
   const [, hash] = file.match(/^(sha3_\d+|sha\d+|shake\d+)/);
   const signature = file.endsWith("p1363") ? t.sig : fromDer(t.sig);
   if (signature === undefined) {
     if (t.result === "valid") {
       throw new Error(`the script cannot read the valid signature ${t.tcId} of ${file}`);
     }
-    return { algorithm: "ECDSA", leftOut: "an invalid signature in malformed DER, or with a number above 32 bytes" };
+    return { algorithm, leftOut: "an invalid signature in malformed DER, or with a number above 32 bytes" };
   }
 
   const { uncompressed } = t.group.publicKey;
-  const publicKey = (/[13579bdf]$/.test(uncompressed) ? "03" : "02") + uncompressed.slice(2, 66);
-  const high = signature.length === 128 && BigInt(`0x${signature.slice(64)}`) > order / 2n;
+  const publicKey = compressed(uncompressed);
+  const high = curve === "secp256k1" && signature.length === 128 && BigInt(`0x${signature.slice(64)}`) > order / 2n;
   const valid = t.result === "valid" && !high;
   if (hash === "sha256") {
-    return verifyVector("ECDSA", "ECDSA", publicKey, t.msg, signature, valid);
+    return verifyVector(algorithm, algorithm, publicKey, t.msg, signature, valid);
   }
-
-  // SEC 1 takes the first 32 bytes of a longer digest.
-  const options = { shake128: { outputLength: 32 }, shake256: { outputLength: 64 } }[hash];
-  const digest = createHash(hash.replace("_", "-"), options).update(t.msg, "hex").digest("hex").slice(0, 64);
-  return verifyVector("ECDSA", "ECDSA-digest", publicKey, digest, signature, valid);
+  return verifyVector(algorithm, `${algorithm}-digest`, publicKey, digestFor(hash, t.msg), signature, valid);
 }
 
 // `r || s` from strict DER, or nothing when it is no DER or a number does not fit into 32 bytes.
@@ -498,6 +717,20 @@ async function* rfcVectors() {
       : { algorithm: "HKDF", leftOut: "a hash that we do not have" };
   }
 
+  const rfc6979 = await readRfc("https://www.rfc-editor.org/rfc/rfc6979.txt", "sha256-456e8f17558fdbd206f968b96fc6f1b4a71ea331ab30ad17f711ab3adaa7d701");
+  for (const part of section(rfc6979, /\nA\.2\.  .*\n/, /\nA\.3\.  /).split(/\nA\.2\.\d+\.  /).slice(1)) {
+    const field = (text, name) => text.match(new RegExp(`\\n +${name} = ([0-9A-F]+)`))[1];
+    for (const [text, hash, message] of part.matchAll(/With (SHA-\d+), message = "(\w+)":\n.*\n.*\n.*/g)) {
+      if (!part.startsWith("ECDSA, 256 Bits (Prime Field)")) {
+        yield { algorithm: "ECDSA", leftOut: part.startsWith("DSA") ? "DSA" : otherCurve };
+        continue;
+      }
+      yield p256SignVector(hash, field(part, "x"), Buffer.from(message).toString("hex"), field(part, "Ux"), field(part, "Uy"), field(text, "r"), field(text, "s"));
+    }
+  }
+
+  yield* rfc7748Vectors();
+
   const rfc8032 = await readRfc("https://www.rfc-editor.org/rfc/rfc8032.txt", "sha256-ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3");
   for (const part of section(rfc8032, /\n7\. .*\n/, /\n8\. /).split(/ALGORITHM:\n/).slice(1)) {
     const algorithm = part.trim().split("\n")[0];
@@ -512,6 +745,31 @@ async function* rfcVectors() {
   yield printedCipher("ChaCha20-Poly1305", example, "Key", nonce, "AAD", "Tag");
   const appendix = section(rfc8439, /\nA\.5\. .*\n/, /\nAppendix B/);
   yield printedCipher("ChaCha20-Poly1305", appendix, "The ChaCha20 Key", bytesBelow(appendix, "The nonce"), "The AAD", "Received Tag");
+}
+
+async function* rfc7748Vectors() {
+  const text = await readRfc("https://www.rfc-editor.org/rfc/rfc7748.txt", "sha256-279ca0ecc5e92e2962e27b846986aeb74729d9dd34bd4a04a362f80dcb596ad3");
+  const x25519 = section(text, /\n   X25519:\n\n   Input/, /\n   X448:\n/);
+  for (const part of `Input${x25519}`.split(/(?=Input scalar:)/)) {
+    const bytes = (title) => part.match(new RegExp(`${title}:\\s+([0-9a-f]{64})\\n`))[1];
+    yield x25519Vector(bytes("Input scalar"), bytes("Input u-coordinate"), bytes("Output u-coordinate"));
+  }
+
+  const start = `09${"00".repeat(31)}`;
+  yield x25519Vector(start, start, text.match(/After one iteration:\s+([0-9a-f]{64})\n/)[1]);
+  yield { algorithm: "X25519", leftOut: "a chain of 1,000 or 1,000,000 key agreements" };
+  yield { algorithm: "X25519", leftOut: "a chain of 1,000 or 1,000,000 key agreements" };
+
+  const [alice, aliceKey, bob, bobKey, shared] = section(text, /\n6\.1\. .*\n/, /\n6\.2\. /).match(/(?<=\n +)[0-9a-f]{64}(?=\n)/g);
+  for (const [secret, publicKey, other] of [[alice, aliceKey, bobKey], [bob, bobKey, aliceKey]]) {
+    const vector = x25519Vector(secret, other, shared);
+    vector.calls.push([`agreement_public_key X25519 ${secret}`, publicKey]);
+    yield vector;
+  }
+  // Two calls, three chains, and the two sides of one agreement.
+  for (let i = 0; i < 7; i++) {
+    yield { algorithm: "X448", leftOut: "X448" };
+  }
 }
 
 function printedCipher(algorithm, text, key, nonce, extraData, tag) {
@@ -634,8 +892,8 @@ export const sources = {
   wycheproof: { title: "Wycheproof", link: "[Wycheproof](https://github.com/C2SP/wycheproof)", vectors: wycheproofVectors },
   keccak: { title: "Keccak team", link: "[Keccak team](https://keccak.team/archives.html)", vectors: keccakVectors },
   rfc: {
-    title: "RFC 4231, 5869, 8032, and 8439",
-    link: "RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439)",
+    title: "RFC 4231, 5869, 6979, 7748, 8032, and 8439",
+    link: "RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [6979](https://www.rfc-editor.org/rfc/rfc6979), [7748](https://www.rfc-editor.org/rfc/rfc7748), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439)",
     vectors: rfcVectors,
   },
   "xchacha-draft": { title: "XChaCha draft", link: "[XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03)", vectors: draftVectors },

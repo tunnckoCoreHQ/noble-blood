@@ -56,6 +56,20 @@
         "a hash that we do not have": 675
       }
     },
+    "ECDSA": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a curve that we do not have": 2198
+      }
+    },
+    "ECDH": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a curve that we do not have": 350
+      }
+    },
     "AES-128-GCM": {
       "passed": 750,
       "failed": 0,
@@ -89,6 +103,16 @@
     },
     "HMAC-SHA-512": {
       "passed": 375,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDSA-P-256": {
+      "passed": 207,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDH-P-256": {
+      "passed": 25,
       "failed": 0,
       "leftOut": {}
     }
@@ -182,6 +206,27 @@
       "leftOut": {
         "a check of a public key alone": 4,
         "Ed25519 with a context or a hashed message": 47
+      }
+    },
+    "ECDSA": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a curve that we do not have": 9770
+      }
+    },
+    "ECDSA-P-256": {
+      "passed": 474,
+      "failed": 0,
+      "leftOut": {
+        "a message that ends inside of a byte": 407
+      }
+    },
+    "X448": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "X448": 51
       }
     },
     "ML-KEM-512": {
@@ -370,6 +415,11 @@
       "passed": 300,
       "failed": 0,
       "leftOut": {}
+    },
+    "X25519": {
+      "passed": 51,
+      "failed": 0,
+      "leftOut": {}
     }
   },
   "Wycheproof": {
@@ -407,6 +457,38 @@
       "leftOut": {
         "an invalid signature in malformed DER, or with a number above 32 bytes": 1636,
         "the same input as another vector": 1230
+      }
+    },
+    "ECDSA-P-256": {
+      "passed": 1436,
+      "failed": 0,
+      "leftOut": {
+        "an invalid signature in malformed DER, or with a number above 32 bytes": 1175,
+        "the same input as another vector": 789
+      }
+    },
+    "ECDH-P-256": {
+      "passed": 358,
+      "failed": 0,
+      "leftOut": {
+        "the same input as another vector": 1059,
+        "a public key of another algorithm, or in malformed ASN.1 or JWK": 515
+      }
+    },
+    "ECDH-secp256k1": {
+      "passed": 496,
+      "failed": 0,
+      "leftOut": {
+        "a public key of another algorithm, or in malformed ASN.1 or JWK": 261,
+        "the same input as another vector": 491
+      }
+    },
+    "X25519": {
+      "passed": 518,
+      "failed": 0,
+      "leftOut": {
+        "the same input as another vector": 1554,
+        "a public key of another algorithm, or in malformed ASN.1 or JWK": 32
       }
     },
     "ML-KEM-512": {
@@ -502,7 +584,7 @@
       }
     }
   },
-  "RFC 4231, 5869, 8032, and 8439": {
+  "RFC 4231, 5869, 6979, 7748, 8032, and 8439": {
     "HMAC": {
       "passed": 0,
       "failed": 0,
@@ -515,6 +597,28 @@
       "failed": 0,
       "leftOut": {
         "a hash that we do not have": 4
+      }
+    },
+    "ECDSA": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "DSA": 20,
+        "a curve that we do not have": 140
+      }
+    },
+    "X25519": {
+      "passed": 5,
+      "failed": 0,
+      "leftOut": {
+        "a chain of 1,000 or 1,000,000 key agreements": 2
+      }
+    },
+    "X448": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "X448": 7
       }
     },
     "Ed25519ctx": {
@@ -562,6 +666,11 @@
     },
     "HKDF-SHA-256": {
       "passed": 3,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDSA-P-256": {
+      "passed": 10,
       "failed": 0,
       "leftOut": {}
     },
@@ -744,6 +853,26 @@
       "leftOut": {}
     },
     "ECDSA": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDSA-P-256": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDH-P-256": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDH-secp256k1": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "X25519": {
       "passed": 6000,
       "failed": 0,
       "leftOut": {}

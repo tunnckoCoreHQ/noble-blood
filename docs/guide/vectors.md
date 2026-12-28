@@ -28,7 +28,8 @@ It prints the counts for each source and each algorithm. It fails when a result 
 
 - **One input counts once.** Wycheproof has the same ECDSA signature in more than one file, and then only the first one counts.
 - **A refusal is a pass** when the source says that the input is invalid.
-- **We refuse more than three sources do.** Wycheproof calls an ECDSA signature with a high `s` valid, and leaves 29 vectors of Ed25519 to the library. The page [Curves](curves.md) lists both, and for these a refusal is a pass too. The function `ecrecover` of Ethereum also takes a high `s`. Then we must refuse it, and give the right address for the low one.
+- **We refuse more than three sources do.** Wycheproof calls an ECDSA signature over secp256k1 with a high `s` valid. It leaves 29 vectors of Ed25519 and 31 of X25519 to the library. The page [Curves](curves.md) lists all three, and for these a refusal is a pass too. The function `ecrecover` of Ethereum also takes a high `s`. Then we must refuse it, and give the right address for the low one.
+- **An ECDSA signature over P-256 with another hash than SHA-256** is only verified. RFC 6979 takes the nonce from the hash that signs, and ours is always SHA-256.
 - **A shorter authentication code** is compared with the start of ours. The function `verify_hmac` must refuse it, because it takes only whole codes.
 - **A wrong secret for a forged ciphertext is a pass** when it is the one of the source. The page [Post-quantum](post-quantum.md#a-forged-ciphertext-gives-no-error) says why there is no error.
 
@@ -39,7 +40,8 @@ A script makes random input and gives it to our packages and to the noble librar
 The seeds are fixed, so each run has the same input. One input is one of these:
 
 - **A hash, HMAC, or HKDF:** both sides give the same bytes. The messages for the hashes have every length up to 600 bytes. For HMAC, a code with a changed bit is refused.
-- **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message. For SLH-DSA, also the same answer for random bytes in place of the signature and for a changed public key, and a signature that is too short or too long is refused.
+- **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message. For SLH-DSA, also the same answer for random bytes in place of the signature and for a changed public key, and a signature that is too short or too long is refused. Over P-256, both sides also accept the other form of the signature. For that, noble-curves runs with `lowS: false`, which is not its default.
+- **A key agreement:** two new key pairs. Both sides give the same public keys and the same shared secret, from each of the two sides. For ECDH they also agree on a changed public key, and on both forms of a public key. For X25519 they also agree on random bytes as the public key.
 - **A recovery:** a new key and message, sometimes with extra randomness. Both sides give the same signature with its number, the same uncompressed public key, and the same recovered public key. They also agree on a signature with a chosen `r` for the numbers 2 and 3, which a signer almost never makes.
 - **A cipher:** both sides give the same ciphertext, and ours decrypts it. With a changed bit, it is refused. The messages have every length up to 600 bytes, and a few have up to 1 MB.
 - **A key encapsulation:** both sides give the same public key, ciphertext, and shared secret. For a changed ciphertext and for a random one, both give the same wrong secret. For a changed public key, both give the same result or both refuse it.
@@ -52,34 +54,42 @@ These vectors are in the files that the command reads, and it does not run them:
 | --- | ---: | --- |
 | NIST CAVP | 700 | Monte Carlo, a chain of 1,000 hashes |
 | NIST CAVP | 675 | A hash that we do not have |
+| NIST CAVP | 2,548 | A curve that we do not have |
 | NIST CAVP | 30,000 | A nonce or a tag of a length that we do not have |
 | NIST CAVP | 15,750 | A key of 192 bits |
 | NIST ACVP | 7 | Monte Carlo, a chain of 100,000 hashes |
 | NIST ACVP | 28 | A message of gigabytes |
-| NIST ACVP | 4,446 | A message that ends inside of a byte |
+| NIST ACVP | 4,853 | A message that ends inside of a byte |
 | NIST ACVP | 900 | A hash that we do not have |
 | NIST ACVP | 30 | A nonce or a tag of a length that we do not have |
 | NIST ACVP | 101 | Ed448 |
 | NIST ACVP | 4 | A check of a public key alone |
 | NIST ACVP | 47 | Ed25519 with a context or a hashed message |
+| NIST ACVP | 9,770 | A curve that we do not have |
+| NIST ACVP | 51 | X448 |
 | NIST ACVP | 60 | A secret key in the expanded form, without its seed |
 | NIST ACVP | 755 | SLH-DSA with a context or a hashed message |
 | NIST ACVP | 336 | The inner function of FIPS 205, which signs other bytes than the message |
 | Wycheproof | 76 | A nonce or a tag of a length that we do not have |
 | Wycheproof | 103 | A key of 192 bits |
-| Wycheproof | 1,233 | The same input as another vector |
-| Wycheproof | 1,636 | An invalid signature in malformed DER, or with a number above 32 bytes |
+| Wycheproof | 5,126 | The same input as another vector |
+| Wycheproof | 2,811 | An invalid signature in malformed DER, or with a number above 32 bytes |
+| Wycheproof | 808 | A public key of another algorithm, or in malformed ASN.1 or JWK |
 | Wycheproof | 27 | A secret key in the expanded form, without its seed |
 | Keccak team | 2,240 | A message that ends inside of a byte |
 | Keccak team | 100 | Monte Carlo, a chain of 1,000 hashes |
 | Keccak team | 1 | A message of gigabytes |
-| RFC 4231, 5869, 8032, and 8439 | 11 | A hash that we do not have |
-| RFC 4231, 5869, 8032, and 8439 | 5 | Ed25519 with a context or a hashed message |
-| RFC 4231, 5869, 8032, and 8439 | 11 | Ed448 |
+| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 11 | A hash that we do not have |
+| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 20 | DSA |
+| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 140 | A curve that we do not have |
+| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 2 | A chain of 1,000 or 1,000,000 key agreements |
+| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 7 | X448 |
+| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 5 | Ed25519 with a context or a hashed message |
+| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 11 | Ed448 |
 | XChaCha draft | 1 | HChaCha20, a step inside of the algorithm |
 | noble-secp256k1 | 11 | A public key that is not compressed |
 | noble-secp256k1 | 6 | The same input as another vector |
 | CCTV | 5 | The same input as another vector |
 | Ethereum execution specs | 13 | A `v` that stands for no recovery number |
 
-The command does not read the files for algorithms that noble-blood does not have, such as SHA-1, SHAKE, or ECDSA over P-256.
+The command does not read the files for algorithms that noble-blood does not have, such as SHA-1, SHAKE, or ECDSA over P-384. NIST ACVP has no file for ECDH over P-256 at this commit, only for other curves.

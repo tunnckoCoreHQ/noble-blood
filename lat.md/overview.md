@@ -16,7 +16,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | --- | --- |
 | `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
-| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1. |
+| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. Key agreement: X25519, and ECDH over P-256 and secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
 | `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation with ML-KEM and X-Wing, and post-quantum signatures with SLH-DSA. |
 | `docs` | The documents for users and their agents. |
@@ -42,7 +42,7 @@ The package `noble_blood.core` lets generic code work with any algorithm. A type
 
 ### The interfaces
 
-The traits in [[pkg/core/hash.blood]], [[pkg/core/keyed.blood]], [[pkg/core/signer.blood]], [[pkg/core/aead.blood]], and [[pkg/core/kem.blood]] say what an algorithm supplies. Free functions beside them, such as `hash`, `sign`, and `decrypt`, are what a caller uses.
+The traits in [[pkg/core/hash.blood]], [[pkg/core/keyed.blood]], [[pkg/core/signer.blood]], [[pkg/core/aead.blood]], [[pkg/core/kem.blood]], and [[pkg/core/key_agreement.blood]] say what an algorithm supplies. Free functions beside them, such as `hash`, `sign`, and `decrypt`, are what a caller uses.
 
 They are two things because the free functions check the lengths, once for every algorithm. As default methods of the trait, an implementation could replace them and lose the check. So `verify` answers false for a wrong length before any implementation sees it.
 
@@ -52,7 +52,7 @@ Blood shapes the traits in three ways:
 
 - A trait has no associated types, so generic code cannot name the length of a digest or a signature. The traits write into a slice, and the free functions return a `Vec<u8>`. A package can also have a function for one algorithm that returns an array.
 - A `requires` of a trait cannot call a method of the trait. So the length of an `out` is a rule in the comment, and a wrong one traps in the implementation.
-- A trait cannot extend another one, so the length and the check of a secret key are in `Keyed`, beside `Signer`, `Aead`, and `Kem`. A `SecretKey` needs only `Keyed`, and code that also makes the key names both. A type parameter with two traits has to name the trait in each call of a method, such as `Keyed.secret_key_len<S>()`.
+- A trait cannot extend another one, so the length and the check of a secret key are in `Keyed`, beside `Signer`, `Aead`, `Kem`, and `KeyAgreement`. A `SecretKey` needs only `Keyed`, and code that also makes the key names both. A type parameter with two traits has to name the trait in each call of a method, such as `Keyed.secret_key_len<S>()`.
 
 ### Encrypting and decrypting
 
@@ -71,6 +71,15 @@ The trait in [[pkg/core/kem.blood]] is for a key encapsulation. The shared secre
 - **`InvalidCiphertext` is only for what everybody can see,** without the secret key. Else the error would be the leak.
 - **`kem_public_key` has the prefix,** because `public_key` belongs to `Signer`, and Blood has no overloading. A trait for both would break every signer for the sake of a name.
 - **The core wipes the secret after a failure,** whatever the implementation left there, as `decrypt` does.
+
+### Agreeing on a secret
+
+The trait in [[pkg/core/key_agreement.blood]] is for an algorithm where both sides have a key pair, such as ECDH. It gives the same linear `SharedSecret` as a key encapsulation.
+
+- **It is an interface of its own,** and not a `Kem` with the public key of the sender as the ciphertext. That would need a hash over both public keys, so it would be another algorithm with other results, such as DHKEM.
+- **It needs no randomness.** The caller makes a `SecretKey` for each side, so one interface covers a key that stays and a key for one use.
+- **`agreement_public_key` has the prefix** for the reason of `kem_public_key`.
+- **`InvalidPublicKey` is the only error of an implementation.** Everybody can compute from the public key whether it comes, so it tells nothing about the secret key.
 
 ### Signing a digest
 
@@ -116,7 +125,59 @@ The package `noble_blood.curves` has a folder for each curve, such as `pkg/curve
 
 A name without one, such as `modular_mul` or `declassify`, is for code that fits any curve.
 
-What two curves share goes to the root of the package, once the second one needs it.
+What two curves share is in the root of the package.
+
+### The shared code of the curves
+
+The curves secp256k1 and P-256 are our own code, and they share all of it but their numbers, their formulas for points, and the rule for `s`. So the check of a new signature exists one time.
+
+One type for each curve implements the trait `Curve` in [[pkg/curves/curve.blood]]. The functions of ECDSA and ECDH take that type as a parameter, and the compiler makes a version for each curve.
+
+The type also says whether ECDSA needs the low `s`. That is a rule of the signature and not of the curve, but it is the only one that differs, and a second trait would hold nothing else.
+
+#### The ECDSA signer checks its signature
+
+Neither RFC 6979 nor SEC 1 asks for this check. We do it because the nonce is the same for the same input, so one correct and one wrong signature of a message can give the secret key away.
+
+A signature that fails becomes the error `SigningFailed`, and zeros replace it. The function `ecdsa_is_right` in [[pkg/curves/ecdsa.blood]] takes only the nonce and the signature from the signer, and makes the rest again:
+
+- **The nonce.** A wrong bit before its first use gives a valid signature, and no verification finds that. With the correct signature of the same message it gives the key away. So the check makes the nonce again and compares the two.
+- **The public key.** It comes from the bytes of the secret key, not from the number that signed. Else a wrong key would fit its own signature.
+- **The digest.** A type that hashes the message does it two times, and hides the length from the compiler, which could else keep one digest for both. A type for a digest reads the one of the caller again.
+- **The recovery number.** The check gets it from its own sum of points, also when the caller asked only for the signature. So there is one path to sign, and one check.
+
+The verification itself is `ecdsa_matches`, the same as in `verify`. It does not branch, and it wipes `s` and what comes from it, because a wrong `s` is a secret.
+
+- **It costs about 3.5 times the time.** Signing alone makes one multiplication of a point, and the check three more.
+- **It does not find an input that was wrong from the start.** A secret key, a message, or a digest that changed before both reads gives a valid signature for that input. Its nonce is another one too, so it gives nothing away.
+- **It does not cover two errors at once,** such as one in the signature and one in the result of the check.
+
+#### The arithmetic
+
+[[pkg/curves/modular.blood]] has the arithmetic modulo any prime of 256 bits, and [[pkg/curves/curve.blood]] the points of any curve. A curve supplies its numbers and formulas through the trait `Curve`.
+
+- **A number carries its prime in the type.** So nobody adds a coordinate to a scalar. The type names the curve too, so nobody mixes the numbers of two curves.
+- **A copy of a secret shows in the code.** The types that hold one are not `Copy`, and `blood-lint.json` tells the lint that this is on purpose.
+- **Every result is fully reduced.** Each number has one form, so a comparison needs no step before it that somebody could forget. It costs a subtraction for each addition.
+- **The addition is complete.** The formulas of Renes, Costello, and Batina hold for all pairs of points, so no special case needs a branch or a proof. They have a version for each kind of curve. secp256k1 has `a = 0`, and P-256 has `a = -3`.
+- **One multiplication serves every caller.** It takes any point, and it is constant in time also for `verify`, which has no secret. A faster one for public numbers would be a second function that must never see a secret.
+- **No blinding.** Nothing depends on a secret in time or in a memory address, so there is nothing to blind. Power use and planted faults are not covered.
+
+#### Where a secret meets a branch
+
+The function `declassify` in [[pkg/curves/declassify.blood]] is the only way from a secret to a branch, and it has seven calls.
+
+- **Whether a secret key is valid.** The caller gets this answer as an error.
+- **Whether a candidate for the nonce is in range.** A refused one is never used. The chance is about 2^-128 over secp256k1, and 2^-32 over P-256.
+- **Whether `r` or `s` is zero.** Then the next candidate follows, and no signature with a zero leaves the function.
+- **Whether a new ECDSA or Schnorr signature passed its check,** with one call for each. The caller gets this answer as an error, and a wrong signature stays inside.
+- **Whether the common point of ECDH is neutral, and whether X25519 gave zero.** The caller gets this answer as an error, and the public key of the other side decides it.
+
+#### The wipes of the curves
+
+Each secret with a name has a wipe that runs on every path. The values without a name are on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call that had a secret.
+
+Without that one the wipes of the names are not enough: the search found the key and the nonce. [[development#The search of the memory]] looks for them and for what comes from them. It cannot make a signature fail, because that takes an error of the computer. So we searched after a planted one by hand, and found nothing.
 
 ### Ed25519
 
@@ -136,28 +197,11 @@ A non-canonical public key has no vector that shows its check alone. Every such 
 
 ### secp256k1
 
-ECDSA and Schnorr over secp256k1 are our own code, the first cryptography that this repo writes itself, because `std.crypto` has no such curve. Correct and constant in time comes before fast.
+ECDSA, Schnorr, and ECDH over secp256k1 are our own code, because `std.crypto` has no such curve. Correct and constant in time comes before fast.
 
 The two types of ECDSA in [[pkg/curves/secp256k1/ecdsa.blood]] share every step, and only one hashes the message. Their choices are the ones of noble-secp256k1: the nonce of RFC 6979, a low `s`, and a refused high one. The page [[docs/guide/curves.md]] lists what `verify` refuses.
 
 The extra randomness of ECDSA has exactly 32 bytes. The RFC allows any length, but an interface with a free length could not refuse a wrong one.
-
-#### The ECDSA signer checks its signature
-
-Neither RFC 6979 nor SEC 1 asks for this check. We do it because the nonce is the same for the same input, so one correct and one wrong signature of a message can give the secret key away.
-
-A signature that fails becomes the error `SigningFailed`, and zeros replace it. The function `secp256k1_is_right` takes only the nonce and the signature from the signer, and makes the rest again:
-
-- **The nonce.** A wrong bit before its first use gives a valid signature, and no verification finds that. With the correct signature of the same message it gives the key away. So the check makes the nonce again and compares the two.
-- **The public key.** It comes from the bytes of the secret key, not from the number that signed. Else a wrong key would fit its own signature.
-- **The digest.** `Secp256k1Ecdsa` hashes the message two times, and hides the length from the compiler, which could else keep one digest for both. `Secp256k1EcdsaDigest` reads the digest of the caller again.
-- **The recovery number.** The check gets it from its own sum of points, also when the caller asked only for the signature. So there is one path to sign, and one check.
-
-The verification itself is `secp256k1_matches`, the same as in `verify`. It does not branch, and it wipes `s` and what comes from it, because a wrong `s` is a secret.
-
-- **It costs about 3.5 times the time.** Signing alone makes one multiplication of a point, and the check three more.
-- **It does not find an input that was wrong from the start.** A secret key, a message, or a digest that changed before both reads gives a valid signature for that input. Its nonce is another one too, so it gives nothing away.
-- **It does not cover two errors at once,** such as one in the signature and one in the result of the check.
 
 #### Recovering the public key
 
@@ -200,32 +244,6 @@ The verification itself is `bip340_matches`, the same as in `verify`. It does no
 - **It does not find an input that was wrong from the start.** A secret key or a message that changed before both reads gives a valid signature for that input. Its nonce is another one too, so it gives nothing away.
 - **It does not cover two errors at once,** such as one in the signature and one in the result of the check.
 
-#### The arithmetic
-
-[[pkg/curves/secp256k1/modular.blood]] has the arithmetic modulo any prime of 256 bits, and [[pkg/curves/secp256k1/point.blood]] the two primes of secp256k1 and its points.
-
-- **A number carries its prime in the type.** So nobody adds a coordinate to a scalar. Another curve supplies its primes through the trait `Modulus`, and moves `modular.blood` to the root of the package.
-- **A copy of a secret shows in the code.** The types that hold one are not `Copy`, and `blood-lint.json` tells the lint that this is on purpose.
-- **Every result is fully reduced.** Each number has one form, so a comparison needs no step before it that somebody could forget. It costs a subtraction for each addition.
-- **The addition is complete.** The formulas of Renes, Costello, and Batina hold for all pairs of points, so no special case needs a branch or a proof. They have a version for each kind of curve, so P-256 needs its own.
-- **One multiplication serves every caller.** It takes any point, and it is constant in time also for `verify`, which has no secret. A faster one for public numbers would be a second function that must never see a secret.
-- **No blinding.** Nothing depends on a secret in time or in a memory address, so there is nothing to blind. Power use and planted faults are not covered.
-
-#### Where a secret meets a branch
-
-The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the only way from a secret to a branch, and it has five calls.
-
-- **Whether a secret key is valid.** The caller gets this answer as an error.
-- **Whether a candidate for the nonce is in range.** A refused one is never used, and the chance is 2^-128.
-- **Whether `r` or `s` is zero.** Then the next candidate follows, and no signature with a zero leaves the function.
-- **Whether a new ECDSA or Schnorr signature passed its check,** with one call for each. The caller gets this answer as an error, and a wrong signature stays inside.
-
-#### The wipes of secp256k1
-
-Each secret with a name has a wipe that runs on every path. The values without a name are on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call that had a secret.
-
-Without that one the wipes of the names are not enough: the search found the key and the nonce. [[development#The search of the memory]] looks for them and for what comes from them. It cannot make a signature fail, because that takes an error of the computer. So we searched after a planted one by hand, and found nothing.
-
 #### The test vectors of secp256k1
 
 The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomness, and the sums of points, two files of Wycheproof, and all vectors of BIP 340.
@@ -237,6 +255,49 @@ No public vector shows alone that Schnorr refuses an `r` at or above the prime o
 An implementation that replaces this one has to pass all 11 files `ecdsa_secp256k1_*` of Wycheproof first, which [[tools/vectors.sh]] runs. The files with DER count only where the signature is valid DER with numbers of at most 32 bytes, because we have no DER.
 
 Random numbers almost never reach the last carries of a reduction. So `secp256k1_reductions` has numbers that are chosen for them.
+
+### P-256
+
+ECDSA and ECDH over P-256 are our own code too. Blood has the curve in its package `tls`, but that one asks for the right `.Fs`, and each user of ours would have to grant it.
+
+The numbers and the formulas are in [[pkg/curves/p256/point.blood]]:
+
+- **The prime of the coordinates** has the sum of FIPS 186-4 for its reduction. Five times the prime goes in front, so no step gets below zero.
+- **The order** has the reduction of Barrett. The estimate is right or 1 too low for this order, so one subtraction at the end is enough. Another order can need two.
+
+#### Both forms of a signature
+
+`verify` takes a high `s` here, and `sign` leaves `s` as RFC 6979 gives it. JWT with `ES256`, WebAuthn, and TLS have no rule for `s`, so half of their signatures have a high one.
+
+So one signature has two valid forms, and the docs warn about it. noble-curves 2.5.2 refuses the high one by default and takes both with `lowS: false`. [[tools/vectors/compare.mjs]] uses that option.
+
+The low `s` for `sign` alone was rejected. It helps nobody who verifies, and our signatures would differ from the examples of RFC 6979 and of NIST.
+
+#### The test vectors of P-256
+
+The tests hold the signatures of RFC 6979, those of NIST with SHA-256, the file of Wycheproof with SHA-256 and `r || s`, and its key agreements with points of SEC 1. noble-curves made the sums of points and the signatures with extra randomness.
+
+The nonce of RFC 6979 comes from HMAC with the hash that signs. Ours is always SHA-256, so the examples with another hash are only verified.
+
+An implementation that replaces this one has to pass all that [[tools/vectors.sh]] runs for P-256 first.
+
+### Key agreement over the curves
+
+ECDH over both curves is in [[pkg/curves/ecdh.blood]], one multiplication of a point after the checks. The shared secret is the coordinate `x` of the common point, as in SEC 1.
+
+- **The public key is the compressed form,** as in `Signer`. The interface has one length for each algorithm, and two functions for each curve change the form. A compressed key cannot name a point beside the curve, so nobody can forget that check.
+- **Only the neutral point is refused,** and not a shared secret of 32 zero bytes. P-256 has two points with `x = 0`, and Wycheproof has a valid vector with one of them. A valid key never gives the neutral point, because the order is prime. So the check finds only an error of the computer.
+- **No second multiplication checks the first one.** A wrong shared secret does not fit the one of the other side, and nobody publishes it like a signature. An attacker who causes errors on purpose is not covered.
+
+#### X25519
+
+The adapter in [[pkg/curves/x25519/x25519.blood]] runs the native `std.crypto`. It refuses a result of zero, which RFC 7748 leaves to the caller. The public key alone decides that.
+
+It calls `x25519` and not `x25519_shared`, because the second one branches on the result in native code.
+
+Its scalar and its product have wipes, and without them the search of the memory found the key. Without `wipe_stack` alone the search found nothing, but it does not know the numbers inside of the native code. So that wipe stays.
+
+A public key that is not canonical, or that is on the twist, is taken, as the RFC wants it. The tests hold every special public key of Wycheproof.
 
 ## The ciphers
 
