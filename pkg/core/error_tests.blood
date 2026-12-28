@@ -1,4 +1,4 @@
-namespace noble.core
+namespace noble_blood.core
 
 test "bytes with the length of their format pass" {
     check_length([1, 2, 3], 3)?

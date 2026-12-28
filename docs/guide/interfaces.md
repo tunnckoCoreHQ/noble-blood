@@ -6,14 +6,14 @@ description: How to write code that works with any algorithm, and how to add one
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. The package [noble.curves](curves.md) has signatures, and you can supply an algorithm of your own.
+The package `noble_blood.core` has one interface for hashes and one for signatures. You pick the algorithm as a type, so the same code works with any of them. The package [noble_blood.hashes](hashes.md) has hashes, [noble_blood.curves](curves.md) has signatures, and you can supply an algorithm of your own.
 
 ## Hash
 
-The function `noble.core.hash<H>(data)` gives the digest. For input in parts, use the methods of the trait:
+The function `noble_blood.core.hash<H>(data)` gives the digest. For input in parts, use the methods of the trait:
 
 ```rust
-pub fn hash_two<H: noble.core.Hash>(first: [u8], second: [u8]) -> Vec<u8> {
+pub fn hash_two<H: noble_blood.core.Hash>(first: [u8], second: [u8]) -> Vec<u8> {
     let state: H = H.start()
     state.update(first)
     state.update(second)
@@ -39,10 +39,10 @@ An algorithm supplies these methods:
 The type `SecretKey<S>` is a secret key of the algorithm `S`. It must end in `wipe()` on every path, or the code does not compile. Write `defer key.wipe()` where you take the key, and a call that fails wipes it too:
 
 ```rust
-pub fn sign_once<S: noble.core.Signer>(mut secret: [u8], message: [u8]) -> Vec<u8> fails { noble.core.Error } {
-    let key = noble.core.SecretKey.from_mut<S>(mut secret)?
+pub fn sign_once<S: noble_blood.core.Signer>(mut secret: [u8], message: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+    let key = noble_blood.core.SecretKey.from_mut<S>(mut secret)?
     defer key.wipe()
-    noble.core.sign(key, message)?
+    noble_blood.core.sign(key, message)?
 }
 ```
 
@@ -52,13 +52,13 @@ The wipe has limits. A trap ends the program without it. A copy that you make of
 
 ### A new secret key
 
-The call `SecretKey.generate` makes a key from random bytes. You hand it the source, so `noble.core` itself has no access to randomness:
+The call `SecretKey.generate` makes a key from random bytes. You hand it the source, so `noble_blood.core` itself has no access to randomness:
 
 ```rust
-pub fn new_public_key<S: noble.core.Signer>() -> Vec<u8> needs { std.sys.Random } fails { noble.core.Error, std.os.Errno } {
-    let key = noble.core.SecretKey.generate<S>({ n => std.sys.Random.bytes(n)? })?
+pub fn new_public_key<S: noble_blood.core.Signer>() -> Vec<u8> needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+    let key = noble_blood.core.SecretKey.generate<S>({ n => std.sys.Random.bytes(n)? })?
     defer key.wipe()
-    noble.core.public_key(key)
+    noble_blood.core.public_key(key)
 }
 ```
 

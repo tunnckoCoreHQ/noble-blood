@@ -4,7 +4,7 @@ A function that needs random bytes takes the source as an argument, such as `Sec
 
 The other way is `needs { std.sys.Random }` on the function, which is shorter for the caller. We tried it on Blood 0.0.25 with a project outside of the repo.
 
-Blood checks every function of a fetched package, also one that nobody calls. So `blood check` refused a project that only called `verify`, until it granted `.Random` to `noble.core`. A right that everybody has to grant says nothing.
+Blood checks every function of a fetched package, also one that nobody calls. So `blood check` refused a project that only called `verify`, until it granted `.Random` to `noble_blood.core`. A right that everybody has to grant says nothing.
 
 A package of its own for the keys would keep the right apart too. It was rejected, because the redraw and the wipe belong to `SecretKey`, and each user would add one more package for one function.
 

@@ -1,5 +1,5 @@
 /// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
-namespace noble.core
+namespace noble_blood.core
 
 /// A hash algorithm with a digest of a fixed length. The type that implements it is the state of one
 /// running hash, and it also names the algorithm, such as in `hash<H>(data)`.

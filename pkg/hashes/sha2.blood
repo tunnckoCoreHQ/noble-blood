@@ -1,0 +1,47 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// SHA-256, SHA-384, and SHA-512 of FIPS 180-4.
+// @lat: [[overview#The hashes]]
+namespace noble_blood.hashes
+
+/// SHA-256.
+pub struct Sha256 { priv state: std.crypto.Sha256 }
+
+impl noble_blood.core.Hash for Sha256 {
+    fn block_len() -> u64 { 64 }
+    fn digest_len() -> u64 { 32 }
+    fn start() -> Self { Sha256 { state: std.crypto.Sha256.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == 32
+        state.state.finish_into_wipe(mut out)
+    }
+}
+
+/// SHA-384.
+pub struct Sha384 { priv state: std.crypto.Sha384 }
+
+impl noble_blood.core.Hash for Sha384 {
+    fn block_len() -> u64 { 128 }
+    fn digest_len() -> u64 { 48 }
+    fn start() -> Self { Sha384 { state: std.crypto.Sha384.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == 48
+        state.state.finish_into_wipe(mut out)
+    }
+}
+
+/// SHA-512.
+pub struct Sha512 { priv state: std.crypto.Sha512 }
+
+impl noble_blood.core.Hash for Sha512 {
+    fn block_len() -> u64 { 128 }
+    fn digest_len() -> u64 { 64 }
+    fn start() -> Self { Sha512 { state: std.crypto.Sha512.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) {
+        assert out.len() == 64
+        state.state.finish_into_wipe(mut out)
+    }
+}

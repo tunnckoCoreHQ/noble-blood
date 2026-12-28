@@ -6,20 +6,20 @@ description: Ed25519, its formats, and which signatures and keys it refuses
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
 
-The package `noble.curves` has signatures over elliptic curves. Each algorithm is a type for the functions of [noble.core](interfaces.md#signatures).
+The package `noble_blood.curves` has signatures over elliptic curves. Each algorithm is a type for the functions of [noble_blood.core](interfaces.md#signatures).
 
 ## Ed25519
 
-The type `noble.curves.Ed25519` is Ed25519 of [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032). It is not Ed25519ctx or Ed25519ph.
+The type `noble_blood.curves.Ed25519` is Ed25519 of [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032). It is not Ed25519ctx or Ed25519ph.
 
 ```rust
-pub fn sign_and_verify(message: [u8]) -> bool needs { std.sys.Random } fails { noble.core.Error, std.os.Errno } {
-    let key = noble.core.SecretKey.generate<noble.curves.Ed25519>({ n => std.sys.Random.bytes(n)? })?
+pub fn sign_and_verify(message: [u8]) -> bool needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+    let key = noble_blood.core.SecretKey.generate<noble_blood.curves.Ed25519>({ n => std.sys.Random.bytes(n)? })?
     defer key.wipe()
 
-    let public = noble.core.public_key(key)
-    let signature = noble.core.sign(key, message)?
-    noble.core.verify<noble.curves.Ed25519>(public.view_of(), message, signature.view_of())
+    let public = noble_blood.core.public_key(key)
+    let signature = noble_blood.core.sign(key, message)?
+    noble_blood.core.verify<noble_blood.curves.Ed25519>(public.view_of(), message, signature.view_of())
 }
 ```
 

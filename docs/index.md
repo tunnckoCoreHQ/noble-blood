@@ -14,10 +14,12 @@ noble-blood is one crypto API for [Blood](https://blood-lang.org). You write aga
 
 There is no release yet. These packages are on `master`:
 
-- `noble.core` has the interfaces for hashes and signatures, the secret key, and the errors that the other packages share.
-- `noble.curves` has signatures over elliptic curves: Ed25519.
+- `noble_blood.core` has the interfaces for hashes and signatures, the secret key, and the errors that the other packages share.
+- `noble_blood.curves` has signatures over elliptic curves: Ed25519.
+- `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
 
 - [Install](guide/install.md): how to add noble-blood to a Blood project
 - [Interfaces](guide/interfaces.md): code that works with any algorithm
 - [Curves](guide/curves.md): Ed25519, and which signatures it refuses
+- [Hashes](guide/hashes.md): the hashes, HMAC with its check, and HKDF
 - [Glossary](reference/glossary.md): the terms, one meaning each

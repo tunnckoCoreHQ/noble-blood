@@ -1,5 +1,5 @@
 /// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
-namespace noble.core
+namespace noble_blood.core
 
 /// What a signature algorithm supplies. The type that implements it names the algorithm and holds
 /// nothing. Callers use [[public_key]], [[sign]], [[sign_with_randomness]], and [[verify]], which

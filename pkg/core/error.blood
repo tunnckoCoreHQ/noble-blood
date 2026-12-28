@@ -1,4 +1,4 @@
-namespace noble.core
+namespace noble_blood.core
 
 /// Every way in which a call of noble-blood refuses its input.
 @derive(Copy, Eq, Show)
@@ -7,6 +7,8 @@ pub enum Error {
     WrongLength { want: u64, got: u64 },
     /// The bytes have the length of a secret key, and the algorithm allows no such key.
     InvalidSecretKey,
+    /// An algorithm that derives bytes gives at most `max`, and the caller asked for `got`.
+    OutputTooLong { max: u64, got: u64 },
 }
 
 /// Refuses bytes that do not have the length of their format, such as a key that is cut off.

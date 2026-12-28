@@ -1,6 +1,6 @@
 /// The shapes of ECDSA and Schnorr over secp256k1, to prove that `Signer` can hold them. Nothing here
 /// is cryptography: a "signature" is a hash of what the implementation received, and none is valid.
-namespace noble.core
+namespace noble_blood.core
 
 /// ECDSA that hashes the message with `H`.
 @derive(Copy)

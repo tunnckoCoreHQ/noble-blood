@@ -1,5 +1,5 @@
 /// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
-namespace noble.curves
+namespace noble_blood.curves
 
 /// Ed25519 of RFC 8032, over the native `std.crypto`. The secret key has 32 bytes, the public key
 /// 32, and the signature 64. It takes no extra randomness.
@@ -10,21 +10,21 @@ namespace noble.curves
 @derive(Copy)
 pub struct Ed25519 {}
 
-impl noble.core.Signer for Ed25519 {
+impl noble_blood.core.Signer for Ed25519 {
     fn secret_key_len() -> u64 { 32 }
     fn public_key_len() -> u64 { 32 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 0 }
 
     /// Every 32 bytes are a secret key.
-    fn check_secret_key(bytes: [u8]) fails { noble.core.Error } {}
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
 
-    fn write_public_key(key: noble.core.SecretKey<Self>, mut out: [u8]) {
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
         let bytes = std.crypto.ed25519_public_slice(key.expose_bytes())
         let _ = std.slice.copy_bytes(mut out, bytes)
     }
 
-    fn write_signature(key: noble.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble.core.Error } {
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
         let bytes = std.crypto.ed25519_sign_slice(key.expose_bytes(), message)
         let _ = std.slice.copy_bytes(mut out, bytes)
     }

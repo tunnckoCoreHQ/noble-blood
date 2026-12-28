@@ -6,7 +6,7 @@ The reason is Blood itself. It is pre-alpha, and its `std.crypto` grows and chan
 
 ## Only our own types and errors are public
 
-No public function, field, or error names a type of `std.crypto` or of another package. A package wraps such a type in one of its own, and turns each foreign error into `noble.core.Error`.
+No public function, field, or error names a type of `std.crypto` or of another package. A package wraps such a type in one of its own, and turns each foreign error into `noble_blood.core.Error`.
 
 One foreign type in a signature would tie every user to that implementation. The wrapper costs a few lines for each type, and a copy where Blood cannot hand the bytes over.
 

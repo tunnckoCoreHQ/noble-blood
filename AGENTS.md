@@ -37,7 +37,7 @@ pnpm build
 - The folder `lat.md` is the knowledge base of this repo, in the format of lat.md. A change to the behavior, the architecture, or a decision updates it in the same commit.
 - A page in `lat.md` or `docs` carries no date and no change log. The Git history is the log.
 - Never name an algorithm in the README, `docs`, or `site` before its code is on `master`. Never call this library safe, audited, or ready for production.
-- A package in `pkg/<name>` has the name and the namespace `noble.<name>`, because Blood reserves the name `core`. It starts with the version of `pkg/core`, and with `caps: []` unless it needs more.
+- A package in `pkg/<name>` has the name and the namespace `noble_blood.<name>`. Never use only `noble`, which reads as a library of Paul Miller. It starts with the version of `pkg/core`, and with `caps: []` unless it needs more.
 - Read `blood guide` before you write Blood. Blood is pre-alpha: look up a signature with `blood map --sig`, do not recall it.
 - `check` and `test` share the store of the checkout, and the later one can cancel the earlier one. To run them at the same time, give one of them its own: `blood --slot check check`.
 - Before you remove a worktree, run `bash tools/free-store.sh` in it, because its stores are in `~/.cache` and stay. Never delete another part of `~/.cache`.
