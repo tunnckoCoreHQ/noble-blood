@@ -28,7 +28,7 @@ It prints the counts for each source and each algorithm. It fails when a result 
 
 - **One input counts once.** Wycheproof has the same ECDSA signature in more than one file, and then only the first one counts.
 - **A refusal is a pass** when the source says that the input is invalid.
-- **We refuse more than two sources do.** Wycheproof calls an ECDSA signature with a high `s` valid, and leaves 29 vectors of Ed25519 to the library. The page [Curves](curves.md) lists both, and for these a refusal is a pass too.
+- **We refuse more than three sources do.** Wycheproof calls an ECDSA signature with a high `s` valid, and leaves 29 vectors of Ed25519 to the library. The page [Curves](curves.md) lists both, and for these a refusal is a pass too. The function `ecrecover` of Ethereum also takes a high `s`. Then we must refuse it, and give the right address for the low one.
 - **A shorter authentication code** is compared with the start of ours. The function `verify_hmac` must refuse it, because it takes only whole codes.
 - **A wrong secret for a forged ciphertext is a pass** when it is the one of the source. The page [Post-quantum](post-quantum.md#a-forged-ciphertext-gives-no-error) says why there is no error.
 
@@ -40,6 +40,7 @@ The seeds are fixed, so each run has the same input. One input is one of these:
 
 - **A hash, HMAC, or HKDF:** both sides give the same bytes. The messages for the hashes have every length up to 600 bytes. For HMAC, a code with a changed bit is refused.
 - **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message.
+- **A recovery:** a new key and message, sometimes with extra randomness. Both sides give the same signature with its number, the same uncompressed public key, and the same recovered public key. They also agree on a signature with a chosen `r` for the numbers 2 and 3, which a signer almost never makes.
 - **A cipher:** both sides give the same ciphertext, and ours decrypts it. With a changed bit, it is refused. The messages have every length up to 600 bytes, and a few have up to 1 MB.
 - **A key encapsulation:** both sides give the same public key, ciphertext, and shared secret. For a changed ciphertext and for a random one, both give the same wrong secret. For a changed public key, both give the same result or both refuse it.
 
@@ -77,5 +78,6 @@ These vectors are in the files that the command reads, and it does not run them:
 | noble-secp256k1 | 11 | A public key that is not compressed |
 | noble-secp256k1 | 6 | The same input as another vector |
 | CCTV | 5 | The same input as another vector |
+| Ethereum execution specs | 13 | A `v` that stands for no recovery number |
 
 The command does not read the files for algorithms that noble-blood does not have, such as SHA-1, SHAKE, or ECDSA over P-256.

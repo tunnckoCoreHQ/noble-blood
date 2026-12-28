@@ -174,16 +174,16 @@ test "secp256k1 accepts and refuses the test vectors of Wycheproof for Bitcoin" 
 test "secp256k1 makes no signature when s is zero" {
     let d = secp256k1_scalar("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
     let k = secp256k1_scalar("a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60")?
-    let r = secp256k1_x_scalar(secp256k1_mul(secp256k1_generator(), k))
+    let (r, _) = secp256k1_x_scalar(secp256k1_mul(secp256k1_generator(), k))
     let z = modular_negate(modular_mul(r, d))
-    let out = [0u8; 64]
+    let out = Secp256k1RecoverableSignature { signature: [0; 64], recovery_number: 0 }
     assert !secp256k1_sign_with_nonce(d, z, k, mut out)
     assert secp256k1_sign_with_nonce(d, r, k, mut out)
 }
 
 /// Each line is a signature that a signer makes after one wrong bit. The ones with a wrong nonce are valid
 /// signatures. `sound` is what the check has to say.
-test "the check of the ECDSA signer refuses a wrong nonce, key, digest, r, and s" {
+test "the check of the ECDSA signer refuses a wrong nonce, key, digest, r, s, and recovery number" {
     let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
     let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>("sample")
     let (d, _) = secp256k1_read_scalar(secret.view_of())
@@ -192,33 +192,36 @@ test "the check of the ECDSA signer refuses a wrong nonce, key, digest, r, and s
     let public = secp256k1_affine(secp256k1_mul(secp256k1_generator(), d))
     let owner = Secp256k1Point { x: public.0, y: public.1, z: modular_one() }
 
-    for (wrong, sound) in [("nothing", 1u64), ("the nonce", 0u64), ("the key", 0u64), ("the digest", 0u64), ("r", 0u64), ("s", 0u64)] {
+    for (wrong, sound) in [("nothing", 1u64), ("the nonce", 0u64), ("the key", 0u64), ("the digest", 0u64), ("r", 0u64), ("s", 0u64), ("the parity", 0u64), ("the overflow", 0u64)] {
         let used_d = modular_copy(d)
         let used_z = modular_copy(z)
         let used_k = modular_copy(k)
         if wrong == "the key" { used_d.limbs[1] = used_d.limbs[1] ^ 4 }
         if wrong == "the digest" { used_z.limbs[1] = used_z.limbs[1] ^ 4 }
         if wrong == "the nonce" { used_k.limbs[1] = used_k.limbs[1] ^ 4 }
-        let signature = [0u8; 64]
-        assert secp256k1_sign_with_nonce(used_d, used_z, used_k, mut signature)
-        if wrong == "r" { signature[9] = signature[9] ^ 4 }
-        if wrong == "s" { signature[41] = signature[41] ^ 4 }
+        let made = Secp256k1RecoverableSignature { signature: [0; 64], recovery_number: 0 }
+        assert secp256k1_sign_with_nonce(used_d, used_z, used_k, mut made)
+        if wrong == "r" { made.signature[9] = made.signature[9] ^ 4 }
+        if wrong == "s" { made.signature[41] = made.signature[41] ^ 4 }
+        if wrong == "the parity" { made.recovery_number = made.recovery_number ^ 1 }
+        if wrong == "the overflow" { made.recovery_number = made.recovery_number ^ 2 }
 
-        if secp256k1_is_right(used_k, 0, secret.view_of(), digest.view_of(), [], signature) != sound {
+        if secp256k1_is_right(used_k, 0, secret.view_of(), digest.view_of(), [], made) != sound {
             std.r#test.fail_msg("the check is wrong about a signature with a change of $wrong")
         }
-        if wrong == "the nonce" { assert secp256k1_matches(owner, digest.view_of(), signature) == 1 }
+        if wrong == "the nonce" { assert secp256k1_matches(owner, digest.view_of(), made.signature).0 == 1 }
     }
 }
 
 test "an ECDSA signature that is not valid does not leave the signer" {
     let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
-    // The digest changes between the signature and its check. No key can hold the secret key zero.
-    for (bytes, again) in [(secret, [8u8; 32]), (Vec.filled(32, 0u8), [7u8; 32])] {
-        let out = [7u8; 64]
-        let made = try secp256k1_sign_and_check(bytes.view_of(), [7u8; 32], again, [], mut out)
+    // The digest changes between the signature and its check. No key can hold the secret key zero. The first
+    // signature has the recovery number 1, so the test sees that it goes away.
+    for (bytes, again) in [(secret, [8u8; 32]), (Vec.filled(32, 0u8), [6u8; 32])] {
+        let out = Secp256k1RecoverableSignature { signature: [7; 64], recovery_number: 7 }
+        let made = try secp256k1_sign_and_check(bytes.view_of(), [6u8; 32], again, [], mut out)
         assert made.err() == .Some(noble_blood.core.Error.SigningFailed)
-        assert out == [0u8; 64]
+        assert out == Secp256k1RecoverableSignature { signature: [0; 64], recovery_number: 0 }
     }
 }
 

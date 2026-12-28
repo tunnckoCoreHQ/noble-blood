@@ -1,5 +1,5 @@
 ---
-description: Ed25519, and ECDSA and Schnorr over secp256k1, their formats, and which signatures and keys they refuse
+description: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1, their formats, and which signatures and keys they refuse
 ---
 
 # Curves
@@ -73,11 +73,11 @@ pub fn sign_transfer(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k
 
 The function `sign` takes the nonce from the secret key and the digest, as [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) says. So it needs no randomness, and the same input always gives the same signature. The function `sign_with_randomness` adds your 32 bytes to that, as section 3.6 of the RFC says. A bad source of randomness there does not make the signature weaker than one of `sign`.
 
-Both functions check the new signature before they give it to you. When the check fails, the computer made an error, and they fail with `SigningFailed`, because a wrong signature can give the secret key away. The check makes the nonce, the public key, and the digest again, and then does what `verify` does. For `Secp256k1EcdsaDigest` it reads your digest again.
+Both functions check the new signature before they give it to you. When the check fails, the computer made an error, and they fail with `SigningFailed`, because a wrong signature can give the secret key away. The check makes the nonce, the public key, and the digest again, and then does what `verify` does. It also compares the recovery number. For `Secp256k1EcdsaDigest` it reads your digest again.
 
 | Wrong bit in memory | Result |
 | --- | --- |
-| In the nonce, in `r`, or in `s`, while it signs | `SigningFailed` |
+| In the nonce, in `r`, in `s`, or in the recovery number, while it signs | `SigningFailed` |
 | In the secret key, the message, or the digest, while it signs | `SigningFailed` when it changes the signature |
 | In the secret key, the message, or the digest, before it signs | A valid signature for the changed input. It does not give the key away. |
 | In the signature, after the check | You get the wrong signature. It does not give the key away. |
@@ -100,6 +100,74 @@ The function `verify` gives false in each of these cases:
 - **The digest does not have 32 bytes,** for `Secp256k1EcdsaDigest`.
 
 A later version refuses and accepts the same. The tests hold it to that with test vectors of [Wycheproof](https://github.com/C2SP/wycheproof) and [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1). Wycheproof calls 72 signatures with a high `s` valid, because ECDSA itself allows them, and `verify` refuses them.
+
+### Recover the public key
+
+A signature together with its digest fits at most four public keys. The recovery number, 0 to 3, says which one is right. A transaction of Ethereum has no public key in it, because the receiver computes the key from the signature.
+
+These functions of the type `noble_blood.curves.Secp256k1EcdsaDigest` make and use the number:
+
+| Function | Result |
+| --- | --- |
+| `sign_recoverable(key, digest)` | The same signature as `sign`, and its number |
+| `sign_recoverable_with_randomness(key, digest, randomness)` | The same signature as `sign_with_randomness`, and its number |
+| `recover_public_key(digest, signature, recovery_number)` | The public key in the compressed form, or nothing |
+
+The type `Secp256k1Ecdsa` has the first two for a message. To recover the public key there, hash the message with SHA-256 first, and call the function of `Secp256k1EcdsaDigest`.
+
+```rust
+pub fn is_signed_by(public_key: [u8], digest: [u8], signature: [u8], recovery_number: u8) -> bool {
+    match noble_blood.curves.Secp256k1EcdsaDigest.recover_public_key(digest, signature, recovery_number) {
+        .Some(key) => key[0..33] == public_key,
+        .None => false,
+    }
+}
+```
+
+**Always compare the result.** A valid signature also gives some public key for almost every other digest. So a result alone proves nothing. Compare it with a key or an address that you expect.
+
+#### The format of the number
+
+Both functions that sign return a `Secp256k1RecoverableSignature` with two fields. The field `signature` has the 64 bytes that `verify` takes, and `recovery_number` has the number. No format here puts the two into 65 bytes, because others do not agree on the place of the number:
+
+| Format | Bytes |
+| --- | --- |
+| noble-curves, `format: "recovered"` | The number, then `r` and `s` |
+| Ethereum, in most libraries and contracts | `r` and `s`, then `v`, which is 27 plus the number |
+
+So take 65 bytes apart yourself, and give the 64 bytes and the number to `recover_public_key`. A transaction of Ethereum has other values for `v`, which [EIP-155](https://eips.ethereum.org/EIPS/eip-155) defines. This library does not compute them.
+
+The number is the parity of the coordinate `y` of the nonce point, plus 2 when its coordinate `x` is at or above the order of the curve. It belongs to the low `s`. A signer gives 2 or 3 with a chance of about 2^-128, and Ethereum accepts only 0 and 1.
+
+#### What recovery refuses
+
+The function `recover_public_key` gives nothing in each of these cases, and it never traps:
+
+- **The number is above 3.** Subtract 27 from a `v` of 27 or 28 first.
+- **The number `r` or `s` is zero, or not below the order of the curve.**
+- **The number `s` is high,** as in `verify`. The function `ecrecover` of Ethereum accepts a high one. To get its result, replace `s` with the order minus `s`, and change the lowest bit of the recovery number.
+- **No point has this `r` as its coordinate `x`.** For the numbers 2 and 3, that is `r` plus the order, which must also be below the prime of the curve.
+- **The public key would be the neutral point.**
+- **The digest does not have 32 bytes, or the signature does not have 64.**
+
+### Make an Ethereum address
+
+The function `noble_blood.curves.secp256k1_uncompressed_public_key` takes a public key of 33 bytes and gives the uncompressed form of SEC 1. It has 65 bytes: `4`, then the coordinates `x` and `y`. It gives nothing for a public key that `verify` refuses.
+
+An address of Ethereum is the last 20 bytes of the Keccak-256 of both coordinates, without the `4` in front. This example calls [noble_blood.hashes](hashes.md), so it needs a `Dep` for that package too:
+
+```rust
+pub fn ethereum_address(public_key: [u8]) -> Option<[u8; 20]> {
+    let .Some(uncompressed) = noble_blood.curves.secp256k1_uncompressed_public_key(public_key) else { return .None }
+    let digest = noble_blood.core.hash<noble_blood.hashes.Keccak256>(uncompressed[1..65])
+
+    let address = [0u8; 20]
+    let _ = std.slice.copy_bytes(mut address, digest.view_of()[12..32])
+    .Some(address)
+}
+```
+
+In text, some letters of an address are capital ones as a checksum, which [EIP-55](https://eips.ethereum.org/EIPS/eip-55) defines. This example does not make it, and neither does the library.
 
 ## Schnorr over secp256k1
 

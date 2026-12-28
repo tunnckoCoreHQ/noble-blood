@@ -17,7 +17,7 @@ There is no release yet. These packages are on `master`:
 
 - `noble_blood.core` has the interfaces for hashes, signatures, ciphers, and key encapsulation, the secret key, and the errors that the other packages share.
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
-- `noble_blood.curves` has signatures over elliptic curves: Ed25519, and ECDSA and Schnorr over secp256k1.
+- `noble_blood.curves` has signatures over elliptic curves: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1.
 - `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
 - `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing.
 
@@ -41,12 +41,13 @@ A test vector is an input with its published result. Our packages give the right
 | [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-KEM) | ML-KEM | 2,590 |
 | [X-Wing draft](https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11) | X-Wing | 3 |
 | [noble-post-quantum](https://github.com/paulmillr/noble-post-quantum) | X-Wing | 10 |
+| [Ethereum execution specs](https://github.com/ethereum/execution-specs) | Public key recovery | 39 |
 
 They also give the same results as the noble libraries for random input:
 
 | Library | Algorithms | Random inputs |
 | --- | --- | ---: |
-| [noble-curves 2.5.2](https://github.com/paulmillr/noble-curves) | Schnorr, ECDSA, Ed25519 | 18,000 |
+| [noble-curves 2.5.2](https://github.com/paulmillr/noble-curves) | Schnorr, ECDSA, Public key recovery, Ed25519 | 24,000 |
 | [noble-hashes 2.5.1](https://github.com/paulmillr/noble-hashes) | SHA-2, SHA-3, Keccak-256, HMAC, HKDF | 72,000 |
 | [noble-ciphers 2.5.0](https://github.com/paulmillr/noble-ciphers) | AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 | 24,000 |
 | [noble-post-quantum 0.8.1](https://github.com/paulmillr/noble-post-quantum) | ML-KEM, X-Wing | 6,000 |

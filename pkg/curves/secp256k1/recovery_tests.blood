@@ -1,0 +1,221 @@
+namespace noble_blood.curves
+
+fn secp256k1_recovered(digest: str, signature: str, number: u8) -> str fails { std.Malformed } {
+    let digest_bytes = std.text.from_hex(digest)?
+    let bytes = std.text.from_hex(signature)?
+    match Secp256k1EcdsaDigest.recover_public_key(digest_bytes.view_of(), bytes.view_of(), number) {
+        .Some(key) => std.text.to_hex(key.to_vec()),
+        .None => "",
+    }
+}
+
+/// The function of the same name in `docs/guide/curves.md`.
+fn ethereum_address(public_key: [u8]) -> Option<[u8; 20]> {
+    let .Some(uncompressed) = secp256k1_uncompressed_public_key(public_key) else { return .None }
+    let digest = noble_blood.core.hash<noble_blood.hashes.Keccak256>(uncompressed[1..65])
+
+    let address = [0u8; 20]
+    let _ = std.slice.copy_bytes(mut address, digest.view_of()[12..32])
+    .Some(address)
+}
+
+fn ethereum_address_hex(public_key: str) -> str fails { std.Malformed } {
+    let bytes = std.text.from_hex(public_key)?
+    match ethereum_address(bytes.view_of()) {
+        .Some(address) => std.text.to_hex(address.to_vec()),
+        .None => "",
+    }
+}
+
+/// The low `s` of a signature with a high one.
+fn secp256k1_low(signature: str) -> str fails { std.Malformed } {
+    let bytes = std.text.from_hex(signature)?
+    let (s, _) = modular_from_bytes<Secp256k1N>(bytes.view_of()[32..64])
+    modular_write(modular_negate(s), mut bytes.view_of_mut(), 32)
+    std.text.to_hex(bytes)
+}
+
+/// `ecrecover` takes a high `s`, and we refuse it. The low one with the other lowest bit of the
+/// number stands for the same signature.
+test "secp256k1 recovers the addresses of ecrecover in the execution specs of Ethereum" {
+    let recovered = 0u64
+    let refused = 0u64
+    let high = 0u64
+    for line in secp256k1_ecrecover().split("\n") {
+        let v = line.split(",")
+        let number = if v[2] == "0" { 0u8 } else { 1u8 }
+        let bytes = std.text.from_hex(v[3])?
+        let (s, below) = modular_from_bytes<Secp256k1N>(bytes.view_of()[32..64])
+
+        let key = secp256k1_recovered(v[1], v[3], number)?
+        if below == 1 && modular_is_high(s) == 1 {
+            assert key == ""
+            key = secp256k1_recovered(v[1], secp256k1_low(v[3])?, number ^ 1)?
+            high = high + 1
+        }
+        if ethereum_address_hex(key)? != v[4] { std.r#test.fail_msg("${v[0]} gave the public key $key") }
+        if key == "" { refused = refused + 1 } else { recovered = recovered + 1 }
+    }
+    assert recovered == 22
+    assert refused == 17
+    assert high == 16
+}
+
+test "secp256k1 recovers the public key for each of the four numbers, and its check gives the number" {
+    let counts = [0u64; 4]
+    for line in secp256k1_recovery_numbers().split("\n") {
+        let v = line.split(",")
+        for number in 0u64..4 {
+            let key = secp256k1_recovered(v[0], v[1], number.to_u8())?
+            if key != v[2 + number] { std.r#test.fail_msg("the number $number of $line gave $key") }
+            if key != "" {
+                assert secp256k1_accepts<Secp256k1EcdsaDigest>(key, v[0], v[1])?
+                let digest = std.text.from_hex(v[0])?
+                let signature = std.text.from_hex(v[1])?
+                assert secp256k1_matches(secp256k1_point(key)?, digest.view_of(), signature.view_of()) == (1, number)
+                counts[number] = counts[number] + 1
+            }
+        }
+    }
+    assert counts == [9, 9, 9, 9]
+}
+
+test "secp256k1 signs the examples of EIP-155 and EIP-712 with their number, and recovers the address" {
+    let count = 0u64
+    for line in secp256k1_ethereum().split("\n") {
+        let v = line.split(",")
+        let key = secp256k1_key<Secp256k1EcdsaDigest>(v[0])?
+        defer key.wipe()
+        let digest = std.text.from_hex(v[1])?
+        let made = Secp256k1EcdsaDigest.sign_recoverable(key, digest.view_of())?
+        assert std.text.to_hex(made.signature.to_vec()) == v[3]
+        assert "${made.recovery_number}" == v[2]
+        let recovered = secp256k1_recovered(v[1], v[3], made.recovery_number)?
+        assert recovered == std.text.to_hex(noble_blood.core.public_key(key))
+        assert ethereum_address_hex(recovered)? == v[4]
+        count = count + 1
+    }
+    assert count == 2
+}
+
+test "a recoverable signature of secp256k1 is the one of sign, for a message and for a digest" {
+    let seen = [0u64; 4]
+    for i in 0u8..16 {
+        let message = [i; 5]
+        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+        let randomness = [i ^ 0x5a; 32]
+        let hashing = secp256k1_key<Secp256k1Ecdsa>("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+        defer hashing.wipe()
+        let plain = secp256k1_key<Secp256k1EcdsaDigest>("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+        defer plain.wipe()
+
+        let made = Secp256k1Ecdsa.sign_recoverable(hashing, message)?
+        assert made.signature.to_vec() == noble_blood.core.sign(hashing, message)?
+        assert made == Secp256k1EcdsaDigest.sign_recoverable(plain, digest.view_of())?
+        let hedged = Secp256k1Ecdsa.sign_recoverable_with_randomness(hashing, message, randomness)?
+        assert hedged.signature.to_vec() == noble_blood.core.sign_with_randomness(hashing, message, randomness)?
+        assert hedged == Secp256k1EcdsaDigest.sign_recoverable_with_randomness(plain, digest.view_of(), randomness)?
+        assert hedged != made
+
+        let public = noble_blood.core.public_key(plain)
+        for signed in [made, hedged] {
+            let .Some(key) = Secp256k1EcdsaDigest.recover_public_key(digest.view_of(), signed.signature, signed.recovery_number) else { fail std.Malformed { at: 0 } }
+            assert key.to_vec() == public
+            seen[signed.recovery_number.to_u64()] = seen[signed.recovery_number.to_u64()] + 1
+        }
+    }
+    assert seen[0] > 0 && seen[1] > 0
+}
+
+test "a recoverable signature of secp256k1 refuses a digest and randomness of another length" {
+    let hex = "0000000000000000000000000000000000000000000000000000000000000001"
+    let hashing = secp256k1_key<Secp256k1Ecdsa>(hex)?
+    defer hashing.wipe()
+    let plain = secp256k1_key<Secp256k1EcdsaDigest>(hex)?
+    defer plain.wipe()
+    let long = [7u8; 40]
+    for len in 0u64..40 {
+        if len != 32 {
+            let wrong: Option<noble_blood.core.Error> = .Some(noble_blood.core.Error.WrongLength { want: 32, got: len })
+            assert (try Secp256k1EcdsaDigest.sign_recoverable(plain, long[0..len])).err() == wrong
+            assert (try Secp256k1EcdsaDigest.sign_recoverable_with_randomness(plain, long[0..len], [1; 32])).err() == wrong
+            assert (try Secp256k1EcdsaDigest.sign_recoverable_with_randomness(plain, [7; 32], long[0..len])).err() == wrong
+            assert (try Secp256k1Ecdsa.sign_recoverable_with_randomness(hashing, long, long[0..len])).err() == wrong
+        }
+    }
+}
+
+test "secp256k1 recovers no public key for malformed input, a high s, and the neutral point" {
+    let digest = "546869732069732061207665727920736563726574206d6573736167652e2e2e"
+    let four = "0000000000000000000000000000000000000000000000000000000000000004"
+    let zero = "0000000000000000000000000000000000000000000000000000000000000000"
+    let order = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+    let half = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0"
+    let above_half = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a1"
+    // With the order added, it is 2^256 + 1, and 1 is the x of a point.
+    let wraps = "000000000000000000000000000000014551231950b75fc4402da1732fc9bec0"
+
+    assert secp256k1_recovered(digest, "$four$half", 0)? != ""
+    assert secp256k1_recovered(digest, "$wraps$four", 0)? != ""
+    for number in 0u8..255 {
+        if number > 3 { assert secp256k1_recovered(digest, "$four$four", number)? == "" }
+    }
+    assert secp256k1_recovered(digest, "$four$four", 255)? == ""
+    for number in 0u8..4 {
+        for signature in ["$zero$four", "$four$zero", "$order$four", "$four$order", "$four$above_half"] {
+            assert secp256k1_recovered(digest, signature, number)? == ""
+        }
+    }
+    for number in 2u8..4 { assert secp256k1_recovered(digest, "$wraps$four", number)? == "" }
+
+    // From the tests of libsecp256k1, made with the secret key zero: its point is neutral for the number 0.
+    let of_zero = "67cb285f9cd194e840d629397af5569662fde44649995963179a7dd17bd235324b1b7df34ce1f68e694ff6f11ac751dd7dd73e387ee4fc866e1be8ecc7dd9557"
+    for number in [0u8, 2, 3] { assert secp256k1_recovered(digest, of_zero, number)? == "" }
+    assert secp256k1_recovered(digest, of_zero, 1)? != ""
+
+    let bytes = [1u8; 70]
+    for len in 0u64..70 {
+        if len != 32 { assert Secp256k1EcdsaDigest.recover_public_key(bytes[0..len], bytes[0..64], 0).is_none() }
+        if len != 64 { assert Secp256k1EcdsaDigest.recover_public_key(bytes[0..32], bytes[0..len], 0).is_none() }
+    }
+    assert Secp256k1EcdsaDigest.recover_public_key(bytes[0..32], bytes[0..64], 0).is_some()
+}
+
+/// Wycheproof has no recovery numbers. A signature is valid for a public key exactly when one of the four
+/// numbers gives that key.
+test "secp256k1 recovers a public key of Wycheproof exactly when verify accepts the signature" {
+    let recovered = 0u64
+    let not_recovered = 0u64
+    for line in "${secp256k1_wycheproof()}\n${secp256k1_wycheproof_bitcoin()}".split("\n") {
+        let v = line.split(",")
+        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(std.text.from_hex(v[3])?.view_of())
+        let signature = std.text.from_hex(v[4])?
+        let found = 0u64
+        for number in 0u8..4 {
+            let .Some(key) = Secp256k1EcdsaDigest.recover_public_key(digest.view_of(), signature.view_of(), number) else { continue }
+            if std.text.to_hex(key.to_vec()) == v[2] { found = found + 1 }
+        }
+        if found != (if v[1] == "valid" { 1u64 } else { 0u64 }) { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and $found numbers gave its key") }
+        if found == 1 { recovered = recovered + 1 } else { not_recovered = not_recovered + 1 }
+    }
+    assert recovered == 257
+    assert not_recovered == 227
+}
+
+test "the uncompressed form of secp256k1 is the point of the compressed one, and only that" {
+    let generator = std.text.from_hex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")?
+    let .Some(even) = secp256k1_uncompressed_public_key(generator.view_of()) else { fail std.Malformed { at: 0 } }
+    assert std.text.to_hex(even.to_vec()) == "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8"
+    generator[0] = 3
+    let .Some(odd) = secp256k1_uncompressed_public_key(generator.view_of()) else { fail std.Malformed { at: 0 } }
+    assert std.text.to_hex(odd.to_vec()) == "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798b7c52588d95c3b9aa25b0403f1eef75702e84bb7597aabe663b82f6f04ef2777"
+
+    for line in secp256k1_no_points().split("\n") {
+        let bytes = std.text.from_hex(line)?
+        assert secp256k1_uncompressed_public_key(bytes.view_of()).is_none()
+    }
+    let long = [2u8; 70]
+    for len in 0u64..70 {
+        if len != 33 { assert secp256k1_uncompressed_public_key(long[0..len]).is_none() }
+    }
+}

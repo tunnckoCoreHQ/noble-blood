@@ -574,6 +574,33 @@ async function* noblePostQuantumVectors() {
   }
 }
 
+const specs = "https://raw.githubusercontent.com/ethereum/execution-specs/2f3393a821974b33256dd86a33f144fcff74c25c/tests/frontier/precompiles/test_ecrecover.py";
+
+// The four inputs of `ecrecover` and its output, which is an address or nothing.
+async function* ecrecoverVectors() {
+  const text = await readText(specs);
+  for (const [, fields] of text.matchAll(/pytest\.param\(([\s\S]*?)id="/g)) {
+    const [digest, v, r, s, output = ""] = [...fields.matchAll(/bytes\.fromhex\(\s*"([0-9a-f]*)"/g)].map(([, bytes]) => bytes);
+    const number = BigInt(`0x${v}`) - 27n;
+    if (number !== 0n && number !== 1n) {
+      yield { algorithm: "Public key recovery", leftOut: "a `v` that stands for no recovery number" };
+      continue;
+    }
+
+    const address = output.slice(24) || "none";
+    const call = (scalar, recoveryNumber) => `ecrecover ECDSA-digest-recovery ${digest} ${r}${scalar} 0${recoveryNumber}`;
+    const scalar = BigInt(`0x${s}`);
+    const high = scalar > order / 2n && scalar < order;
+    // Ethereum takes a high `s` here. We refuse it, and take the low one with the other number.
+    yield {
+      algorithm: "Public key recovery",
+      calls: high
+        ? [[call(s, number), "none"], [call((order - scalar).toString(16).padStart(64, "0"), number ^ 1n), address]]
+        : [[call(s, number), address]],
+    };
+  }
+}
+
 export const sources = {
   "nist-cavp": { title: "NIST CAVP", link: "[NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program)", vectors: cavpVectors },
   "nist-acvp": { title: "NIST ACVP", link: "[NIST ACVP](https://github.com/usnistgov/ACVP-Server)", vectors: acvpVectors },
@@ -591,4 +618,5 @@ export const sources = {
   cctv: { title: "CCTV", link: "[CCTV](https://github.com/C2SP/CCTV/tree/main/ML-KEM)", vectors: cctvVectors },
   "x-wing-draft": { title: "X-Wing draft", link: "[X-Wing draft](https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11)", vectors: xWingVectors },
   "noble-post-quantum": { title: "noble-post-quantum", link: "[noble-post-quantum](https://github.com/paulmillr/noble-post-quantum)", vectors: noblePostQuantumVectors },
+  "ethereum-specs": { title: "Ethereum execution specs", link: "[Ethereum execution specs](https://github.com/ethereum/execution-specs)", vectors: ecrecoverVectors },
 };

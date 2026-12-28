@@ -550,6 +550,15 @@
       "leftOut": {}
     }
   },
+  "Ethereum execution specs": {
+    "Public key recovery": {
+      "passed": 39,
+      "failed": 0,
+      "leftOut": {
+        "a `v` that stands for no recovery number": 13
+      }
+    }
+  },
   "noble-curves 2.5.2": {
     "Schnorr": {
       "passed": 6000,
@@ -557,6 +566,11 @@
       "leftOut": {}
     },
     "ECDSA": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Public key recovery": {
       "passed": 6000,
       "failed": 0,
       "leftOut": {}

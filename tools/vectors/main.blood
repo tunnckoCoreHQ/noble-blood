@@ -33,6 +33,48 @@ priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(v: [str
     fail std.Malformed { at: 0 }
 }
 
+/// The number of a line has one hex byte. A recovery that gives nothing is `none`.
+priv fn call_recovery(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+    if v[0] == "uncompressed" {
+        let .Some(uncompressed) = noble_blood.curves.secp256k1_uncompressed_public_key(bytes(v[2])?.view_of()) else { return "none" }
+        return std.text.to_hex(uncompressed.to_vec())
+    }
+    if v[0] == "recover" || v[0] == "ecrecover" {
+        let number = bytes(v[4])?
+        let .Some(public_key) = noble_blood.curves.Secp256k1EcdsaDigest.recover_public_key(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), number[0]) else { return "none" }
+        if v[0] == "recover" { return std.text.to_hex(public_key.to_vec()) }
+
+        let .Some(uncompressed) = noble_blood.curves.secp256k1_uncompressed_public_key(public_key) else { return "none" }
+        let digest = noble_blood.core.hash<noble_blood.hashes.Keccak256>(uncompressed[1..65])
+        return std.text.to_hex(digest.view_of()[12..32].to_vec())
+    }
+
+    let secret = bytes(v[2])?
+    let message = bytes(v[3])?
+    let randomness = bytes(v[4])?
+    if v[1] == "ECDSA-recovery" {
+        let key = noble_blood.core.SecretKey.from_mut<noble_blood.curves.Secp256k1Ecdsa>(mut secret.view_of_mut())?
+        defer key.wipe()
+        return recoverable(if randomness.len() == 0 {
+            noble_blood.curves.Secp256k1Ecdsa.sign_recoverable(key, message.view_of())?
+        } else {
+            noble_blood.curves.Secp256k1Ecdsa.sign_recoverable_with_randomness(key, message.view_of(), randomness.view_of())?
+        })
+    }
+    let key = noble_blood.core.SecretKey.from_mut<noble_blood.curves.Secp256k1EcdsaDigest>(mut secret.view_of_mut())?
+    defer key.wipe()
+    recoverable(if randomness.len() == 0 {
+        noble_blood.curves.Secp256k1EcdsaDigest.sign_recoverable(key, message.view_of())?
+    } else {
+        noble_blood.curves.Secp256k1EcdsaDigest.sign_recoverable_with_randomness(key, message.view_of(), randomness.view_of())?
+    })
+}
+
+/// The number and then the signature, as noble-curves writes the two.
+priv fn recoverable(made: noble_blood.curves.Secp256k1RecoverableSignature) -> str {
+    "0${made.recovery_number}${std.text.to_hex(made.signature.to_vec())}"
+}
+
 priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
     let secret = bytes(v[2])?
     let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
@@ -80,6 +122,8 @@ priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
         "Ed25519" => call_signer<noble_blood.curves.Ed25519>(v)?,
         "ECDSA" => call_signer<noble_blood.curves.Secp256k1Ecdsa>(v)?,
         "ECDSA-digest" => call_signer<noble_blood.curves.Secp256k1EcdsaDigest>(v)?,
+        "ECDSA-recovery" => call_recovery(v)?,
+        "ECDSA-digest-recovery" => call_recovery(v)?,
         "Schnorr" => call_signer<noble_blood.curves.Secp256k1Schnorr>(v)?,
         "AES-128-GCM" => call_cipher<noble_blood.ciphers.Aes128Gcm>(v)?,
         "AES-256-GCM" => call_cipher<noble_blood.ciphers.Aes256Gcm>(v)?,
