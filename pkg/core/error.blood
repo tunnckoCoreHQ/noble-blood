@@ -7,6 +7,8 @@ pub enum Error {
     WrongLength { want: u64, got: u64 },
     /// The bytes have the length of a secret key, and the algorithm allows no such key.
     InvalidSecretKey,
+    /// The new signature did not pass its own check, so nobody gets it. The computer made an error.
+    SigningFailed,
     /// An algorithm that derives bytes gives at most `max`, and the caller asked for `got`.
     OutputTooLong { max: u64, got: u64 },
     /// A cipher encrypts at most `max` bytes in one message, and the message has `got`.

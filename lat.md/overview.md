@@ -14,7 +14,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | --- | --- |
 | `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
-| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA over secp256k1. |
+| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA and Schnorr over secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
@@ -110,11 +110,33 @@ A non-canonical public key has no vector that shows its check alone. Every such 
 
 ### secp256k1
 
-ECDSA over secp256k1 is our own code, the first cryptography that this repo writes itself, because `std.crypto` has no such curve. Correct and constant in time comes before fast.
+ECDSA and Schnorr over secp256k1 are our own code, the first cryptography that this repo writes itself, because `std.crypto` has no such curve. Correct and constant in time comes before fast.
 
-The two types in [[pkg/curves/secp256k1/ecdsa.blood]] share every step, and only one hashes the message. Their choices are the ones of noble-secp256k1: the nonce of RFC 6979, a low `s`, and a refused high one. The page [[docs/guide/curves.md]] lists what `verify` refuses.
+The two types of ECDSA in [[pkg/curves/secp256k1/ecdsa.blood]] share every step, and only one hashes the message. Their choices are the ones of noble-secp256k1: the nonce of RFC 6979, a low `s`, and a refused high one. The page [[docs/guide/curves.md]] lists what `verify` refuses.
 
-The extra randomness has exactly 32 bytes. The RFC allows any length, but an interface with a free length could not refuse a wrong one.
+The extra randomness of ECDSA has exactly 32 bytes. The RFC allows any length, but an interface with a free length could not refuse a wrong one.
+
+#### Schnorr signatures
+
+The type in [[pkg/curves/secp256k1/schnorr.blood]] follows BIP 340 byte for byte. It shares the arithmetic, the check of a secret key, and the wipes with ECDSA.
+
+A key and a nonce stand for the point with the even `y`. One function, `bip340_even_y`, makes the point and negates the scalar for both. It selects and never branches, because the parity before that is a secret of the signer.
+
+BIP 340 leaves the length of the message free, and so do we. A type for a digest would add nothing, because a digest is only a message of 32 bytes.
+
+##### The signer checks its signature
+
+BIP 340 recommends that a signer verifies its signature before it gives it out, and allows to leave that out. We do it, and a signature that fails becomes the error `SigningFailed`.
+
+Without extra randomness the nonce depends only on the key and the message. So who gets one correct and one wrong signature of the same message, after an error in the hash `e`, can compute the secret key. It takes one error of the computer, and the caller cannot see it.
+
+- **It costs about two times the time.** Signing alone makes two multiplications of a point, and the check two more. Correct comes before fast here.
+- **It is the check of `verify`.** Both call `bip340_matches`, which does not branch, because the signer runs it before the signature is public.
+- **It compares the public key with its point.** The signer has both already, and only `verify` makes the point from the bytes. Without the comparison, a changed bit in the bytes gives a wrong `e` that fits its own signature.
+- **It also covers the nonce zero,** which BIP 340 refuses. The point is then neutral, and the check fails.
+- **It does not cover every error.** When the message changes in memory after the nonce is made, the signature is valid for the changed message. Together with one of the original message it gives the key away. Extra randomness prevents that, because the nonces then differ.
+
+ECDSA has no such check. Neither RFC 6979 nor SEC 1 asks for it.
 
 #### The arithmetic
 
@@ -129,21 +151,28 @@ The extra randomness has exactly 32 bytes. The RFC allows any length, but an int
 
 #### Where a secret meets a branch
 
-The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the only way from a secret to a branch, and it has three calls.
+The function `declassify` in [[pkg/curves/secp256k1/declassify.blood]] is the only way from a secret to a branch, and it has four calls.
 
 - **Whether a secret key is valid.** The caller gets this answer as an error.
 - **Whether a candidate for the nonce is in range.** A refused one is never used, and the chance is 2^-128.
 - **Whether `r` or `s` is zero.** Then the next candidate follows, and no signature with a zero leaves the function.
+- **Whether a new Schnorr signature is valid.** The caller gets this answer as an error, and a wrong signature stays inside.
 
 #### The wipes of secp256k1
 
-Each secret with a name has a wipe that runs on every path. The compiler also keeps values without a name on the stack, so `secp256k1_wipe_stack` overwrites 16 KB there afterwards. They use at most 9 KB, also in a build with `--dev`.
+Each secret with a name has a wipe that runs on every path. The compiler also keeps values without a name on the stack, so `secp256k1_wipe_stack` overwrites 16 KB there afterwards.
+
+In a build with `--dev`, ECDSA uses at most 9 KB of it and Schnorr 14 KB. A release uses less than 5 KB for Schnorr.
 
 A test sees that a wipe leaves zeros, but not that a function calls it. So we searched the memory of a release build after it signed. We looked for the key, the nonce, its inverse, the states of RFC 6979, and the last points, and found none. Without the wipe of the stack, `z + r * d` was there, which gives the key away.
 
+The same search after a Schnorr signature found nothing either. There the wipes of the names alone are enough, and so is the wipe of the stack alone. Without both, the key and the nonce were there.
+
 #### The test vectors of secp256k1
 
-The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomness, and the sums of points, and two files of Wycheproof.
+The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomness, and the sums of points, two files of Wycheproof, and all vectors of BIP 340.
+
+No public vector shows alone that Schnorr refuses an `r` at or above the prime or an `s` at or above the order. A test picks the point of the owner to fit a chosen `e`, which only the inner function allows.
 
 An implementation that replaces this one has to pass all 11 files `ecdsa_secp256k1_*` of Wycheproof first. The files with DER count only where the signature is valid DER with numbers of at most 32 bytes, because we have no DER.
 

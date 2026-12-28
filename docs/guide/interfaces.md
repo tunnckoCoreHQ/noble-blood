@@ -90,6 +90,8 @@ Some algorithms do not allow every value as a key. The call then draws again, an
 
 The function `verify` never fails. A wrong length and malformed bytes give false.
 
+The functions `sign` and `sign_with_randomness` can fail with `SigningFailed`. Then an algorithm that checks its own signatures made a wrong one, because the computer made an error. You get no signature.
+
 An algorithm that signs a digest is a type of its own. It refuses a message that does not have the length of the digest.
 
 An algorithm supplies the methods of the traits `Keyed` and `Signer`:

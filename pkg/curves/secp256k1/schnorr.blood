@@ -1,0 +1,158 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.curves
+
+/// The Schnorr signatures of BIP 340 over the curve secp256k1, for a message of any length. The secret
+/// key has 32 bytes, the public key 32, which are only its coordinate x, and the signature 64: the
+/// coordinate x of the nonce point, then the number `s`.
+///
+/// The 32 bytes of extra randomness are the "auxiliary random data" of BIP 340. Without them it is 32
+/// zero bytes, so the same input always gives the same signature.
+// @lat: [[overview#The curves#secp256k1#Schnorr signatures]]
+@derive(Copy)
+pub struct Secp256k1Schnorr {}
+
+impl noble_blood.core.Keyed for Secp256k1Schnorr {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Refuses zero, and every number at or above the order of the curve.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { secp256k1_check_secret_key(bytes)? }
+}
+
+impl noble_blood.core.Signer for Secp256k1Schnorr {
+    fn public_key_len() -> u64 { 32 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        bip340_public_key(key.expose_bytes(), mut out)
+        secp256k1_wipe_stack()
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        bip340_sign_and_check(key.expose_bytes(), message, randomness, mut out)?
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        bip340_verify(public_key, message, signature)
+    }
+}
+
+@inline(never)
+priv fn bip340_public_key(secret: [u8], mut out: [u8]) {
+    let (d, _) = secp256k1_read_scalar(secret)
+    defer modular_wipe(mut d)
+    let (key, owner) = bip340_even_y(d)
+    defer modular_wipe(mut key)
+    modular_write(owner.x, mut out, 0)
+}
+
+/// Writes a signature only after it passed the same check as in `verify`. A wrong one can give the
+/// secret key away, so it leaves zeros and fails.
+// @lat: [[overview#The curves#secp256k1#Schnorr signatures#The signer checks its signature]]
+priv fn bip340_sign_and_check(secret: [u8], message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+    let valid = bip340_sign(secret, message, randomness, mut out)
+    secp256k1_wipe_stack()
+    if !valid {
+        std.mem.volatile_zero_slice(mut out)
+        fail .SigningFailed
+    }
+}
+
+/// Gives whether the signature in `out` is valid.
+@inline(never)
+priv fn bip340_sign(secret: [u8], message: [u8], randomness: [u8], mut out: [u8]) -> bool {
+    let (d, _) = secp256k1_read_scalar(secret)
+    defer modular_wipe(mut d)
+    let (key, owner) = bip340_even_y(d)
+    defer modular_wipe(mut key)
+    let public = [0u8; 32]
+    modular_write(owner.x, mut public, 0)
+
+    let zeros = [0u8; 32]
+    let mask = [0u8; 32]
+    defer std.mem.volatile_zero(mut mask)
+    bip340_hash("BIP0340/aux", [if randomness.len() == 0 { zeros } else { randomness }], mut mask)
+    let masked = [0u8; 32]
+    defer std.mem.volatile_zero(mut masked)
+    modular_write(key, mut masked, 0)
+    for i in 0u64..32 { masked[i] = masked[i] ^ mask[i] }
+
+    let digest = [0u8; 32]
+    defer std.mem.volatile_zero(mut digest)
+    bip340_hash("BIP0340/nonce", [masked, public, message], mut digest)
+    let (candidate, _) = modular_from_bytes<Secp256k1N>(digest)
+    defer modular_wipe(mut candidate)
+    let (k, point) = bip340_even_y(candidate)
+    defer modular_wipe(mut k)
+    modular_write(point.x, mut out, 0)
+
+    let product = modular_mul(bip340_challenge(out[0..32], public, message), key)
+    defer modular_wipe(mut product)
+    modular_write(modular_add(k, product), mut out, 32)
+
+    // A nonce of zero, which BIP 340 refuses, fails here too, because its point is neutral.
+    declassify(bip340_matches(owner, public, message, out))
+}
+
+/// The generator times the secret `scalar`, or times its negation when that has the even y, after the
+/// scalar that gives it. The point is public and has z = 1. For zero it is no point of the curve.
+priv fn bip340_even_y(scalar: Modular<Secp256k1N>) -> (Modular<Secp256k1N>, Secp256k1Point) {
+    let product = secp256k1_mul(secp256k1_generator(), scalar)
+    defer secp256k1_wipe_point(mut product)
+    let (x, y) = secp256k1_affine(product)
+    defer modular_wipe(mut y)
+    let odd = y.limbs[0] & 1;
+    (
+        modular_select(odd, modular_negate(scalar), scalar),
+        Secp256k1Point { x, y: modular_select(odd, modular_negate(y), y), z: modular_one() },
+    )
+}
+
+/// Everything here is public.
+priv fn bip340_verify(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+    // The point of a public key is the one with the even y, which has the 2 in the compressed form.
+    let compressed = [2u8; 33]
+    let _ = std.slice.copy_bytes(mut compressed[1..33], public_key)
+    let .Some(owner) = secp256k1_decompress(compressed) else { return false }
+
+    bip340_matches(owner, public_key, message, signature) == 1
+}
+
+/// 1 when the signature is valid and `public_key` is the coordinate x of the point `owner`, else 0. It
+/// does not branch, because the signer calls it before the signature is public.
+priv fn bip340_matches(owner: Secp256k1Point, public_key: [u8], message: [u8], signature: [u8]) -> u64 {
+    // Else a changed byte of `public_key` in the signer gives a wrong `e` that fits its own signature.
+    let (x, _) = modular_from_bytes<Secp256k1P>(public_key)
+    let e = bip340_challenge(signature[0..32], public_key, message)
+    modular_equal(x, owner.x) & bip340_equation_holds(owner, e, signature)
+}
+
+/// 1 when `s` times the generator minus `e` times `owner` is the nonce point of the signature, else 0.
+priv fn bip340_equation_holds(owner: Secp256k1Point, e: Modular<Secp256k1N>, signature: [u8]) -> u64 {
+    let (r, r_valid) = modular_from_bytes<Secp256k1P>(signature[0..32])
+    let (s, s_valid) = modular_from_bytes<Secp256k1N>(signature[32..64])
+
+    let sum = secp256k1_add(secp256k1_mul(secp256k1_generator(), s), secp256k1_mul(owner, modular_negate(e)))
+    let (x, y) = secp256k1_affine(sum)
+    let not_neutral = modular_is_zero(sum.z) ^ 1
+    let even = (y.limbs[0] & 1) ^ 1
+    r_valid & s_valid & not_neutral & even & modular_equal(x, r)
+}
+
+/// The number `e` of BIP 340.
+priv fn bip340_challenge(r: [u8], public_key: [u8], message: [u8]) -> Modular<Secp256k1N> {
+    let digest = [0u8; 32]
+    bip340_hash("BIP0340/challenge", [r, public_key, message], mut digest)
+    let (e, _) = modular_from_bytes<Secp256k1N>(digest)
+    e
+}
+
+/// The tagged hash of BIP 340: SHA-256 of the digest of `name`, the same digest again, and `parts`.
+priv fn bip340_hash(name: str, parts: [[u8]], mut out: [u8]) {
+    let prefix = noble_blood.core.hash<noble_blood.hashes.Sha256>(name)
+    let state: noble_blood.hashes.Sha256 = noble_blood.hashes.Sha256.start()
+    state.update(prefix.view_of())
+    state.update(prefix.view_of())
+    for part in parts { state.update(part) }
+    state.finish_into(mut out)
+}

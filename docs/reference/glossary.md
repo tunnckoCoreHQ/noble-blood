@@ -57,7 +57,7 @@ Random bytes that a caller may add to a signature. A signature without them is v
 _Avoid_: Entropy, nonce, auxiliary data
 
 **Nonce**:
-A value that must never repeat under one secret key. The nonce of a cipher comes from the caller and is public. The nonce of ECDSA is secret, and who learns it can compute the secret key.
+A value that must never repeat under one secret key. The nonce of a cipher comes from the caller and is public. The nonce of ECDSA and of Schnorr is secret, and who learns it can compute the secret key.
 _Avoid_: IV, ephemeral key, random number
 
 **Test vector**:
