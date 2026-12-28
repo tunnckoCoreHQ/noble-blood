@@ -258,7 +258,7 @@ It calls `x25519` and not `x25519_shared` of `std.crypto`, because the second on
 
 Two functions branch on a value that comes from the secret key or the randomness, and `tools/ctgrind/declassify.supp` allows both. For all other code, both stay secret until the public key or the ciphertext leaves the library.
 
-- **`sample_ntt` in [[pkg/pq/taken.blood]]** draws the public matrix from `rho`, and throws numbers away that are too large. `rho` is the end of every public key. The function gets nothing but `rho` and two counters, so allowing all of it hides no other secret.
+- **`sample_ntt` in [[pkg/pq/taken.blood]]** draws the public matrix from `rho`, and throws numbers away that are too large. `rho` is the end of every public key. The function gets nothing but `rho` and two counters, so allowing all of it hides no other secret. The Valgrind of CI cannot name it where Clang inlines it, so a second entry allows it inside of `expand_matrix`, which gets only `rho` too.
 - **`declassify` in [[pkg/pq/declassify.blood]]** has one caller: whether X25519 gave zero. The public point of the other side decides that alone.
 
 Whether a ciphertext is forged is not on this list. It stays secret, because the caller does not learn it either.

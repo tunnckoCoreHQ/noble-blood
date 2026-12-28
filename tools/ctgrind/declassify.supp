@@ -13,3 +13,9 @@
    Memcheck:Cond
    fun:*noble_blood.pq.sample_ntt*
 }
+{
+   expand_matrix calls only sample_ntt, for an older Valgrind that has no name for an inlined function
+   Memcheck:Cond
+   fun:UnknownInlinedFun
+   fun:*noble_blood.pq.expand_matrix*
+}
