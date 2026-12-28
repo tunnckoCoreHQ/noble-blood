@@ -281,9 +281,7 @@ Without the wipe, the message of an encapsulation was there, which gives the sha
 
 The tests hold the vectors of Wycheproof with forged ciphertexts, one encapsulation of NIST for each size, a hash of Go over 100 keys, and the three vectors of the draft of X-Wing.
 
-Before the first version landed, more than 200,000 random keys and ciphertexts gave the same bytes in noble-post-quantum, also the wrong secrets of forged ones. No check of CI repeats that.
-
-An implementation that replaces this one has to pass the complete files first: `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` of NIST ACVP, the `mlkem_*` files of Wycheproof, the modulus vectors of CCTV, and the hash of Go over 10,000 keys. X-Wing also has to pass `test-vectors-MLKEM768X25519.json` of noble-post-quantum, and Wycheproof's `x25519_test.json` for its second half.
+An implementation that replaces this one has to pass everything that [[tools/vectors.sh]] runs for ML-KEM and X-Wing first, also the random input against noble-post-quantum. Two more checks passed once and are not in that script: the hash of Go over 10,000 keys, and Wycheproof's `x25519_test.json` as the second half of X-Wing.
 
 ## The hashes
 

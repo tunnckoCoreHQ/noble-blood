@@ -30,14 +30,17 @@ A test vector is an input with its published result. Our packages give the right
 | Source | Algorithms | Vectors |
 | --- | --- | ---: |
 | [NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) | SHA-2, SHA-3, AES-GCM, HMAC | 3,903 |
-| [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, HMAC, HKDF | 12,241 |
-| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, HMAC, HKDF, ChaCha20-Poly1305, XChaCha20-Poly1305 | 4,240 |
+| [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, ML-KEM, HMAC, HKDF | 12,421 |
+| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, ML-KEM, HMAC, HKDF, ChaCha20-Poly1305, XChaCha20-Poly1305 | 5,938 |
 | [Keccak team](https://keccak.team/archives.html) | Keccak-256 | 321 |
 | RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439) | HMAC, HKDF, Ed25519, ChaCha20-Poly1305 | 31 |
 | [XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03) | XChaCha20-Poly1305 | 1 |
 | [BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki) | Schnorr | 19 |
 | [ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck) | Ed25519 | 12 |
 | [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) | ECDSA | 4,082 |
+| [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-KEM) | ML-KEM | 2,590 |
+| [X-Wing draft](https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11) | X-Wing | 3 |
+| [noble-post-quantum](https://github.com/paulmillr/noble-post-quantum) | X-Wing | 10 |
 
 They also give the same results as the noble libraries for random input:
 
@@ -46,6 +49,7 @@ They also give the same results as the noble libraries for random input:
 | [noble-curves 2.5.2](https://github.com/paulmillr/noble-curves) | Schnorr, ECDSA, Ed25519 | 18,000 |
 | [noble-hashes 2.5.1](https://github.com/paulmillr/noble-hashes) | SHA-2, SHA-3, Keccak-256, HMAC, HKDF | 72,000 |
 | [noble-ciphers 2.5.0](https://github.com/paulmillr/noble-ciphers) | AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 | 24,000 |
+| [noble-post-quantum 0.8.1](https://github.com/paulmillr/noble-post-quantum) | ML-KEM, X-Wing | 6,000 |
 
 This command downloads all of it, runs it, and fails when one result or one of these counts is wrong:
 

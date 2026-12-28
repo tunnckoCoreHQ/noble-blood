@@ -108,7 +108,7 @@ function printCounts(counts) {
 
 // `SHA-256` and `SHA-512` are in one family, so a row of a table stays short.
 const families = [
-  [/^HMAC-/, "HMAC"], [/^HKDF-/, "HKDF"], [/^SHA-/, "SHA-2"], [/^SHA3-/, "SHA-3"], [/^AES-/, "AES-GCM"],
+  [/^HMAC-/, "HMAC"], [/^HKDF-/, "HKDF"], [/^SHA-/, "SHA-2"], [/^SHA3-/, "SHA-3"], [/^AES-/, "AES-GCM"], [/^ML-KEM-/, "ML-KEM"],
 ];
 const familyOf = (algorithm) => families.find(([pattern]) => pattern.test(algorithm))?.[1] ?? algorithm;
 

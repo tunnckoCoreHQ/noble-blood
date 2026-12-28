@@ -3,6 +3,8 @@
 // `vectors` of a source gives one object for each vector. It has the calls of the public API with the
 // results that they must have, or `leftOut` with the reason. A result is text, or a function that judges it.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { download, readJson, readText, unzip } from "./fetch.mjs";
 
 const lower = (text) => text.toLowerCase();
@@ -63,6 +65,22 @@ function signVector(algorithm, input, secret, publicKey, message, randomness, si
 function verifyVector(algorithm, input, publicKey, message, signature, valid) {
   return { algorithm, calls: [[`verify ${input} ${hex(publicKey)} ${hex(message)} ${hex(signature)}`, `${valid}`]] };
 }
+
+// A key encapsulation of a key pair: `randomness` or `secret` can be missing in a source.
+function kemVector(algorithm, { secret, publicKey, randomness, ciphertext, shared }) {
+  const calls = [];
+  if (secret) {
+    calls.push([`kem_public_key ${algorithm} ${hex(secret)}`, lower(publicKey)]);
+    calls.push([`decapsulate ${algorithm} ${hex(secret)} ${hex(ciphertext)}`, lower(shared)]);
+  }
+  if (randomness) {
+    calls.push([`encapsulate ${algorithm} ${hex(publicKey)} ${hex(randomness)}`, lower(ciphertext + shared)]);
+  }
+  return { algorithm, calls };
+}
+
+const expandedKey = "a secret key in the expanded form, without its seed";
+const invalidPublicKey = "!Error.InvalidPublicKey";
 
 // The blocks `Name = value` of the files of NIST and the Keccak team. A line `[Name = value]` holds for all blocks after it.
 function* responses(text) {
@@ -203,6 +221,23 @@ async function* acvpVectors() {
       }
     }
   }
+
+  for (const { parameterSet: algorithm, tests } of await read("ML-KEM-keyGen-FIPS203")) {
+    for (const t of tests) {
+      yield { algorithm, calls: [[`kem_public_key ${algorithm} ${hex(t.d + t.z)}`, lower(t.ek)]] };
+    }
+  }
+  for (const { parameterSet: algorithm, function: name, tests } of await read("ML-KEM-encapDecap-FIPS203")) {
+    for (const t of tests) {
+      if (name === "encapsulation") {
+        yield kemVector(algorithm, { publicKey: t.ek, randomness: t.m, ciphertext: t.c, shared: t.k });
+      } else if (name === "encapsulationKeyCheck") {
+        yield { algorithm, calls: [[`encapsulate ${algorithm} ${hex(t.ek)} ${"07".repeat(32)}`, (result) => (t.testPassed ? !refused(result) : result === invalidPublicKey)]] };
+      } else {
+        yield { algorithm, leftOut: expandedKey };
+      }
+    }
+  }
 }
 
 // HKDF as NIST SP 800-56C uses it: the info has both parties and the length in bits. A vector with
@@ -258,6 +293,27 @@ async function* wycheproofVectors() {
   for (const file of ["sha256", "sha256_bitcoin", "sha256_p1363", "sha512", "sha512_p1363", "sha3_256", "sha3_512", "shake128", "shake128_p1363", "shake256", "shake256_p1363"]) {
     for (const t of await read(`ecdsa_secp256k1_${file}`)) {
       yield ecdsaVector(file, t);
+    }
+  }
+
+  for (const size of ["512", "768", "1024"]) {
+    const algorithm = `ML-KEM-${size}`;
+    for (const t of await read(`mlkem_${size}_keygen_seed`)) {
+      yield { algorithm, calls: [[`kem_public_key ${algorithm} ${hex(t.seed)}`, t.ek]] };
+    }
+    for (const t of await read(`mlkem_${size}_encaps`)) {
+      yield t.result === "valid"
+        ? kemVector(algorithm, { publicKey: t.ek, randomness: t.m, ciphertext: t.c, shared: t.K })
+        : { algorithm, calls: [[`encapsulate ${algorithm} ${hex(t.ek)} ${hex(t.m)}`, refused]] };
+    }
+    // A forged ciphertext is "valid" here, and its secret is the wrong one that everybody has to give.
+    for (const t of await read(`mlkem_${size}`)) {
+      yield t.result === "valid"
+        ? kemVector(algorithm, { secret: t.seed, publicKey: t.ek, ciphertext: t.c, shared: t.K })
+        : { algorithm, calls: [[`decapsulate ${algorithm} ${hex(t.seed)} ${hex(t.c)}`, wrongLength]] };
+    }
+    for (const _ of await read(`mlkem_${size}_semi_expanded_decaps`)) {
+      yield { algorithm, leftOut: expandedKey };
     }
   }
 }
@@ -493,6 +549,31 @@ async function* nobleVectors() {
   }
 }
 
+// Public keys with one number of q or more, at each place and with each value.
+async function* cctvVectors() {
+  for (const size of ["512", "768", "1024"]) {
+    const algorithm = `ML-KEM-${size}`;
+    const file = await download(`https://raw.githubusercontent.com/C2SP/CCTV/b88c4b206254ac543df240097e0f1fcc6a664821/ML-KEM/modulus/ML-KEM-${size}.txt.gz`);
+    for (const publicKey of gunzipSync(readFileSync(file)).toString().trim().split("\n")) {
+      yield { algorithm, calls: [[`encapsulate ${algorithm} ${publicKey} ${"01".repeat(32)}`, invalidPublicKey]] };
+    }
+  }
+}
+
+async function* xWingVectors() {
+  const text = await readRfc("https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.txt", "sha256-1353f61f0d706199d86b6802eab83cabbb5195b2d99fb35bca20f5e4f83db786");
+  for (const part of section(text, /\nAppendix C\. .*\n/, /\nAppendix D\. /).split(/\nseed /).slice(1)) {
+    const field = (name) => `\nseed ${part}`.split(new RegExp(`\\n${name}\\b`))[1].match(/^[\s0-9a-f]*?(?=\n[a-z]+\b *(?:\n|[0-9a-f]{64})|\s*$)/)[0].replace(/\s/g, "");
+    yield kemVector("X-Wing", { secret: field("seed"), publicKey: field("pk"), randomness: field("eseed"), ciphertext: field("ct"), shared: field("ss") });
+  }
+}
+
+async function* noblePostQuantumVectors() {
+  for (const v of await readJson("https://raw.githubusercontent.com/paulmillr/noble-post-quantum/1b7216d835757011b6badfc428ffab1472cfe6f6/test/vectors/hybrids/test-vectors-MLKEM768X25519.json")) {
+    yield kemVector("X-Wing", { secret: v.seed, publicKey: v.pk, randomness: v.randomness, ciphertext: v.ct, shared: v.ss });
+  }
+}
+
 export const sources = {
   "nist-cavp": { title: "NIST CAVP", link: "[NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program)", vectors: cavpVectors },
   "nist-acvp": { title: "NIST ACVP", link: "[NIST ACVP](https://github.com/usnistgov/ACVP-Server)", vectors: acvpVectors },
@@ -507,4 +588,7 @@ export const sources = {
   bip340: { title: "BIP 340", link: "[BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki)", vectors: bip340Vectors },
   "ed25519-speccheck": { title: "ed25519-speccheck", link: "[ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck)", vectors: speccheckVectors },
   "noble-secp256k1": { title: "noble-secp256k1", link: "[noble-secp256k1](https://github.com/paulmillr/noble-secp256k1)", vectors: nobleVectors },
+  cctv: { title: "CCTV", link: "[CCTV](https://github.com/C2SP/CCTV/tree/main/ML-KEM)", vectors: cctvVectors },
+  "x-wing-draft": { title: "X-Wing draft", link: "[X-Wing draft](https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11)", vectors: xWingVectors },
+  "noble-post-quantum": { title: "noble-post-quantum", link: "[noble-post-quantum](https://github.com/paulmillr/noble-post-quantum)", vectors: noblePostQuantumVectors },
 };
