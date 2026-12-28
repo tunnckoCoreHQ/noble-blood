@@ -1,0 +1,164 @@
+namespace noble.core
+
+@derive(Copy)
+struct Ed25519 {}
+
+impl Signer for Ed25519 {
+    fn secret_key_len() -> u64 { 32 }
+    fn public_key_len() -> u64 { 32 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 0 }
+    fn check_secret_key(bytes: [u8]) fails { Error } {}
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) {
+        let bytes = std.crypto.ed25519_public_slice(key.expose_bytes())
+        copy(bytes, mut out)
+    }
+    fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } {
+        let bytes = std.crypto.ed25519_sign_slice(key.expose_bytes(), message)
+        copy(bytes, mut out)
+    }
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        let key = [0u8; 32]
+        copy(public_key, mut key)
+        std.crypto.ed25519_verify_bytes(key, message, signature) == .Valid
+    }
+}
+
+fn copy(from: [u8], mut into: [u8]) {
+    for i in 0..into.len() { into[i] = from[i] }
+}
+
+/// Generic code that owns a key: it wipes the key on success and on every failure.
+fn sign_once<S: Signer>(move key: SecretKey<S>, message: [u8], randomness: [u8]) -> Vec<u8> fails { Error } {
+    defer key.wipe()
+    sign_with_randomness(key, message, randomness)?
+}
+
+struct Vector { secret_key: str, public_key: str, message: str, signature: str }
+
+fn check_rfc8032(v: Vector) fails { Error, std.Malformed } {
+    let secret = hex(v.secret_key)?
+    let public = hex(v.public_key)?
+    let message = hex(v.message)?
+    let signature = hex(v.signature)?
+    let key = SecretKey.from_mut<Ed25519>(mut secret.view_of_mut())?
+    defer key.wipe()
+
+    assert public_key(key) == public
+    assert sign(key, message.view_of())? == signature
+    assert verify<Ed25519>(public.view_of(), message.view_of(), signature.view_of())
+}
+
+test "Ed25519 gives the keys and signatures of RFC 8032, section 7.1" {
+    check_rfc8032(Vector {
+        secret_key: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+        public_key: "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+        message: ""
+        signature: "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+    })?
+    check_rfc8032(Vector {
+        secret_key: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+        public_key: "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+        message: "72"
+        signature: "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+    })?
+    check_rfc8032(Vector {
+        secret_key: "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7"
+        public_key: "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
+        message: "af82"
+        signature: "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"
+    })?
+}
+
+test "every changed bit of a signature, a key, or a message is invalid" {
+    let public = hex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")?
+    let message = hex("af82")?
+    let signature = hex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")?
+    for bit in 0u64..512 {
+        let changed = signature.clone()
+        changed[bit / 8] = changed[bit / 8] ^ (1u8 << (bit % 8).to_u8())
+        assert !verify<Ed25519>(public.view_of(), message.view_of(), changed.view_of())
+    }
+    for bit in 0u64..256 {
+        let changed = public.clone()
+        changed[bit / 8] = changed[bit / 8] ^ (1u8 << (bit % 8).to_u8())
+        assert !verify<Ed25519>(changed.view_of(), message.view_of(), signature.view_of())
+    }
+    assert !verify<Ed25519>(public.view_of(), [0xaf, 0x83], signature.view_of())
+}
+
+test "a public key or a signature of any wrong length is invalid" {
+    let public = hex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")?
+    let signature = hex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")?
+    let long: Vec<u8> = signature.clone()
+    for _ in 0..65 { long.push(0) }
+    for len in 0u64..129 {
+        if len != 64 { assert !verify<Ed25519>(public.view_of(), [0xaf, 0x82], long.view_of()[0..len]) }
+        if len != 32 { assert !verify<Ed25519>(long.view_of()[0..len], [0xaf, 0x82], signature.view_of()) }
+    }
+}
+
+struct Refused { id: u64, public_key: str, message: str, signature: str }
+
+/// From `testvectors_v1/ed25519_test.json` of https://github.com/C2SP/wycheproof, with its test ids.
+fn wycheproof_invalid() -> Vec<Refused> {
+    [
+        Refused { id: 10, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "3f", signature: "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+        Refused { id: 14, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "3f", signature: "0000000000000000000000000000000000000000000000000000000000000000edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f" },
+        Refused { id: 23, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "3f", signature: "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010" },
+        Refused { id: 29, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "3f", signature: "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fedffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f" },
+        Refused { id: 30, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "" },
+        Refused { id: 31, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab0" },
+        Refused { id: 32, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946" },
+        Refused { id: 33, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d2020" },
+        Refused { id: 35, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "007c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d" },
+        Refused { id: 37, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d00" },
+        Refused { id: 38, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "546573743137", signature: "93de3ca252426c95f735cb9edd92e83321ac62372d5aa5b379786bae111ab6b17251330e8f9a7c30d6993137c596007d7b001409287535ac4804e662bc58a3" },
+        Refused { id: 42, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "313233343030", signature: "647c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2b1d125e5538f38afbcc1c84e489521083041d24bc6240767029da063271a1ff0c" },
+        Refused { id: 59, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "313233343030", signature: "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281cab227aedf259f910f0f3a759a335062665217925d019173b88917eae294f75d40f" },
+        Refused { id: 60, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "313233343030", signature: "0000000000000000000000000000000000000000000000000000000000000000e0b8e7770d51c7a36375d006c5bffd6af43ff54aaf47e4330dc118c71d61ec02" },
+        Refused { id: 61, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "313233343030", signature: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff463a1908382e7eb7693acef9884f7cf931a215e0791876be22c631a59881fd0e" },
+        Refused { id: 62, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "313233343030", signature: "9a83eb6dbfd54a31fc1d3c580fc7b2fae4630ca8f0edf803873e433673d7e3d40e94254586cb6188c5386c3febed477cb9a6cb29e3979adc4cb27cf5278fb70a" },
+        Refused { id: 63, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab067654bce3832c2d76f8f6f5dafc08d9339d4eef676573336a5c51eb6f946b31d" },
+        Refused { id: 65, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab02ee12ce5875bf9dff26556464bae2ad239d4eef676573336a5c51eb6f946b34d" },
+        Refused { id: 69, public_key: "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", message: "54657374", signature: "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b38d" },
+        Refused { id: 85, public_key: "100fdf47fb94f1536a4f7c3fda27383fa03375a8f527c537e6f1703c47f94f86", message: "6a0bc2b0057cedfc0fa2e3f7f7d39279b30f454a69dfd1117c758d86b19d85e0", signature: "0971f86d2c9c78582524a103cb9cf949522ae528f8054dc20107d999be673ff4e25ebf2f2928766b1248bec6e91697775f8446639ede46ad4df4053000000010" },
+        Refused { id: 151, public_key: "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", message: "313233343030", signature: "0100000000000000000000000000000000000000000000000000000000000080c803ee1f2342aa96ff698a393d1ab5e66f3eda101d6d120b394c3fd32c117d0a" },
+        Refused { id: 210, public_key: "d1e06adf4e05e248e1e52beca14b6be4da0af01b41645d2849b407ec22f41d47", message: "af82", signature: "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a" },
+    ]
+}
+
+test "Ed25519 refuses the invalid test vectors of Wycheproof" {
+    for v in wycheproof_invalid() {
+        let accepted = verify<Ed25519>(hex(v.public_key)?.view_of(), hex(v.message)?.view_of(), hex(v.signature)?.view_of())
+        if accepted { std.r#test.fail_msg("vector ${v.id} was accepted") }
+    }
+}
+
+test "a secret key of a wrong length is refused, and its bytes are wiped" {
+    let short = [7u8; 31]
+    let refused = try SecretKey.from_mut<Ed25519>(mut short)
+    match move refused {
+        .Ok(key) => { key.wipe(); assert false },
+        .Err(e) => { assert e == Error.WrongLength { want: 32, got: 31 } },
+    }
+    assert short == [0u8; 31]
+}
+
+test "making a secret key wipes the bytes that it came from" {
+    let secret = [7u8; 32]
+    let key = SecretKey.from_mut<Ed25519>(mut secret)?
+    defer key.wipe()
+    assert secret == [0u8; 32]
+    assert key.expose_bytes().to_vec() == [7u8; 32].to_vec()
+}
+
+test "generic code that owns a key signs, and fails halfway, without a leak" {
+    let secret = hex("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")?
+    let again = secret.clone()
+    let signature = sign_once(SecretKey.from_mut<Ed25519>(mut secret.view_of_mut())?, [0xaf, 0x82], [])?
+    assert signature.len() == 64
+
+    let refused = try sign_once(SecretKey.from_mut<Ed25519>(mut again.view_of_mut())?, [0xaf, 0x82], [1])
+    assert refused.err() == .Some(Error.WrongLength { want: 0, got: 1 })
+}

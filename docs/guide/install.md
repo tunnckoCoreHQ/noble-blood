@@ -28,7 +28,7 @@ The empty `caps` say that the package gets no access to files, the network or an
 
 | Package | What it has |
 | --- | --- |
-| `noble.core` | `Error`, and `check_length`, which refuses bytes of the wrong length |
+| `noble.core` | The [interfaces](interfaces.md) `Hash` and `Signer`, `SecretKey`, `Error`, and `check_length`, which refuses bytes of the wrong length |
 
 A call that refuses its input fails with `noble.core.Error`:
 

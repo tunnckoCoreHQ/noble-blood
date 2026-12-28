@@ -5,3 +5,4 @@ Each page in this folder records one decision that is hard to reverse, with the 
 A page is `NNNN-<slug>.md`, and this page lists it with one line. A decision that changed stays in the folder, and its page names the decision that replaced it.
 
 - [[0001-one-api-over-any-implementation]]: the four rules that let us replace an implementation without a change for users
+- [[0002-linear-secret-keys]]: why a secret key that nobody wipes does not compile

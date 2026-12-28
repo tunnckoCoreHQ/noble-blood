@@ -16,6 +16,26 @@ _Avoid_: Cipher suite, scheme
 The code that runs an algorithm underneath the API: the native `std.crypto` of Blood, another package, or our own code.
 _Avoid_: Backend, provider, engine
 
+**Interface**:
+A trait of `noble.core` that says what every algorithm of one kind supplies, such as `Hash` and `Signer`.
+_Avoid_: Protocol, contract
+
+**Digest**:
+The bytes that a hash algorithm gives for its input.
+_Avoid_: Checksum, hash value
+
+**Secret key**:
+The bytes that only the owner knows, and that sign.
+_Avoid_: Private key, seed
+
+**Wipe**:
+To overwrite a secret in memory with zeros.
+_Avoid_: Clear, erase, zeroize
+
+**Extra randomness**:
+Random bytes that a caller may add to a signature. A signature without them is valid too.
+_Avoid_: Entropy, nonce, auxiliary data
+
 **Test vector**:
 An input with the result that an algorithm must give for it.
 _Avoid_: Fixture, sample

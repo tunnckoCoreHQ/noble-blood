@@ -1,0 +1,112 @@
+namespace noble.core
+
+struct Sha256 { priv state: std.crypto.Sha256 }
+
+impl Hash for Sha256 {
+    fn block_len() -> u64 { 64 }
+    fn digest_len() -> u64 { 32 }
+    fn start() -> Self { Sha256 { state: std.crypto.Sha256.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) { state.state.finish_into_wipe(mut out) }
+}
+
+struct Sha3 { priv state: std.crypto.Sha3_256 }
+
+impl Hash for Sha3 {
+    fn block_len() -> u64 { std.crypto.SHA3_256_RATE }
+    fn digest_len() -> u64 { 32 }
+    fn start() -> Self { Sha3 { state: std.crypto.Sha3_256.new() } }
+    fn update(mut state: Self, data: [u8]) { state.state.update(data) }
+    fn finish_into(move state: Self, mut out: [u8]) { state.state.finish_into_wipe(mut out) }
+}
+
+/// HMAC of RFC 2104 over any hash, to prove that generic code needs nothing more from `Hash`.
+fn hmac<H: Hash>(key: [u8], data: [u8]) -> Vec<u8> {
+    let short = if key.len() > H.block_len() { hash<H>(key) } else { key.to_vec() }
+    let inner_pad: Vec<u8> = Vec.filled(H.block_len(), 0x36u8)
+    let outer_pad: Vec<u8> = Vec.filled(H.block_len(), 0x5cu8)
+    for i in 0..short.len() {
+        inner_pad[i] = inner_pad[i] ^ short[i]
+        outer_pad[i] = outer_pad[i] ^ short[i]
+    }
+
+    let inner: H = H.start()
+    inner.update(inner_pad.view_of())
+    inner.update(data)
+    let digest: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    inner.finish_into(mut digest.view_of_mut())
+
+    let outer: H = H.start()
+    outer.update(outer_pad.view_of())
+    outer.update(digest.view_of())
+    outer.finish_into(mut digest.view_of_mut())
+    digest
+}
+
+fn hex(text: str) -> Vec<u8> fails { std.Malformed } { std.text.from_hex(text)? }
+
+test "SHA-256 gives the digests of FIPS 180-2, appendix B" {
+    assert hash<Sha256>([0x61, 0x62, 0x63]) == hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")?
+    let two_blocks = hex("6162636462636465636465666465666765666768666768696768696a68696a6b696a6b6c6a6b6c6d6b6c6d6e6c6d6e6f6d6e6f706e6f7071")?
+    assert hash<Sha256>(two_blocks.view_of()) == hex("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")?
+}
+
+test "SHA3-256 gives the digests of the NIST examples" {
+    assert hash<Sha3>([]) == hex("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a")?
+    assert hash<Sha3>([0x61, 0x62, 0x63]) == hex("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532")?
+}
+
+fn hash_in_parts<H: Hash>(data: [u8], size: u64) -> Vec<u8> {
+    let state: H = H.start()
+    let at = 0u64
+    while at < data.len() {
+        let end = std.num.min(at + size, data.len())
+        state.update(data[at..end])
+        at = end
+    }
+
+    let digest: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    state.finish_into(mut digest.view_of_mut())
+    digest
+}
+
+test "input in parts gives the digest of the whole input" {
+    let data: Vec<u8> = Vec.filled(300, 0xabu8)
+    for size in [1u64, 63, 64, 65, 136, 137] {
+        assert hash_in_parts<Sha256>(data.view_of(), size) == hash<Sha256>(data.view_of())
+        assert hash_in_parts<Sha3>(data.view_of(), size) == hash<Sha3>(data.view_of())
+    }
+}
+
+test "a generic HMAC gives the HMAC-SHA-256 codes of RFC 4231" {
+    let key: Vec<u8> = Vec.filled(20, 0x0bu8)
+    assert hmac<Sha256>(key.view_of(), hex("4869205468657265")?.view_of()) == hex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")?
+
+    let key = hex("4a656665")?
+    let data = hex("7768617420646f2079612077616e7420666f72206e6f7468696e673f")?
+    assert hmac<Sha256>(key.view_of(), data.view_of()) == hex("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")?
+
+    let key: Vec<u8> = Vec.filled(20, 0xaau8)
+    let data: Vec<u8> = Vec.filled(50, 0xddu8)
+    assert hmac<Sha256>(key.view_of(), data.view_of()) == hex("773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe")?
+
+    let key = hex("0102030405060708090a0b0c0d0e0f10111213141516171819")?
+    let data: Vec<u8> = Vec.filled(50, 0xcdu8)
+    assert hmac<Sha256>(key.view_of(), data.view_of()) == hex("82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b")?
+
+    let key: Vec<u8> = Vec.filled(20, 0x0cu8)
+    let code = hmac<Sha256>(key.view_of(), hex("546573742057697468205472756e636174696f6e")?.view_of())
+    assert code.view_of()[0..16].to_vec() == hex("a3b6167473100ee06e0c796c2955552b")?
+
+    let key: Vec<u8> = Vec.filled(131, 0xaau8)
+    let data = hex("54657374205573696e67204c6172676572205468616e20426c6f636b2d53697a65204b6579202d2048617368204b6579204669727374")?
+    assert hmac<Sha256>(key.view_of(), data.view_of()) == hex("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")?
+    let data = hex("5468697320697320612074657374207573696e672061206c6172676572207468616e20626c6f636b2d73697a65206b657920616e642061206c6172676572207468616e20626c6f636b2d73697a6520646174612e20546865206b6579206e6565647320746f20626520686173686564206265666f7265206265696e6720757365642062792074686520484d414320616c676f726974686d2e")?
+    assert hmac<Sha256>(key.view_of(), data.view_of()) == hex("9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2")?
+}
+
+test "the same HMAC gives the HMAC-SHA3-256 code of the NIST example" {
+    let key = hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")?
+    let data = hex("53616d706c65206d65737361676520666f72206b65796c656e3c626c6f636b6c656e")?
+    assert hmac<Sha3>(key.view_of(), data.view_of()) == hex("4fe8e202c4f058e8dddc23d8c34e467343e23555e24fc2f025d598f558f67205")?
+}

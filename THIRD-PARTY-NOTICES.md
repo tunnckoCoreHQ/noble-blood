@@ -1,8 +1,9 @@
 # Third-party notices
 
-The license of this repo is in [LICENSE](LICENSE). One part comes from another project, under the MIT License.
+The license of this repo is in [LICENSE](LICENSE). Two parts come from other projects.
 
-- **blood-nix**, https://github.com/grisetio/blood-nix: the way that `flake.nix` patches Blood and seals its standard library again. Copyright (c) 2026 grisetio
+- **blood-nix**, https://github.com/grisetio/blood-nix: the way that `flake.nix` patches Blood and seals its standard library again. Copyright (c) 2026 grisetio. MIT License, below.
+- **Wycheproof**, https://github.com/C2SP/wycheproof: the invalid test vectors in `pkg/core/signer_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).
 
 ## MIT License
 

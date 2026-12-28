@@ -1,0 +1,140 @@
+/// The shapes of ECDSA and Schnorr over secp256k1, to prove that `Signer` can hold them. Nothing here
+/// is cryptography: a "signature" is a hash of what the implementation received, and none is valid.
+namespace noble.core
+
+/// ECDSA that hashes the message with `H`.
+@derive(Copy)
+struct Ecdsa<H> {}
+
+/// ECDSA over a digest that the caller made.
+@derive(Copy)
+struct EcdsaDigest {}
+
+/// Schnorr of BIP 340.
+@derive(Copy)
+struct Schnorr {}
+
+/// The order of the group of secp256k1, from SEC 2, section 2.4.1.
+fn group_order() -> Vec<u8> fails { std.Malformed } {
+    hex("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141")?
+}
+
+fn check_scalar(bytes: [u8]) fails { Error } {
+    let order: Vec<u8> = group_order() ?? []
+    let is_zero = true
+    for b in bytes { if b != 0 { is_zero = false } }
+    if is_zero || !is_less(bytes, order.view_of()) { fail .InvalidSecretKey }
+}
+
+fn is_less(a: [u8], b: [u8]) -> bool {
+    for i in 0..b.len() {
+        if a[i] != b[i] { return a[i] < b[i] }
+    }
+    false
+}
+
+fn write_marks(digest: [u8], randomness: [u8], mut out: [u8]) {
+    copy(digest, mut out[0..32])
+    copy(hash<Sha256>(randomness).view_of(), mut out[32..64])
+}
+
+impl<H: Hash> Signer for Ecdsa<H> {
+    fn secret_key_len() -> u64 { 32 }
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) { out[0] = 2 }
+    fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } {
+        write_marks(hash<H>(message).view_of(), randomness, mut out)
+    }
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool { false }
+}
+
+impl Signer for EcdsaDigest {
+    fn secret_key_len() -> u64 { 32 }
+    fn public_key_len() -> u64 { 33 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) { out[0] = 2 }
+    fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } {
+        check_length(message, 32)?
+        write_marks(message, randomness, mut out)
+    }
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool { false }
+}
+
+impl Signer for Schnorr {
+    fn secret_key_len() -> u64 { 32 }
+    fn public_key_len() -> u64 { 32 }
+    fn signature_len() -> u64 { 64 }
+    fn randomness_len() -> u64 { 32 }
+    fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) {}
+    fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } {
+        write_marks(hash<Sha256>(message).view_of(), randomness, mut out)
+    }
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool { false }
+}
+
+fn key_one<S: Signer>() -> SecretKey<S> fails { Error } {
+    let bytes = [0u8; 32]
+    bytes[31] = 1
+    SecretKey.from_mut<S>(mut bytes)?
+}
+
+fn check_shape<S: Signer>(public_key_len: u64, message: [u8]) fails { Error } {
+    let key = key_one<S>()?
+    defer key.wipe()
+    assert public_key(key).len() == public_key_len
+
+    let plain = sign(key, message)?
+    let randomized = sign_with_randomness(key, message, [9u8; 32])?
+    assert plain.len() == 64
+    assert plain != randomized
+
+    let refused = try sign_with_randomness(key, message, [9u8; 31])
+    assert refused.err() == .Some(Error.WrongLength { want: 32, got: 31 })
+    assert !verify<S>([], message, plain.view_of())
+}
+
+test "Signer holds other key lengths and optional extra randomness" {
+    check_shape<Ecdsa<Sha256>>(33, [1, 2, 3])?
+    check_shape<Ecdsa<Sha3>>(33, [1, 2, 3])?
+    check_shape<EcdsaDigest>(33, [5u8; 32])?
+    check_shape<Schnorr>(32, [1, 2, 3])?
+}
+
+test "an algorithm that signs a digest refuses a message that is none" {
+    let message = [1u8, 2, 3]
+    let by_message = key_one<Ecdsa<Sha256>>()?
+    defer by_message.wipe()
+    let by_digest = key_one<EcdsaDigest>()?
+    defer by_digest.wipe()
+
+    assert sign(by_message, message)? == sign(by_digest, hash<Sha256>(message).view_of())?
+    let refused = try sign(by_digest, message)
+    assert refused.err() == .Some(Error.WrongLength { want: 32, got: 3 })
+}
+
+fn refusal<S: Signer>(mut bytes: [u8]) -> Option<Error> {
+    let made = try SecretKey.from_mut<S>(mut bytes)
+    match move made {
+        .Ok(key) => { key.wipe(); .None },
+        .Err(e) => .Some(e),
+    }
+}
+
+test "a secret key outside the group is refused, and its bytes are wiped" {
+    let zero = [0u8; 32]
+    assert refusal<Schnorr>(mut zero) == .Some(.InvalidSecretKey)
+
+    let order = group_order()?
+    assert refusal<Schnorr>(mut order.view_of_mut()) == .Some(.InvalidSecretKey)
+    assert order.view_of() == [0u8; 32]
+
+    let largest = group_order()?
+    largest[31] = 0x40
+    assert refusal<Schnorr>(mut largest.view_of_mut()) == .None
+}
