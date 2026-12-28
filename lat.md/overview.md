@@ -16,7 +16,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | --- | --- |
 | `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
-| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA and Schnorr over secp256k1. |
+| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, and ECDSA with public key recovery and Schnorr over secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
 | `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation: ML-KEM in three sizes, and X-Wing. |
 | `docs` | The documents for users and their agents. |
@@ -139,12 +139,25 @@ A signature that fails becomes the error `SigningFailed`, and zeros replace it. 
 - **The nonce.** A wrong bit before its first use gives a valid signature, and no verification finds that. With the correct signature of the same message it gives the key away. So the check makes the nonce again and compares the two.
 - **The public key.** It comes from the bytes of the secret key, not from the number that signed. Else a wrong key would fit its own signature.
 - **The digest.** `Secp256k1Ecdsa` hashes the message two times, and hides the length from the compiler, which could else keep one digest for both. `Secp256k1EcdsaDigest` reads the digest of the caller again.
+- **The recovery number.** The check gets it from its own sum of points, also when the caller asked only for the signature. So there is one path to sign, and one check.
 
 The verification itself is `secp256k1_matches`, the same as in `verify`. It does not branch, and it wipes `s` and what comes from it, because a wrong `s` is a secret.
 
 - **It costs about 3.5 times the time.** Signing alone makes one multiplication of a point, and the check three more.
 - **It does not find an input that was wrong from the start.** A secret key, a message, or a digest that changed before both reads gives a valid signature for that input. Its nonce is another one too, so it gives nothing away.
 - **It does not cover two errors at once,** such as one in the signature and one in the result of the check.
+
+#### Recovering the public key
+
+A signature with its recovery number and the digest gives the public key. The functions for it are in [[pkg/curves/secp256k1/ecdsa.blood]] and not in an interface, because no other algorithm here can do it.
+
+- **The number is a field of its own.** SEC 1 defines no format for it. In 65 bytes, noble-curves puts it first and Ethereum last. A caller who mixes up the two gets a wrong public key instead of a refusal, when the first byte of `r` is below 4. With two arguments that cannot happen.
+- **The low `s` flips the parity.** Negating `s` stands for negating the nonce, and so for the other `y`. The signer flips it with a mask. The verification adds up to the point that fits the low `s`, so its parity needs no correction, and the two are computed in different ways.
+- **It refuses a high `s`,** as `verify` does. So a key that it gives always verifies the signature. The `ecrecover` of Ethereum takes a high one, and the docs say how to change it.
+- **It gives a point only for a public input.** So it branches, and it wipes nothing.
+- **Nothing instead of an error.** Malformed input has no public key, just as it is no valid signature in `verify`.
+
+A signer reaches the numbers 2 and 3 with a chance of about 2^-128, and nobody knows a nonce for them. So the tests choose `r` and compute the public key, and compare the number of the verification.
 
 #### Schnorr signatures
 
@@ -208,6 +221,8 @@ The same search after a Schnorr signature found nothing, also after one that fai
 #### The test vectors of secp256k1
 
 The tests hold the vectors of noble-secp256k1 for the nonces, the extra randomness, and the sums of points, two files of Wycheproof, and all vectors of BIP 340.
+
+For the recovery they hold the cases of `ecrecover` in the execution specs of Ethereum, without the ones where `v` is not 27 or 28, because `v` belongs to the caller. The signed examples of EIP-155 and EIP-712 give a secret key with its number. Wycheproof has no numbers, so there a test asks whether one of the four gives the public key, exactly when the signature is valid.
 
 No public vector shows alone that Schnorr refuses an `r` at or above the prime or an `s` at or above the order. A test picks the point of the owner to fit a chosen `e`, which only the inner function allows.
 

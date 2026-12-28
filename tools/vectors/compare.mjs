@@ -129,6 +129,47 @@ async function* compareEcdsa(part) {
   }
 }
 
+// One key with its signature and its recovery number, the keys for that number and another one, and the
+// key for an `r` that stands for a point with an x at or above the order. No random signature has one.
+async function* compareRecovery(part) {
+  const { secp256k1 } = await noble("curves/secp256k1.js");
+  const source = random(`Recovery ${part}`);
+  const scalar = (value) => value.toString(16).padStart(64, "0");
+  const recover = (digest, signature, number) => {
+    let publicKey = "none";
+    try {
+      publicKey = toHex(secp256k1.recoverPublicKey(Uint8Array.from([number, ...signature]), digest, { prehash: false }));
+    } catch {}
+    return [`recover ECDSA-digest-recovery ${hex(digest)} ${hex(signature)} 0${number}`, publicKey];
+  };
+
+  for (let i = 0; i < 1500; i++) {
+    const isDigest = i % 2 === 0;
+    const message = source.bytes(isDigest ? 32 : source.below(300));
+    const extraEntropy = i % 4 < 2 ? source.bytes(32) : undefined;
+    const secret = edges[i >> 2] ?? source.bytes(32);
+    const publicKey = secp256k1.getPublicKey(secret);
+    const signed = secp256k1.sign(message, secret, { prehash: !isDigest, extraEntropy, format: "recovered" });
+    const digest = isDigest ? message : createHash("sha256").update(message).digest();
+    const [number, signature] = [signed[0], signed.subarray(1)];
+
+    // The prime of the curve minus the order is a little above 2^128.
+    const small = BigInt(`0x${toHex(source.bytes(16))}`) + 1n;
+    const low = BigInt(`0x${toHex(source.bytes(32))}`) >> 2n;
+    const chosen = Uint8Array.from(Buffer.from(scalar(small) + scalar(low + 1n), "hex"));
+    yield {
+      algorithm: "Public key recovery",
+      calls: [
+        [`sign_recoverable ECDSA-${isDigest ? "digest-" : ""}recovery ${hex(secret)} ${hex(message)} ${hex(extraEntropy ?? [])}`, toHex(signed)],
+        [`uncompressed ECDSA-recovery ${hex(publicKey)}`, toHex(secp256k1.Point.fromBytes(publicKey).toBytes(false))],
+        recover(digest, signature, number),
+        recover(digest, signature, number ^ 1),
+        recover(digest, chosen, 2 + (i % 2)),
+      ],
+    };
+  }
+}
+
 async function* compareSchnorr(part) {
   const { schnorr } = await noble("curves/secp256k1.js");
   const source = random(`Schnorr ${part}`);
@@ -230,6 +271,7 @@ const hashNames = ["SHA-256", "SHA-384", "SHA-512", "SHA3-224", "SHA3-256", "SHA
 export const comparisons = {
   ...inParts("Schnorr", compareSchnorr),
   ...inParts("ECDSA", compareEcdsa),
+  ...inParts("Public key recovery", compareRecovery),
   ...inParts("Ed25519", compareEd25519),
   "noble-hashes: hashes": { ...library("hashes"), vectors: () => chain(...hashNames.map(compareHash)) },
   "noble-hashes: HMAC and HKDF": { ...library("hashes"), vectors: () => chain(compareHmac(), compareHkdf()) },

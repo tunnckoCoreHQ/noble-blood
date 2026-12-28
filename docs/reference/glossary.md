@@ -72,6 +72,10 @@ _Avoid_: Entropy, nonce, auxiliary data
 A value that must never repeat under one secret key. The nonce of a cipher comes from the caller and is public. The nonce of ECDSA and of Schnorr is secret, and who learns it can compute the secret key.
 _Avoid_: IV, ephemeral key, random number
 
+**Recovery number**:
+A number from 0 to 3 that says which public key belongs to an ECDSA signature and its digest. It is not a part of the signature.
+_Avoid_: Recovery id, `v`, parity
+
 **Test vector**:
 An input with the result that an algorithm must give for it.
 _Avoid_: Fixture, sample

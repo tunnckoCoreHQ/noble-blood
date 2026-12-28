@@ -45,6 +45,41 @@ priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(message:
     }
 }
 
+/// Signs with the recovery number too, with the same marks and the same vector as in [[run_signer]].
+priv fn run_recoverable(digest: [u8]) needs { Marks } fails { noble_blood.core.Error, std.Malformed } {
+    let secret = std.text.from_hex("47df31753e5db1db1a04513c000328d81007cbc9af6d328ae6b6acae02343c69")?
+    let randomness = std.text.from_hex("6e723d3fd94ed5d2b6bdd4f123364b0f3ca52af829988a63f8afe91d29db1c33")?
+    let copy = std.text.from_hex("47df31753e5db1db1a04513c000328d81007cbc9af6d328ae6b6acae02343c69")?
+    Marks.mark(mut secret.view_of_mut())
+    Marks.mark(mut copy.view_of_mut())
+    Marks.mark(mut randomness.view_of_mut())
+
+    let key = noble_blood.core.SecretKey.from_mut<noble_blood.curves.Secp256k1EcdsaDigest>(mut secret.view_of_mut())?
+    defer key.wipe()
+    assert recovers(key, digest, noble_blood.curves.Secp256k1EcdsaDigest.sign_recoverable(key, digest)?)
+    assert recovers(key, digest, noble_blood.curves.Secp256k1EcdsaDigest.sign_recoverable_with_randomness(key, digest, randomness.view_of())?)
+
+    let hashing = noble_blood.core.SecretKey.from_mut<noble_blood.curves.Secp256k1Ecdsa>(mut copy.view_of_mut())?
+    defer hashing.wipe()
+    let message = "message"
+    let message_digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+    assert recovers(key, message_digest.view_of(), noble_blood.curves.Secp256k1Ecdsa.sign_recoverable(hashing, message)?)
+    assert recovers(key, message_digest.view_of(), noble_blood.curves.Secp256k1Ecdsa.sign_recoverable_with_randomness(hashing, message, randomness.view_of())?)
+}
+
+priv fn recovers(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1EcdsaDigest>, digest: [u8], made: noble_blood.curves.Secp256k1RecoverableSignature) -> bool needs { Marks } {
+    // The caller publishes these three.
+    let public = noble_blood.core.public_key(key)
+    Marks.unmark(mut public.view_of_mut())
+    let signature = made.signature
+    Marks.unmark(mut signature)
+    let number = Marks.unmark_number(made.recovery_number.to_u64()).to_u8()
+
+    let recovered = noble_blood.curves.Secp256k1EcdsaDigest.recover_public_key(digest, signature, number)
+    let .Some(found) = recovered else { return false }
+    found.to_vec() == public
+}
+
 /// Everything that a cipher does with a secret key, with the key and the message marked as secret. The
 /// lengths take each path of the native code: one block, a few, and many. Returns the number of
 /// decryptions, because each of them has to branch once, on whether the tag is right.
@@ -85,6 +120,7 @@ priv fn run_all() needs { Marks } fails { noble_blood.core.Error, std.Malformed 
     let digest = std.text.from_hex("235c1d402d5f36619d93b7bf82da697e17a6597af1386dfa2d3e5303603040d4")?
     run_signer<noble_blood.curves.Secp256k1EcdsaDigest>(digest.view_of(), "02b4deb8a1d02cce12277468dbd3417fcfbe2d947f84dbc6db13518e617cd071168d5e4d60b7d388f00f1bd12da0e2a65ed5a25c6ba69b4226ee0e7cc3dbfab5")?
     run_signer<noble_blood.curves.Secp256k1Ecdsa>([1, 2, 3], "")?
+    run_recoverable(digest.view_of())?
     run_signer<noble_blood.curves.Secp256k1Schnorr>([1, 2, 3], "")?
     run_kem<noble_blood.pq.MlKem512>()?
     run_kem<noble_blood.pq.MlKem768>()?

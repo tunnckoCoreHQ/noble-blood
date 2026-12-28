@@ -17,6 +17,71 @@ pub struct Secp256k1Ecdsa {}
 @derive(Copy)
 pub struct Secp256k1EcdsaDigest {}
 
+/// A signature of ECDSA over secp256k1 with the recovery number, which together with the digest gives the
+/// public key back. The two are apart, because other libraries do not agree on the place of the number.
+// @lat: [[overview#The curves#secp256k1#Recovering the public key]]
+@derive(Eq, Show)
+pub struct Secp256k1RecoverableSignature {
+    /// The number `r`, then the low `s`: the same 64 bytes that `sign` gives.
+    pub signature: [u8; 64],
+    /// 0 to 3. The lowest bit is the parity of the coordinate y of the nonce point that fits the low `s`.
+    /// The next bit is 1 when the coordinate x of that point is at or above the order of the curve.
+    pub recovery_number: u8,
+}
+
+/// Signs as [[noble_blood.core.sign]], and gives the recovery number too.
+pub fn Secp256k1Ecdsa.sign_recoverable(key: noble_blood.core.SecretKey<Secp256k1Ecdsa>, message: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
+    secp256k1_sign_message(key, message, [])?
+}
+
+/// Signs as [[noble_blood.core.sign_with_randomness]], and gives the recovery number too.
+pub fn Secp256k1Ecdsa.sign_recoverable_with_randomness(key: noble_blood.core.SecretKey<Secp256k1Ecdsa>, message: [u8], randomness: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
+    noble_blood.core.check_length(randomness, 32)?
+    secp256k1_sign_message(key, message, randomness)?
+}
+
+/// Signs as [[noble_blood.core.sign]], and gives the recovery number too.
+pub fn Secp256k1EcdsaDigest.sign_recoverable(key: noble_blood.core.SecretKey<Secp256k1EcdsaDigest>, digest: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
+    secp256k1_sign_digest(key, digest, [])?
+}
+
+/// Signs as [[noble_blood.core.sign_with_randomness]], and gives the recovery number too.
+pub fn Secp256k1EcdsaDigest.sign_recoverable_with_randomness(key: noble_blood.core.SecretKey<Secp256k1EcdsaDigest>, digest: [u8], randomness: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
+    noble_blood.core.check_length(randomness, 32)?
+    secp256k1_sign_digest(key, digest, randomness)?
+}
+
+/// The compressed public key for which the signature of 64 bytes is valid, or nothing when no key fits.
+/// Any other digest gives another key and no refusal, so compare the key with one that you expect.
+///
+/// It refuses what `verify` refuses in a signature, also a high `s`. It gives nothing for a wrong length
+/// and for a number above 3, and never traps.
+// @lat: [[overview#The curves#secp256k1#Recovering the public key]]
+pub fn Secp256k1EcdsaDigest.recover_public_key(digest: [u8], signature: [u8], recovery_number: u8) -> Option<[u8; 33]> {
+    if digest.len() != 32 || signature.len() != 64 || recovery_number > 3 {
+        return .None
+    }
+    let .Some(owner) = secp256k1_recover(digest, signature, recovery_number) else { return .None }
+
+    let out = [0u8; 33]
+    secp256k1_compress(owner, mut out)
+    .Some(out)
+}
+
+/// The uncompressed form of SEC 1 for a compressed public key: 4, then the coordinates x and y. It gives
+/// nothing for bytes that `verify` refuses as a public key.
+pub fn secp256k1_uncompressed_public_key(public_key: [u8]) -> Option<[u8; 65]> {
+    if public_key.len() != 33 {
+        return .None
+    }
+    let .Some(point) = secp256k1_decompress(public_key) else { return .None }
+
+    let out = [4u8; 65]
+    modular_write(point.x, mut out, 1)
+    modular_write(point.y, mut out, 33)
+    .Some(out)
+}
+
 impl noble_blood.core.Keyed for Secp256k1Ecdsa {
     fn secret_key_len() -> u64 { 32 }
 
@@ -35,10 +100,8 @@ impl noble_blood.core.Signer for Secp256k1Ecdsa {
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
-        // The compiler must not make one digest of the two.
-        let again = noble_blood.core.hash<noble_blood.hashes.Sha256>(message[0..message.len().black_box()])
-        secp256k1_sign_and_check(key.expose_bytes(), digest.view_of(), again.view_of(), randomness, mut out)?
+        let made = secp256k1_sign_message(key, message, randomness)?
+        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -65,8 +128,8 @@ impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        noble_blood.core.check_length(message, 32)?
-        secp256k1_sign_and_check(key.expose_bytes(), message, message, randomness, mut out)?
+        let made = secp256k1_sign_digest(key, message, randomness)?
+        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -108,14 +171,33 @@ priv fn secp256k1_public_key(secret: [u8], mut out: [u8]) {
     secp256k1_compress(point, mut out)
 }
 
-/// Writes a signature only after it passed its check. A wrong one can give the secret key away, so it
+/// `randomness` is empty or has 32 bytes.
+priv fn secp256k1_sign_message(key: noble_blood.core.SecretKey<Secp256k1Ecdsa>, message: [u8], randomness: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
+    let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+    // The compiler must not make one digest of the two.
+    let again = noble_blood.core.hash<noble_blood.hashes.Sha256>(message[0..message.len().black_box()])
+    let made = Secp256k1RecoverableSignature { signature: [0; 64], recovery_number: 0 }
+    secp256k1_sign_and_check(key.expose_bytes(), digest.view_of(), again.view_of(), randomness, mut made)?
+    made
+}
+
+/// `randomness` is empty or has 32 bytes.
+priv fn secp256k1_sign_digest(key: noble_blood.core.SecretKey<Secp256k1EcdsaDigest>, digest: [u8], randomness: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
+    noble_blood.core.check_length(digest, 32)?
+    let made = Secp256k1RecoverableSignature { signature: [0; 64], recovery_number: 0 }
+    secp256k1_sign_and_check(key.expose_bytes(), digest, digest, randomness, mut made)?
+    made
+}
+
+/// Leaves a signature only after it passed its check. A wrong one can give the secret key away, so it
 /// leaves zeros and fails. `again` is the same digest, made or read a second time for the check.
 // @lat: [[overview#The curves#secp256k1#The ECDSA signer checks its signature]]
-priv fn secp256k1_sign_and_check(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+priv fn secp256k1_sign_and_check(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut out: Secp256k1RecoverableSignature) fails { noble_blood.core.Error } {
     let valid = secp256k1_sign(secret, digest, again, randomness, mut out)
     secp256k1_wipe_stack()
     if !valid {
-        std.mem.volatile_zero_slice(mut out)
+        std.mem.volatile_zero_slice(mut out.signature)
+        out.recovery_number = 0
         fail .SigningFailed
     }
 }
@@ -123,7 +205,7 @@ priv fn secp256k1_sign_and_check(secret: [u8], digest: [u8], again: [u8], random
 /// Gives whether the signature in `out` passed its check. The digest has 32 bytes, so its first 256 bits
 /// of SEC 1 are all of it.
 @inline(never)
-priv fn secp256k1_sign(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut out: [u8]) -> bool {
+priv fn secp256k1_sign(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut out: Secp256k1RecoverableSignature) -> bool {
     let (d, _) = secp256k1_read_scalar(secret)
     defer modular_wipe(mut d)
     let (z, _) = modular_from_bytes<Secp256k1N>(digest)
@@ -156,10 +238,10 @@ priv fn secp256k1_nonce(secret: [u8], digest: [u8], randomness: [u8], refused: u
     secp256k1_read_scalar(candidate)
 }
 
-/// 1 when the new signature is valid and `k` is still its nonce, else 0. It takes only `k` and the
-/// signature from the signer, and makes the rest again, so one wrong bit cannot be on both sides.
+/// 1 when the new signature and its recovery number are right and `k` is still its nonce, else 0. It
+/// takes only these from the signer, and makes the rest again, so one wrong bit cannot be on both sides.
 @inline(never)
-priv fn secp256k1_is_right(k: Modular<Secp256k1N>, refused: u64, secret: [u8], digest: [u8], randomness: [u8], signature: [u8]) -> u64 {
+priv fn secp256k1_is_right(k: Modular<Secp256k1N>, refused: u64, secret: [u8], digest: [u8], randomness: [u8], made: Secp256k1RecoverableSignature) -> u64 {
     // A wrong nonce gives a valid signature, which gives the key away next to a correct one.
     let (nonce, _) = secp256k1_nonce(secret, digest, randomness, refused)
     defer modular_wipe(mut nonce)
@@ -170,14 +252,16 @@ priv fn secp256k1_is_right(k: Modular<Secp256k1N>, refused: u64, secret: [u8], d
     let (x, y) = secp256k1_affine(product)
     let owner = Secp256k1Point { x, y, z: modular_one() }
 
-    modular_equal(k, nonce) & secp256k1_matches(owner, digest, signature)
+    let (valid, number) = secp256k1_matches(owner, digest, made.signature)
+    modular_equal(k, nonce) & valid & std.crypto.ct_is_zero_u64(number ^ made.recovery_number.to_u64())
 }
 
-/// Writes the signature with the low `s`. False when `r` or `s` is zero, which is no signature.
-priv fn secp256k1_sign_with_nonce(d: Modular<Secp256k1N>, z: Modular<Secp256k1N>, k: Modular<Secp256k1N>, mut out: [u8]) -> bool {
+/// Writes the signature with the low `s`, and its recovery number. False when `r` or `s` is zero, which is
+/// no signature.
+priv fn secp256k1_sign_with_nonce(d: Modular<Secp256k1N>, z: Modular<Secp256k1N>, k: Modular<Secp256k1N>, mut out: Secp256k1RecoverableSignature) -> bool {
     let point = secp256k1_mul(secp256k1_generator(), k)
     defer secp256k1_wipe_point(mut point)
-    let r = secp256k1_x_scalar(point)
+    let (r, number) = secp256k1_x_scalar(point)
 
     let inverse = modular_inverse(k)
     defer modular_wipe(mut inverse)
@@ -186,31 +270,70 @@ priv fn secp256k1_sign_with_nonce(d: Modular<Secp256k1N>, z: Modular<Secp256k1N>
     let sum = modular_add(z, product)
     defer modular_wipe(mut sum)
     let s = modular_mul(inverse, sum)
-    s = modular_select(modular_is_high(s), modular_negate(s), s)
+    let high = modular_is_high(s)
+    s = modular_select(high, modular_negate(s), s)
 
-    modular_write(r, mut out, 0)
-    modular_write(s, mut out, 32)
+    modular_write(r, mut out.signature, 0)
+    modular_write(s, mut out.signature, 32)
+    // The negated s fits the negated nonce point, whose y has the other parity.
+    out.recovery_number = (number ^ high).to_u8()
     declassify((modular_is_zero(r) | modular_is_zero(s)) ^ 1)
 }
 
-/// The coordinate x modulo the order, which is the `r` of a signature.
-priv fn secp256k1_x_scalar(point: Secp256k1Point) -> Modular<Secp256k1N> {
-    let (x, _) = secp256k1_affine(point)
+/// The coordinate x modulo the order, which is the `r` of a signature, and the recovery number of this
+/// nonce point: the parity of y, plus 2 when x is at or above the order.
+priv fn secp256k1_x_scalar(point: Secp256k1Point) -> (Modular<Secp256k1N>, u64) {
+    let (x, y) = secp256k1_affine(point)
+    defer modular_wipe(mut y)
     let bytes = [0u8; 32]
     modular_write(x, mut bytes, 0)
-    let (r, _) = modular_from_bytes<Secp256k1N>(bytes)
-    r
+    let (r, below) = modular_from_bytes<Secp256k1N>(bytes);
+    (r, (y.limbs[0] & 1) | ((below ^ 1) << 1))
 }
 
 /// Everything here is public.
 priv fn secp256k1_verify(public_key: [u8], digest: [u8], signature: [u8]) -> bool {
     let .Some(owner) = secp256k1_decompress(public_key) else { return false }
-    secp256k1_matches(owner, digest, signature) == 1
+    let (valid, _) = secp256k1_matches(owner, digest, signature)
+    valid == 1
 }
 
-/// 1 when the signature is valid for the public point `owner`, else 0. It does not branch, and it wipes
-/// `s` and what comes from it, because the signer calls it before the signature is public.
-priv fn secp256k1_matches(owner: Secp256k1Point, digest: [u8], signature: [u8]) -> u64 {
+/// The owner of the public signature, or nothing when no public key fits. Everything here is public.
+priv fn secp256k1_recover(digest: [u8], signature: [u8], recovery_number: u8) -> Option<Secp256k1Point> {
+    let (r, r_valid) = secp256k1_read_scalar(signature[0..32])
+    let (s, s_valid) = secp256k1_read_scalar(signature[32..64])
+    if r_valid & s_valid & (modular_is_high(s) ^ 1) == 0 {
+        return .None
+    }
+
+    let x = Modular<Secp256k1P> { limbs: r.limbs }
+    if recovery_number >= 2 {
+        let (room, _) = limbs_sub(Secp256k1P.modulus(), Secp256k1N.modulus())
+        let (_, fits) = limbs_sub(r.limbs, room)
+        if fits == 0 {
+            return .None
+        }
+        x = modular_add(x, Modular<Secp256k1P> { limbs: Secp256k1N.modulus() })
+    }
+    let compressed = [2 | (recovery_number & 1); 33]
+    modular_write(x, mut compressed, 1)
+    let .Some(nonce_point) = secp256k1_decompress(compressed) else { return .None }
+
+    let (z, _) = modular_from_bytes<Secp256k1N>(digest)
+    let inverse = modular_inverse(r)
+    let left = modular_negate(modular_mul(z, inverse))
+    let right = modular_mul(s, inverse)
+    let owner = secp256k1_add(secp256k1_mul(secp256k1_generator(), left), secp256k1_mul(nonce_point, right))
+    if modular_is_zero(owner.z) == 1 {
+        return .None
+    }
+    .Some(owner)
+}
+
+/// 1 when the signature is valid for the public point `owner`, else 0, and then its recovery number. It
+/// does not branch, and it wipes `s` and what comes from it, because the signer calls it before the
+/// signature is public.
+priv fn secp256k1_matches(owner: Secp256k1Point, digest: [u8], signature: [u8]) -> (u64, u64) {
     let (r, r_valid) = secp256k1_read_scalar(signature[0..32])
     let (s, s_valid) = secp256k1_read_scalar(signature[32..64])
     defer modular_wipe(mut s)
@@ -226,7 +349,8 @@ priv fn secp256k1_matches(owner: Secp256k1Point, digest: [u8], signature: [u8]) 
     defer secp256k1_wipe_point(mut sum)
 
     // The neutral point is no valid result. Its x is 0 here, and a valid r never is.
-    r_valid & s_valid & (modular_is_high(s) ^ 1) & modular_equal(secp256k1_x_scalar(sum), r)
+    let (x, number) = secp256k1_x_scalar(sum);
+    (r_valid & s_valid & (modular_is_high(s) ^ 1) & modular_equal(x, r), number)
 }
 
 /// Overwrites the part of the stack that the function before it used. The compiler keeps values of the
