@@ -6,8 +6,9 @@ name: preview
 # release.yml deploys the nightly site and production.
 #
 # The job is not a part of ci.yml, because a job that does not apply shows as a
-# skipped check. The paths below keep the deploy off a pull request
-# that changes nothing on the site, such as a release PR.
+# skipped check. The paths below keep the deploy off a pull request that changes
+# nothing on the site. The release PR changes the install steps in docs, so the
+# `if` of the job leaves it out.
 #
 # `needs` cannot name a job of another workflow. So the first step waits for the
 # checks in CHECKS, and the preview comes after them.
@@ -45,6 +46,13 @@ permissions:
 
 jobs:
   preview:
+    # The release PR is the one that the bot of Depot opened from the branch
+    # `release/master` of this repo. A title or a branch name alone does not
+    # count.
+    if: >-
+      ${{ !(github.event.pull_request.user.login == 'depot-code-access[bot]'
+      && github.event.pull_request.head.ref == 'release/master'
+      && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: depot-ubuntu-24.04
     timeout-minutes: 45
     steps:

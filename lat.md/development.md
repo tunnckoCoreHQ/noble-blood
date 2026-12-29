@@ -164,7 +164,7 @@ Seven workflows run on Depot CI. Each lists only its own jobs, and a check is na
 | Workflow | On | Does |
 | --- | --- | --- |
 | [[.depot/workflows/ci.yml]] | A pull request and the queue | The checks |
-| [[.depot/workflows/preview.yml]] | A pull request | Deploys the preview, updates it on each push, and deletes it on close |
+| [[.depot/workflows/preview.yml]] | A pull request, but not the release PR | Deploys the preview, updates it on each push, and deletes it on close |
 | [[.depot/workflows/release.yml]] | A push to `master` | Ships the nightly or prod |
 | [[.depot/workflows/auto-release.yml]] | Every 12 hours, and by hand | Releases `master` when a user gets something new |
 | [[.depot/workflows/blood.yml]] | Every 12 hours, and by hand | Moves the repo to a new release of Blood |
