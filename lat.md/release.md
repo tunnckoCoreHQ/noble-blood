@@ -33,7 +33,9 @@ The merge makes the tag and the GitHub release. From then on the releases are au
 
 ## The automatic release
 
-After the first release, [[.depot/workflows/auto-release.yml]] releases `master` every 6 hours, at 00:17, 06:17, 12:17, and 18:17 UTC. Two of these come 54 minutes after a run of [[.depot/workflows/blood.yml]], so a move to a new Blood is normally merged by then.
+After the first release, [[.depot/workflows/auto-release.yml]] releases `master` every 12 hours, at 03:00 and 15:00 in Sofia. In summer it runs one hour later, because Depot CI reads a schedule in UTC.
+
+Each run comes one hour after a run of [[.depot/workflows/blood.yml]]. So a move to a new Blood is normally merged by then, and there is time to fix and merge one that failed.
 
 Nobody forces a release in between unless the user asks for one. Then this command starts it:
 
