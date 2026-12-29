@@ -211,3 +211,11 @@ A pull request and the queue read only the caches of their own branch and of `ma
 
 A cold run of each job takes about a minute, so the jobs keep no cache of Blood.
 
+The other downloads have no cache either, because it would not save time. These are measurements of December 2026:
+
+- **The archive of Blood:** the download of 134 MB takes 0.4 to 1.1 seconds, and a cache restores it in 0.9 seconds.
+- **Clang and Valgrind:** apt takes about 6 seconds, and more than half of it unpacks. A cache would save about 2 seconds and needs a pin for each package.
+- **The packages of Blood:** the lock has none, so `blood pkg fetch` takes less than 0.1 seconds.
+
+Only [[development#The published test vectors#The cache of the vectors|the test vectors]] have one, because they come from 6 servers of others. The workflow `vectors` runs on `master`, so every branch can read it.
+
