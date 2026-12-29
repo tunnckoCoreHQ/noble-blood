@@ -1,7 +1,7 @@
 // Runs every published test vector and the comparison with the noble libraries. `tools/vectors.sh` starts it.
 //
 //   run.mjs <program>            all, with the checks of the counts and of the tables in the documents
-//   run.mjs <program> --update   the same, and writes `expected.json` first
+//   run.mjs <program> --update   the same, and writes `expected.json` and `pins.json`
 //   run.mjs <program> <job>      one source or one comparison, as JSON. The first form starts these.
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { comparisons } from "./compare.mjs";
-import { installNoble } from "./fetch.mjs";
+import { installNoble, pinsPath, used } from "./fetch.mjs";
 import { sources } from "./sources.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -68,10 +68,10 @@ async function runJob(program, name) {
       failures.push(vector.calls.map(([call, want], i) => `${call.slice(0, 300)}\n  wants ${want}\n  gives ${own[i]}`.slice(0, 900)).join("\n"));
     }
   }
-  return { counts, failures: failures.slice(0, 3) };
+  return { counts, failures: failures.slice(0, 3), used };
 }
 
-async function runAll(program) {
+async function runAll(program, options) {
   // The comparisons take the longest, so they start first.
   const queue = Object.keys({ ...comparisons, ...sources });
   const results = {};
@@ -79,7 +79,7 @@ async function runAll(program) {
   const work = async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
       const started = performance.now();
-      const { stdout } = await start(process.execPath, [fileURLToPath(import.meta.url), program, name], { maxBuffer: 2 ** 26 }).catch((error) => {
+      const { stdout } = await start(process.execPath, [fileURLToPath(import.meta.url), program, name, ...options], { maxBuffer: 2 ** 26 }).catch((error) => {
         console.error(`error: ${name} did not run: ${error.stderr}`);
         process.exit(1);
       });
@@ -178,7 +178,17 @@ if (jobs[option]) {
 }
 
 await installNoble();
-const results = await runAll(program);
+const results = await runAll(program, option ? [option] : []);
+
+// The noble libraries are the files that this process read itself.
+const files = [used, ...Object.values(results).map((result) => result.used)];
+const pins = Object.assign({}, ...files.map((file) => file.pins));
+const downloaded = new Set(files.flatMap((file) => file.downloaded));
+console.log(`\n${Object.keys(pins).length} files, ${downloaded.size} downloaded`);
+for (const url of downloaded) {
+  console.log(`  ${url}`);
+}
+
 const counts = {};
 for (const [name, { title }] of Object.entries(jobs)) {
   counts[title] ??= {};
@@ -197,6 +207,8 @@ if (failures.length > 0) {
 }
 if (option === "--update") {
   writeFileSync(expectedPath, `${JSON.stringify(counts, undefined, 2)}\n`);
+  const sorted = Object.fromEntries(Object.entries(pins).sort(([a], [b]) => (a < b ? -1 : 1)));
+  writeFileSync(pinsPath, `${JSON.stringify(sorted, undefined, 2)}\n`);
 }
 const checks = [checkCounts(counts), checkDocuments(counts)];
 if (checks.includes(false)) {

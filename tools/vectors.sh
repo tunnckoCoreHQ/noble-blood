@@ -4,7 +4,8 @@
 #
 #   bash tools/vectors.sh            fails when a result is wrong, or when a count is not the one in
 #                                    tools/vectors/expected.json, the README, and that page
-#   bash tools/vectors.sh --update   writes expected.json, and prints the rows that the pages do not have
+#   bash tools/vectors.sh --update   writes expected.json and the missing checksums of pins.json, and prints
+#                                    the rows that the pages do not have
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)

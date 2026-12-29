@@ -5,7 +5,7 @@ name: blood
 #
 #   find     the newest release. When the repo has it, only `report` still runs.
 #   verify   makes the move, lets `blood rewrite` rename what the release
-#            renamed, and runs what ci.yml runs. It is the only job that runs
+#            renamed, and runs what ci.yml and vectors.yml run. It is the only job that runs
 #            something from the new release, so it can only read.
 #   land     opens the pull request, turns on auto-merge, approves it, and waits
 #            until it is merged. It makes the move again itself, and takes only
@@ -68,6 +68,8 @@ jobs:
         run: bash .depot/run.sh bash tools/move-blood.sh rewrite
       - uses: ./.depot/actions/check
       - uses: ./.depot/actions/test
+      # The action check installed Node.
+      - uses: ./.depot/actions/vectors
       - id: files
         run: bash .depot/run.sh bash .depot/blood.sh pack
       - id: failure

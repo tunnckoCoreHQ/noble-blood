@@ -1,0 +1,15 @@
+name: Test vectors
+description: The published test vectors and the comparison with the noble libraries. Needs the action setup and Node first.
+
+runs:
+  using: composite
+  steps:
+    # The script checks the checksum of every file, so a wrong cache costs only a download.
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/noble-blood/vectors
+        key: vectors-${{ hashFiles('tools/vectors/pins.json') }}
+        restore-keys: vectors-
+    - name: Run the test vectors
+      shell: bash
+      run: bash .depot/run.sh bash tools/vectors.sh

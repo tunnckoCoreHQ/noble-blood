@@ -168,8 +168,8 @@ function* responses(text) {
 const cavp = "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents";
 
 async function* cavpVectors() {
-  const sha2 = await download(`${cavp}/shs/shabytetestvectors.zip`, "sha256-929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8");
-  const sha3 = await download(`${cavp}/sha3/sha-3bytetestvectors.zip`, "sha256-cd07701af2e47f5cc889d642528b4bf11f8b6eb55797c7307a96828ed8d8fc8c");
+  const sha2 = await download(`${cavp}/shs/shabytetestvectors.zip`);
+  const sha3 = await download(`${cavp}/sha3/sha-3bytetestvectors.zip`);
   const files = [
     ...["256", "384", "512"].map((size) => [sha2, `shabytetestvectors/SHA${size}`, `SHA-${size}`]),
     ...["224", "256", "384", "512"].map((size) => [sha3, `SHA3_${size}`, `SHA3-${size}`]),
@@ -187,7 +187,7 @@ async function* cavpVectors() {
     }
   }
 
-  const hmac = await download(`${cavp}/mac/hmactestvectors.zip`, "sha256-418c3837d38f249d6668146bd0090db24dd3c02d2e6797e3de33860a387ae4bd");
+  const hmac = await download(`${cavp}/mac/hmactestvectors.zip`);
   for (const v of responses(unzip(hmac, "HMAC.rsp"))) {
     const hash = { 32: "SHA-256", 48: "SHA-384", 64: "SHA-512" }[v.L];
     yield hash ? hmacVector(hash, v.Key, v.Msg, v.Mac) : { algorithm: "HMAC", leftOut: "a hash that we do not have" };
@@ -195,7 +195,7 @@ async function* cavpVectors() {
 
   yield* cavpCurveVectors();
 
-  const gcm = await download(`${cavp}/mac/gcmtestvectors.zip`, "sha256-f9fc479e134cde2980b3bb7cddbcb567b2cd96fd753835243ed067699f26a023");
+  const gcm = await download(`${cavp}/mac/gcmtestvectors.zip`);
   for (const size of ["128", "192", "256"]) {
     for (const file of [`gcmEncryptExtIV${size}.rsp`, `gcmDecrypt${size}.rsp`]) {
       for (const v of responses(unzip(gcm, file))) {
@@ -212,7 +212,7 @@ const withCurves = (text) => text.replace(/^\[([PBK]-\d+)(?:,(SHA-\d+))?\]/gm, (
 const wholeBytes = (digits) => digits.padStart(digits.length + (digits.length % 2), "0");
 
 async function* cavpCurveVectors() {
-  const dss = await download(`${cavp}/dss/186-4ecdsatestvectors.zip`, "sha256-fe47cc92b4cee418236125c9ffbcd9bb01c8c34e74a4ba195d954bcb72824752");
+  const dss = await download(`${cavp}/dss/186-4ecdsatestvectors.zip`);
   const read = (name) => responses(withCurves(unzip(dss, `186-4ecdsatestvectors/${name}.rsp`)));
   for (const name of ["KeyPair", "PKV", "SigGen", "SigGen_TruncatedSHAs", "SigVer", "SigVer_TruncatedSHAs"]) {
     for (const v of read(name)) {
@@ -231,7 +231,7 @@ async function* cavpCurveVectors() {
     }
   }
 
-  const ecdh = await download(`${cavp}/components/ecccdhtestvectors.zip`, "sha256-5fff092551f2d72e89a3d9362711878708f9a14b502f0dfae819649105b0ea39");
+  const ecdh = await download(`${cavp}/components/ecccdhtestvectors.zip`);
   for (const v of responses(withCurves(unzip(ecdh, "KAS_ECC_CDH_PrimitiveTest.txt")))) {
     if (!v.ZIUT) {
       continue;
@@ -645,7 +645,7 @@ async function* bip340Vectors() {
 }
 
 async function* keccakVectors() {
-  const archive = await download("https://keccak.team/obsolete/KeccakKAT-3.zip", "sha256-af92d22d23527a0d168a6bbe70b28c840a43bba5bcea828a6d9a5e7ad79378ce");
+  const archive = await download("https://keccak.team/obsolete/KeccakKAT-3.zip");
   for (const part of ["ShortMsg", "LongMsg"]) {
     for (const v of responses(unzip(archive, `KeccakKAT/${part}KAT_256.txt`))) {
       yield v.Len % 8 === 0
@@ -668,8 +668,8 @@ async function* speccheckVectors() {
 }
 
 // An RFC without the lines at the end and the start of a page.
-async function readRfc(url, hash) {
-  return (await readText(url, hash)).replace(/.*\[Page \d+\]\s+.*\n/g, "\n");
+async function readRfc(url) {
+  return (await readText(url)).replace(/.*\[Page \d+\]\s+.*\n/g, "\n");
 }
 
 const section = (text, from, to) => text.split(from).at(-1).split(to)[0];
@@ -700,7 +700,7 @@ function takeHex(lines, pattern) {
 }
 
 async function* rfcVectors() {
-  const rfc4231 = await readRfc("https://www.rfc-editor.org/rfc/rfc4231.txt", "sha256-72178527ce93500e730bc8eb182b857e583096d652b64ece0879c52ba1df973b");
+  const rfc4231 = await readRfc("https://www.rfc-editor.org/rfc/rfc4231.txt");
   for (const part of section(rfc4231, /\n4\.1\. .*\n/, /\n5\. /).split(/Test Case \d\n/).slice(1)) {
     for (const hash of ["SHA-224", "SHA-256", "SHA-384", "SHA-512"]) {
       yield hash === "SHA-224"
@@ -709,7 +709,7 @@ async function* rfcVectors() {
     }
   }
 
-  const rfc5869 = await readRfc("https://www.rfc-editor.org/rfc/rfc5869.txt", "sha256-7a40eb3835b35fc947eb12a2ed614db079d43b26e50dbc537c31fba16397089c");
+  const rfc5869 = await readRfc("https://www.rfc-editor.org/rfc/rfc5869.txt");
   for (const part of rfc5869.split(/\nA\.\d\.  Test Case \d\n/).slice(1)) {
     const length = Number(part.match(/ L += (\d+)/)[1]);
     yield part.includes("Hash = SHA-256")
@@ -717,7 +717,7 @@ async function* rfcVectors() {
       : { algorithm: "HKDF", leftOut: "a hash that we do not have" };
   }
 
-  const rfc6979 = await readRfc("https://www.rfc-editor.org/rfc/rfc6979.txt", "sha256-456e8f17558fdbd206f968b96fc6f1b4a71ea331ab30ad17f711ab3adaa7d701");
+  const rfc6979 = await readRfc("https://www.rfc-editor.org/rfc/rfc6979.txt");
   for (const part of section(rfc6979, /\nA\.2\.  .*\n/, /\nA\.3\.  /).split(/\nA\.2\.\d+\.  /).slice(1)) {
     const field = (text, name) => text.match(new RegExp(`\\n +${name} = ([0-9A-F]+)`))[1];
     for (const [text, hash, message] of part.matchAll(/With (SHA-\d+), message = "(\w+)":\n.*\n.*\n.*/g)) {
@@ -731,7 +731,7 @@ async function* rfcVectors() {
 
   yield* rfc7748Vectors();
 
-  const rfc8032 = await readRfc("https://www.rfc-editor.org/rfc/rfc8032.txt", "sha256-ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3");
+  const rfc8032 = await readRfc("https://www.rfc-editor.org/rfc/rfc8032.txt");
   for (const part of section(rfc8032, /\n7\. .*\n/, /\n8\. /).split(/ALGORITHM:\n/).slice(1)) {
     const algorithm = part.trim().split("\n")[0];
     yield algorithm === "Ed25519"
@@ -739,7 +739,7 @@ async function* rfcVectors() {
       : { algorithm, leftOut: algorithm.startsWith("Ed448") ? "Ed448" : "Ed25519 with a context or a hashed message" };
   }
 
-  const rfc8439 = await readRfc("https://www.rfc-editor.org/rfc/rfc8439.txt", "sha256-25bef70fbf7a07ff45c2fe4cb7c6ce954eac687413d8610603268b4e4415324c");
+  const rfc8439 = await readRfc("https://www.rfc-editor.org/rfc/rfc8439.txt");
   const example = section(rfc8439, /\n2\.8\.2\. .*\n/, /\n3\. /);
   const nonce = bytesBelow(example, "32-bit fixed-common part") + bytesBelow(example, "IV");
   yield printedCipher("ChaCha20-Poly1305", example, "Key", nonce, "AAD", "Tag");
@@ -748,7 +748,7 @@ async function* rfcVectors() {
 }
 
 async function* rfc7748Vectors() {
-  const text = await readRfc("https://www.rfc-editor.org/rfc/rfc7748.txt", "sha256-279ca0ecc5e92e2962e27b846986aeb74729d9dd34bd4a04a362f80dcb596ad3");
+  const text = await readRfc("https://www.rfc-editor.org/rfc/rfc7748.txt");
   const x25519 = section(text, /\n   X25519:\n\n   Input/, /\n   X448:\n/);
   for (const part of `Input${x25519}`.split(/(?=Input scalar:)/)) {
     const bytes = (title) => part.match(new RegExp(`${title}:\\s+([0-9a-f]{64})\\n`))[1];
@@ -786,7 +786,7 @@ function printedCipher(algorithm, text, key, nonce, extraData, tag) {
 }
 
 async function* draftVectors() {
-  const text = await readRfc("https://www.ietf.org/archive/id/draft-irtf-cfrg-xchacha-03.txt", "sha256-fa796b50265eeee383d40e82fed880267c7835e1b3d64c50c4f06162adaa1cfd");
+  const text = await readRfc("https://www.ietf.org/archive/id/draft-irtf-cfrg-xchacha-03.txt");
   const example = section(text, /\nA\.3\.1\. .*\n/, /\nA\.3\.2\. /);
   yield printedCipher("XChaCha20-Poly1305", example, "Key", bytesBelow(example, "IV"), "AAD", "Tag");
   yield { algorithm: "XChaCha20-Poly1305", leftOut: "HChaCha20, a step inside of the algorithm" };
@@ -846,7 +846,7 @@ async function* cctvVectors() {
 }
 
 async function* xWingVectors() {
-  const text = await readRfc("https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.txt", "sha256-1353f61f0d706199d86b6802eab83cabbb5195b2d99fb35bca20f5e4f83db786");
+  const text = await readRfc("https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.txt");
   for (const part of section(text, /\nAppendix C\. .*\n/, /\nAppendix D\. /).split(/\nseed /).slice(1)) {
     const field = (name) => `\nseed ${part}`.split(new RegExp(`\\n${name}\\b`))[1].match(/^[\s0-9a-f]*?(?=\n[a-z]+\b *(?:\n|[0-9a-f]{64})|\s*$)/)[0].replace(/\s/g, "");
     yield kemVector("X-Wing", { secret: field("seed"), publicKey: field("pk"), randomness: field("eseed"), ciphertext: field("ct"), shared: field("ss") });

@@ -2,42 +2,60 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-export const cache = join(root, ".cache/vectors");
+const here = dirname(fileURLToPath(import.meta.url));
+const modules = join(here, "../../.cache/vectors/node_modules");
+// Every checkout and CI use this folder. The name of a file is its checksum, so two versions never mix,
+// and a file that did not change under a new URL is there already.
+const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "noble-blood/vectors");
 
-// The path of a file in the cache. `hash` is its checksum, such as `sha256-<hex>`. A URL without one
-// has to name a commit, which cannot change.
-export async function download(url, hash) {
-  if (!hash && !/\/[0-9a-f]{40}\//.test(url)) {
-    throw new Error(`${url} has no checksum and no commit`);
+// The checksum of each URL, in the form that npm uses. `--update` adds the ones that are missing.
+export const pinsPath = join(here, "pins.json");
+const pins = JSON.parse(readFileSync(pinsPath, "utf8"));
+const update = process.argv.includes("--update");
+
+// What this process read: the pin of each URL, and the URLs that were not in the cache.
+export const used = { pins: {}, downloaded: [] };
+
+const checksum = (bytes) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+const pathOf = (pin) => join(cache, Buffer.from(pin.replace("sha512-", ""), "base64").toString("hex"));
+
+// The path of a file in the cache. It is downloaded only when it is not there with the right checksum.
+export async function download(url) {
+  const pin = pins[url];
+  if (!pin && !update) {
+    throw new Error(`${url} has no checksum in pins.json, and \`--update\` adds it`);
   }
-  const path = join(cache, "files", new URL(url).host, new URL(url).pathname);
-  if (!existsSync(path)) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-    if (!response.ok) {
-      throw new Error(`${url} gave the status ${response.status}`);
-    }
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(`${path}.part`, Buffer.from(await response.arrayBuffer()));
-    renameSync(`${path}.part`, path);
+  if (pin && existsSync(pathOf(pin)) && checksum(readFileSync(pathOf(pin))) === pin) {
+    used.pins[url] = pin;
+    return pathOf(pin);
   }
 
-  if (hash) {
-    const [algorithm, want] = hash.split(/-(.*)/);
-    const got = createHash(algorithm).update(readFileSync(path)).digest(want.endsWith("=") ? "base64" : "hex");
-    if (got !== want) {
-      rmSync(path);
-      throw new Error(`${url} has the checksum ${algorithm}-${got}, and the repo expects ${hash}`);
-    }
+  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  if (!response.ok) {
+    throw new Error(`${url} gave the status ${response.status}`);
   }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const got = checksum(bytes);
+  if (pin && got !== pin) {
+    throw new Error(`${url} has the checksum ${got}, and pins.json has ${pin}`);
+  }
+
+  // Another checkout can write the same file at this moment.
+  const path = pathOf(got);
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(`${path}.${process.pid}.part`, bytes);
+  renameSync(`${path}.${process.pid}.part`, path);
+  used.pins[url] = got;
+  used.downloaded.push(url);
   return path;
 }
 
-export async function readText(url, hash) {
-  return readFileSync(await download(url, hash), "utf8");
+export async function readText(url) {
+  return readFileSync(await download(url), "utf8");
 }
 
 export async function readJson(url) {
@@ -50,23 +68,18 @@ export function unzip(archive, name) {
 }
 
 // The noble libraries, unpacked as npm would do it, because noble-curves imports noble-hashes.
-const nobleVersions = {
-  hashes: ["2.5.1", "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g=="],
-  curves: ["2.5.2", "sha512-3bU/EFdhd0MOqZOtnbY3LleUMT4ZFoGJxSWo8vZkmDnsxcQ3iUPHJ0F9PV6nQHo3RAaAG9VGy/OJYQUCk93meQ=="],
-  ciphers: ["2.5.0", "sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww=="],
-  "post-quantum": ["0.8.1", "sha512-Z0xcFaLfURnLVOv5cr2a++ISaHxYd8a61lJAYjwMYfEWZvhC6tdaacSK5mIuLTnDEjVNq63CHJv9Y4Xm4rDdvg=="],
-};
+const nobleVersions = { hashes: "2.5.1", curves: "2.5.2", ciphers: "2.5.0", "post-quantum": "0.8.1" };
 
-export const nobleVersion = (name) => nobleVersions[name][0];
+export const nobleVersion = (name) => nobleVersions[name];
 
 export async function installNoble() {
-  rmSync(join(cache, "node_modules"), { recursive: true, force: true });
-  for (const [name, [version, hash]] of Object.entries(nobleVersions)) {
-    const archive = await download(`https://registry.npmjs.org/@noble/${name}/-/${name}-${version}.tgz`, hash);
-    const folder = join(cache, "node_modules/@noble", name);
+  rmSync(modules, { recursive: true, force: true });
+  for (const [name, version] of Object.entries(nobleVersions)) {
+    const archive = await download(`https://registry.npmjs.org/@noble/${name}/-/${name}-${version}.tgz`);
+    const folder = join(modules, "@noble", name);
     mkdirSync(folder, { recursive: true });
     execFileSync("tar", ["-xzf", archive, "-C", folder, "--strip-components=1"]);
   }
 }
 
-export const noble = (path) => import(join(cache, "node_modules/@noble", path));
+export const noble = (path) => import(join(modules, "@noble", path));

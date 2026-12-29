@@ -20,7 +20,7 @@ nix develop -c bash tools/vectors.sh
 
 The command builds the packages as a release and calls them the way that a program does. Without Nix, it needs Blood, Clang, Node 20.19 or newer, and `unzip`.
 
-It downloads each source into the folder `.cache/vectors`. A file is pinned by the commit that it comes from, or by its checksum. The next run takes the files from that folder.
+It downloads the sources into the folder `~/.cache/noble-blood/vectors`, about 190 MB, and every checkout uses the same folder. The repo pins each file by its checksum. The next run checks the files again and downloads only what is missing, changed, or damaged. You can delete the folder at any time.
 
 It prints the counts for each source and each algorithm. It fails when a result is wrong, and also when a count is not the one that the repo expects, so a skipped file does not go unnoticed. CI runs it once a week, and after each move to a new version of Blood.
 

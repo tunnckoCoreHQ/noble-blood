@@ -36,7 +36,7 @@ nix develop -c tools/move-blood.sh rewrite
 
 ### The workflow that keeps up
 
-[[.depot/workflows/blood.yml]] looks for a new release every 12 hours, at 02:00 and 14:00 in Sofia. In summer it runs one hour later, because Depot CI reads a schedule in UTC. A move that passes every check of `ci` merges by itself, and makes no release of noble-blood.
+[[.depot/workflows/blood.yml]] looks for a new release every 12 hours, at 02:00 and 14:00 in Sofia. In summer it runs one hour later, because Depot CI reads a schedule in UTC. A move that passes every check of `ci` and all [[development#The published test vectors]] merges by itself, and makes no release of noble-blood.
 
 The checks run code of the new release, so their job can only read. Another job opens the pull request from the branch `blood/update`. It makes the pin itself, and takes only `package.lock` and [[development#The version of Blood#What the workflow accepts from a rewrite|the rewrite]] from the checks. The next run writes that branch again, so nobody pushes to it.
 
@@ -140,14 +140,22 @@ The table in the README has its counts. The page [[docs/guide/vectors.md]] says 
 
 - **The program knows no result.** [[tools/vectors/main.blood]] gets one call on each line and answers it. The scripts beside it are in JavaScript and judge the answers, so a mistake in our code cannot hide itself.
 - **Each count is pinned.** The file `tools/vectors/expected.json` has them, and a run fails on any other. It also fails when the README or the page has other rows.
-- **Each source is pinned,** by a commit in its URL or by a checksum. The noble libraries come from npm by the checksum of the registry, without an install step, so nothing of them runs before the comparison.
-- **It is not a part of `ci / test`,** because it takes longer and depends on servers of others. An error that only it finds shows up in its next run, so run it before you change an algorithm.
+- **Each file is pinned** by its checksum in `tools/vectors/pins.json`. The noble libraries come from npm by the checksum of the registry, without an install step, so nothing of them runs before the comparison.
+- **It is not a part of `ci / test`,** because it takes longer and depends on servers of others. An error that only it finds shows up in its next run, so run it before you change an algorithm. A move to a new Blood runs it before it merges.
+
+### The cache of the vectors
+
+A file is downloaded only when the cache has no file with its checksum. So a changed pin downloads only that file, and a damaged file is downloaded again.
+
+The folder is `~/.cache/noble-blood/vectors`, and all checkouts share it, because each thread has a new worktree. A file has its checksum as its name, so checkouts with other pins do not disturb each other. Nothing deletes an old file.
+
+In CI, [[.depot/actions/vectors/action.yml]] keeps the folder, with a key from `pins.json`. After a changed pin it starts from the last cache. Each run computes the checksums again, so it trusts no cache. The noble libraries are unpacked again from their checked archives in every run.
 
 ### Adding a source
 
 A new algorithm gets a case in `call` of `main.blood`, its sources in `sources.mjs`, and a comparison in `compare.mjs`. A vector that does not fit is left out with a reason, and never skipped in silence.
 
-Then `bash tools/vectors.sh --update` writes `expected.json` and prints the rows that the README and the page need. Read the difference of `expected.json` before you commit it. The option never writes while a vector fails.
+Then `bash tools/vectors.sh --update` writes `expected.json`, adds the checksums of new URLs to `pins.json`, removes those of URLs that are gone, and prints the rows that the README and the page need. Read the difference of both files before you commit it. The option never writes while a vector fails, and never replaces a checksum that is there.
 
 ## Workflows
 
@@ -202,4 +210,12 @@ depot ci secrets set OLSTENLARCK_HQ_PAT noble-blood --repo tunnckoCoreHQ/noble-b
 A pull request and the queue read only the caches of their own branch and of `master`, and `master` runs no check.
 
 A cold run of each job takes about a minute, so the jobs keep no cache of Blood.
+
+The other downloads have no cache either, because it would not save time. These are measurements of December 2026:
+
+- **The archive of Blood:** the download of 134 MB takes 0.4 to 1.1 seconds, and a cache restores it in 0.9 seconds.
+- **Clang and Valgrind:** apt takes about 6 seconds, and more than half of it unpacks. A cache would save about 2 seconds and needs a pin for each package.
+- **The packages of Blood:** the lock has none, so `blood pkg fetch` takes less than 0.1 seconds.
+
+Only [[development#The published test vectors#The cache of the vectors|the test vectors]] have one, because they come from 6 servers of others. The workflow `vectors` runs on `master`, so every branch can read it.
 
