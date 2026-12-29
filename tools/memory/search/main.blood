@@ -40,20 +40,20 @@ priv fn xor(bytes: [u8], with: u8) -> Vec<u8> {
 }
 
 /// What HMAC makes of a key and its input: the padded keys, and the digest inside.
-priv fn add_hmac<H: noble_blood.core.Hash>(name: str, key: [u8], data: [u8]) needs { Memory } {
+priv fn add_hmac<H: noble_blood.core.Hash + std.Storable>(name: str, key: [u8], data: [u8]) needs { Memory } {
     let short = key.to_vec()
-    if key.len() > H.block_len() {
+    if key.len() > noble_blood.core.Hash.block_len<H>() {
         short = noble_blood.core.hash<H>(key)
         Memory.add("digest of the $name", short.view_of())
     }
-    while short.len() < H.block_len() { short.push(0) }
+    while short.len() < noble_blood.core.Hash.block_len<H>() { short.push(0) }
     let inner = xor(short.view_of(), 0x36)
     let outer = xor(short.view_of(), 0x5c)
     Memory.add("inner padded $name", inner.view_of())
     Memory.add("outer padded $name", outer.view_of())
 
     // Only SHA-256 has this block length together with this digest.
-    if H.block_len() == 64 && H.digest_len() == 32 {
+    if noble_blood.core.Hash.block_len<H>() == 64 && noble_blood.core.Hash.digest_len<H>() == 32 {
         for (which, block) in [("inner", inner.clone()), ("outer", outer.clone())] {
             let state = [0u8; 32]
             Memory.sha256_block(block.view_of(), mut state)
@@ -65,7 +65,7 @@ priv fn add_hmac<H: noble_blood.core.Hash>(name: str, key: [u8], data: [u8]) nee
     Memory.add("inner digest of the $name", noble_blood.core.hash<H>(inner.view_of()).view_of())
 }
 
-priv fn add_hash<H: noble_blood.core.Hash>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
     let key = secret("key", key_len)
     add_hmac<H>("key", key.view_of(), "message")
     Memory.add("code", noble_blood.hashes.hmac<H>(key.view_of(), "message").view_of())
@@ -74,7 +74,7 @@ priv fn add_hash<H: noble_blood.core.Hash>(key_len: u64) needs { Memory } fails 
     let middle = noble_blood.hashes.hkdf_extract<H>("salt", key.view_of())
     Memory.add("key between the steps of HKDF", middle.view_of())
     // The output has three blocks, and only a part of the last one is given out.
-    let digest_len = H.digest_len()
+    let digest_len = noble_blood.core.Hash.digest_len<H>()
     let blocks = noble_blood.hashes.hkdf_expand<H>(middle.view_of(), "info", 3 * digest_len)?
     Memory.add("output", blocks.view_of()[0..2 * digest_len + 8])
     Memory.add("rest of the last block of HKDF", blocks.view_of()[2 * digest_len + 8..3 * digest_len])
@@ -288,7 +288,7 @@ priv fn add_x_wing() needs { Memory } fails { noble_blood.core.Error } {
 }
 
 /// `hash` is the one that HMAC has in this parameter set. SHAKE has no HMAC, so the padded keys are never there.
-priv fn add_slh_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: noble_blood.core.Hash>(name: str) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_slh_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: noble_blood.core.Hash + std.Storable>(name: str) needs { Memory } fails { noble_blood.core.Error } {
     // The last third of the key is public.
     let key: Vec<u8> = Vec.filled(noble_blood.core.Keyed.secret_key_len<S>(), 0u8)
     Memory.secret("key", mut key.view_of_mut())

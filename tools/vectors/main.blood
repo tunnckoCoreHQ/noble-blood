@@ -13,7 +13,7 @@ priv fn length(text: str) -> u64 fails { std.Malformed } {
     try { std.num.parse_u64(text)? } catch { _ => fail std.Malformed { at: 0 } }
 }
 
-priv fn call_hash<H: noble_blood.core.Hash>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call_hash<H: noble_blood.core.Hash + std.Storable>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
     if v[0] == "hash" { return std.text.to_hex(noble_blood.core.hash<H>(bytes(v[2])?.view_of())) }
     if v[0] == "hmac" { return std.text.to_hex(noble_blood.hashes.hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of())) }
     if v[0] == "verify_hmac" { return "${noble_blood.hashes.verify_hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of())}" }

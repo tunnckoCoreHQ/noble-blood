@@ -13,16 +13,20 @@ The package `noble_blood.core` has one interface for each kind of algorithm: has
 The function `noble_blood.core.hash<H>(data)` gives the digest. For input in parts, use the methods of the trait:
 
 ```rust
-pub fn hash_two<H: noble_blood.core.Hash>(first: [u8], second: [u8]) -> Vec<u8> {
-    let state: H = H.start()
+pub fn hash_two<H: noble_blood.core.Hash + std.Storable>(first: [u8], second: [u8]) -> Vec<u8> {
+    let state: H = noble_blood.core.Hash.start<H>()
     state.update(first)
     state.update(second)
 
-    let digest: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    let digest: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 0u8)
     state.finish_into(mut digest.view_of_mut())
     digest
 }
 ```
+
+A function of your own that takes any hash needs both bounds, `H: noble_blood.core.Hash + std.Storable`, when it starts a hash or calls `hash`, `hmac`, `verify_hmac`, or a function of HKDF with `H`. The bound `std.Storable` says that the state owns its data. Without it, Blood refuses the function: `trait_impl` for a call, and `cannot_mutate_immutable_borrow` for a change of the state.
+
+With two bounds, Blood wants the name of the trait in a call without a state, so write `noble_blood.core.Hash.start<H>()` and not `H.start()`. A call that names its algorithm, such as `hash<noble_blood.hashes.Sha256>(data)`, needs none of this.
 
 An algorithm supplies these methods:
 
@@ -33,6 +37,8 @@ An algorithm supplies these methods:
 | `start()` | A new state |
 | `update(mut state, data)` | Adds input |
 | `finish_into(move state, mut out)` | Writes the digest and wipes the state. `out` must have `digest_len()` bytes, or the program traps. |
+
+The type of an algorithm needs no code for `std.Storable`, because Blood decides it from the fields. A state of numbers, arrays, and `Vec` has it. A state with a slice, a view, or a function in a field does not, and no function of this library takes it.
 
 ## Secret keys
 

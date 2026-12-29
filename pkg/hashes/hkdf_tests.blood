@@ -2,7 +2,7 @@ namespace noble_blood.hashes
 
 struct HkdfVector { id: u64, input_key: str, salt: str, info: str, out: str }
 
-fn check_hkdf<H: noble_blood.core.Hash>(vectors: [HkdfVector]) needs { std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
+fn check_hkdf<H: noble_blood.core.Hash + std.Storable>(vectors: [HkdfVector]) needs { std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
     for v in vectors {
         let want = hex(v.out)?
         let out = hkdf<H>(hex(v.salt)?.view_of(), hex(v.input_key)?.view_of(), hex(v.info)?.view_of(), want.len())?
@@ -72,8 +72,8 @@ test "hkdf_expand refuses a key that is shorter than the digest" {
     assert hkdf_expand<Sha256>([7u8; 33], [], 32)?.len() == 32
 }
 
-fn check_lengths<H: noble_blood.core.Hash>(native: |[u8], [u8], u64| -> Vec<u8>) fails { noble_blood.core.Error } {
-    let digest_len = H.digest_len()
+fn check_lengths<H: noble_blood.core.Hash + std.Storable>(native: |[u8], [u8], u64| -> Vec<u8>) fails { noble_blood.core.Error } {
+    let digest_len = noble_blood.core.Hash.digest_len<H>()
     let key = std.rand.stream_bytes(1, digest_len)
     let info = std.rand.stream_bytes(2, 90)
     for len in [0u64, 1, digest_len - 1, digest_len, digest_len + 1, 2 * digest_len, 255 * digest_len - 1, 255 * digest_len] {

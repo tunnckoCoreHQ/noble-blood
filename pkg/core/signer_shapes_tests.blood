@@ -38,12 +38,12 @@ fn write_marks(digest: [u8], randomness: [u8], mut out: [u8]) {
     copy(hash<Sha256>(randomness).view_of(), mut out[32..64])
 }
 
-impl<H: Hash> Keyed for Ecdsa<H> {
+impl<H: Hash + std.Storable> Keyed for Ecdsa<H> {
     fn secret_key_len() -> u64 { 32 }
     fn check_secret_key(bytes: [u8]) fails { Error } { check_scalar(bytes)? }
 }
 
-impl<H: Hash> Signer for Ecdsa<H> {
+impl<H: Hash + std.Storable> Signer for Ecdsa<H> {
     fn public_key_len() -> u64 { 33 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 32 }

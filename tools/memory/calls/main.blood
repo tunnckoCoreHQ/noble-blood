@@ -24,9 +24,9 @@ priv fn secret_key<S: noble_blood.core.Keyed>() -> noble_blood.core.SecretKey<S>
     noble_blood.core.SecretKey.from_mut<S>(mut bytes.view_of_mut())?
 }
 
-priv fn run_hash<H: noble_blood.core.Hash>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
+priv fn run_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
     let key = secret("key", key_len)
-    let wrong: Vec<u8> = Vec.filled(H.digest_len(), 1u8)
+    let wrong: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 1u8)
     assert !noble_blood.hashes.verify_hmac<H>(key.view_of(), "message", wrong.view_of())
     Memory.stop("a failed verify_hmac", "key")
 
@@ -36,7 +36,7 @@ priv fn run_hash<H: noble_blood.core.Hash>(key_len: u64) needs { Memory } fails 
     assert noble_blood.hashes.verify_hmac<H>(key.view_of(), "message", code.view_of())
     Memory.stop("verify_hmac", "key,code")
 
-    let output = noble_blood.hashes.hkdf<H>("salt", key.view_of(), "info", 2 * H.digest_len() + 8)?
+    let output = noble_blood.hashes.hkdf<H>("salt", key.view_of(), "info", 2 * noble_blood.core.Hash.digest_len<H>() + 8)?
     Memory.stop("hkdf", "key,code,output")
 
     Memory.wipe(mut code.view_of_mut())
