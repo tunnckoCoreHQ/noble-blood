@@ -3,6 +3,8 @@ namespace noble_blood.core
 
 /// A hash algorithm with a digest of a fixed length. The type that implements it is the state of one
 /// running hash, and it also names the algorithm, such as in `hash<H>(data)`.
+///
+/// Generic code that starts a hash also needs the bound `std.Storable`, which says that the state owns its data.
 // @lat: [[overview#The core#The interfaces]]
 pub trait Hash {
     /// The bytes that the algorithm reads at a time. HMAC pads its key to this length.
@@ -16,11 +18,11 @@ pub trait Hash {
 }
 
 /// The digest of `data`.
-pub fn hash<H: Hash>(data: [u8]) -> Vec<u8> {
-    let state: H = H.start()
+pub fn hash<H: Hash + std.Storable>(data: [u8]) -> Vec<u8> {
+    let state: H = Hash.start<H>()
     state.update(data)
 
-    let digest: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    let digest: Vec<u8> = Vec.filled(Hash.digest_len<H>(), 0u8)
     state.finish_into(mut digest.view_of_mut())
     digest
 }

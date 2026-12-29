@@ -3,8 +3,8 @@ namespace noble_blood.hashes
 
 /// The HMAC of RFC 2104 of `data`. To check a code from somebody else, call [[verify_hmac]] and never
 /// compare with `==`, which stops at the first wrong byte and so tells an attacker how many are right.
-pub fn hmac<H: noble_blood.core.Hash>(key: [u8], data: [u8]) -> Vec<u8> {
-    let code: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+pub fn hmac<H: noble_blood.core.Hash + std.Storable>(key: [u8], data: [u8]) -> Vec<u8> {
+    let code: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 0u8)
     write_hmac<H>(key, [data], mut code.view_of_mut())
     noble_blood.core.wipe_stack()
     code
@@ -12,8 +12,8 @@ pub fn hmac<H: noble_blood.core.Hash>(key: [u8], data: [u8]) -> Vec<u8> {
 
 /// True only when `code` is the whole HMAC of `data`. The time does not depend on the bytes of `code`.
 /// A code of any other length is false, also one that is cut off.
-pub fn verify_hmac<H: noble_blood.core.Hash>(key: [u8], data: [u8], code: [u8]) -> bool {
-    if code.len() != H.digest_len() {
+pub fn verify_hmac<H: noble_blood.core.Hash + std.Storable>(key: [u8], data: [u8], code: [u8]) -> bool {
+    if code.len() != noble_blood.core.Hash.digest_len<H>() {
         return false
     }
 
@@ -24,8 +24,8 @@ pub fn verify_hmac<H: noble_blood.core.Hash>(key: [u8], data: [u8], code: [u8]) 
 
 /// Compares in constant time. `code` has the length of the digest.
 @inline(never)
-priv fn is_hmac<H: noble_blood.core.Hash>(key: [u8], data: [u8], code: [u8]) -> bool {
-    let expected: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+priv fn is_hmac<H: noble_blood.core.Hash + std.Storable>(key: [u8], data: [u8], code: [u8]) -> bool {
+    let expected: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 0u8)
     defer wipe(mut expected)
     write_hmac<H>(key, [data], mut expected.view_of_mut())
     std.crypto.ct_eq_fixed(expected.view_of(), code)
@@ -35,26 +35,26 @@ priv fn is_hmac<H: noble_blood.core.Hash>(key: [u8], data: [u8], code: [u8]) -> 
 /// digest on the way, so that no copy of it stays behind.
 // @lat: [[overview#The hashes#The wipes]]
 @inline(never)
-priv fn write_hmac<H: noble_blood.core.Hash>(key: [u8], parts: [[u8]], mut out: [u8]) {
-    let pad: Vec<u8> = Vec.filled(H.block_len(), 0u8)
+priv fn write_hmac<H: noble_blood.core.Hash + std.Storable>(key: [u8], parts: [[u8]], mut out: [u8]) {
+    let pad: Vec<u8> = Vec.filled(noble_blood.core.Hash.block_len<H>(), 0u8)
     defer wipe(mut pad)
-    if key.len() > H.block_len() {
-        let short: H = H.start()
+    if key.len() > noble_blood.core.Hash.block_len<H>() {
+        let short: H = noble_blood.core.Hash.start<H>()
         short.update(key)
-        let start = pad.slice_mut(0, H.digest_len())
+        let start = pad.slice_mut(0, noble_blood.core.Hash.digest_len<H>())
         short.finish_into(mut start)
     } else {
         for i in 0..key.len() { pad[i] = key[i] }
     }
 
     for i in 0..pad.len() { pad[i] = pad[i] ^ 0x36 }
-    let inner: H = H.start()
+    let inner: H = noble_blood.core.Hash.start<H>()
     inner.update(pad.view_of())
     for part in parts { inner.update(part) }
     inner.finish_into(mut out)
 
     for i in 0..pad.len() { pad[i] = pad[i] ^ 0x36 ^ 0x5c }
-    let outer: H = H.start()
+    let outer: H = noble_blood.core.Hash.start<H>()
     outer.update(pad.view_of())
     outer.update(out)
     outer.finish_into(mut out)

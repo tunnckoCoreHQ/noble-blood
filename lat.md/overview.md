@@ -53,6 +53,7 @@ Blood shapes the traits in three ways:
 - A trait has no associated types, so generic code cannot name the length of a digest or a signature. The traits write into a slice, and the free functions return a `Vec<u8>`. A package can also have a function for one algorithm that returns an array.
 - A `requires` of a trait cannot call a method of the trait. So the length of an `out` is a rule in the comment, and a wrong one traps in the implementation.
 - A trait cannot extend another one, so the length and the check of a secret key are in `Keyed`, beside `Signer`, `Aead`, `Kem`, and `KeyAgreement`. A `SecretKey` needs only `Keyed`, and code that also makes the key names both. A type parameter with two traits has to name the trait in each call of a method, such as `Keyed.secret_key_len<S>()`.
+- A trait cannot ask that its type owns its data. For Blood, a state from `Hash.start` could be a view of constant data, and it refuses to change one. So each generic function that starts a hash, or calls one that does, has the bound `std.Storable` beside `Hash`, also the functions of a user. Blood decides that bound from the fields, so an implementation of `Hash` writes nothing for it.
 
 ### Encrypting and decrypting
 

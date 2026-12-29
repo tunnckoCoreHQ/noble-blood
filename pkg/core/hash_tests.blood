@@ -21,22 +21,22 @@ impl Hash for Sha3 {
 }
 
 /// HMAC of RFC 2104 over any hash, to prove that generic code needs nothing more from `Hash`.
-fn hmac<H: Hash>(key: [u8], data: [u8]) -> Vec<u8> {
-    let short = if key.len() > H.block_len() { hash<H>(key) } else { key.to_vec() }
-    let inner_pad: Vec<u8> = Vec.filled(H.block_len(), 0x36u8)
-    let outer_pad: Vec<u8> = Vec.filled(H.block_len(), 0x5cu8)
+fn hmac<H: Hash + std.Storable>(key: [u8], data: [u8]) -> Vec<u8> {
+    let short = if key.len() > Hash.block_len<H>() { hash<H>(key) } else { key.to_vec() }
+    let inner_pad: Vec<u8> = Vec.filled(Hash.block_len<H>(), 0x36u8)
+    let outer_pad: Vec<u8> = Vec.filled(Hash.block_len<H>(), 0x5cu8)
     for i in 0..short.len() {
         inner_pad[i] = inner_pad[i] ^ short[i]
         outer_pad[i] = outer_pad[i] ^ short[i]
     }
 
-    let inner: H = H.start()
+    let inner: H = Hash.start<H>()
     inner.update(inner_pad.view_of())
     inner.update(data)
-    let digest: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    let digest: Vec<u8> = Vec.filled(Hash.digest_len<H>(), 0u8)
     inner.finish_into(mut digest.view_of_mut())
 
-    let outer: H = H.start()
+    let outer: H = Hash.start<H>()
     outer.update(outer_pad.view_of())
     outer.update(digest.view_of())
     outer.finish_into(mut digest.view_of_mut())
@@ -56,8 +56,8 @@ test "SHA3-256 gives the digests of the NIST examples" {
     assert hash<Sha3>([0x61, 0x62, 0x63]) == hex("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532")?
 }
 
-fn hash_in_parts<H: Hash>(data: [u8], size: u64) -> Vec<u8> {
-    let state: H = H.start()
+fn hash_in_parts<H: Hash + std.Storable>(data: [u8], size: u64) -> Vec<u8> {
+    let state: H = Hash.start<H>()
     let at = 0u64
     while at < data.len() {
         let end = std.num.min(at + size, data.len())
@@ -65,7 +65,7 @@ fn hash_in_parts<H: Hash>(data: [u8], size: u64) -> Vec<u8> {
         at = end
     }
 
-    let digest: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    let digest: Vec<u8> = Vec.filled(Hash.digest_len<H>(), 0u8)
     state.finish_into(mut digest.view_of_mut())
     digest
 }

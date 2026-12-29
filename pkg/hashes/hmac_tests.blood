@@ -3,12 +3,12 @@ namespace noble_blood.hashes
 struct HmacVector { id: u64, key: str, data: str, code: str }
 
 /// The computed code starts with the code of the vector, and [[verify_hmac]] takes only a whole one.
-fn check_hmac<H: noble_blood.core.Hash>(vectors: [HmacVector]) needs { std.r#test.Asserts } fails { std.Malformed } {
+fn check_hmac<H: noble_blood.core.Hash + std.Storable>(vectors: [HmacVector]) needs { std.r#test.Asserts } fails { std.Malformed } {
     for v in vectors {
         let key = hex(v.key)?
         let data = hex(v.data)?
         let code = hex(v.code)?
-        let is_whole = code.len() == H.digest_len()
+        let is_whole = code.len() == noble_blood.core.Hash.digest_len<H>()
         if hmac<H>(key.view_of(), data.view_of()).view_of()[0..code.len()] != code.view_of() {
             std.r#test.fail_msg("vector ${v.id} gives another code")
         }
@@ -18,7 +18,7 @@ fn check_hmac<H: noble_blood.core.Hash>(vectors: [HmacVector]) needs { std.r#tes
     }
 }
 
-fn check_refused<H: noble_blood.core.Hash>(vectors: [HmacVector]) needs { std.r#test.Asserts } fails { std.Malformed } {
+fn check_refused<H: noble_blood.core.Hash + std.Storable>(vectors: [HmacVector]) needs { std.r#test.Asserts } fails { std.Malformed } {
     for v in vectors {
         if verify_hmac<H>(hex(v.key)?.view_of(), hex(v.data)?.view_of(), hex(v.code)?.view_of()) {
             std.r#test.fail_msg("vector ${v.id} was accepted")

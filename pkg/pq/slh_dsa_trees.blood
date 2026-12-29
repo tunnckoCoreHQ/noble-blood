@@ -154,19 +154,19 @@ priv fn slh_hash_message(p: SlhParams, randomizer: [u8], public_seed: [u8], publ
 }
 
 /// MGF1 over the digest of all parts, as section 11.2 says.
-priv fn slh_mgf1<H: noble_blood.core.Hash>(randomizer: [u8], public_seed: [u8], public_root: [u8], message: [[u8]], mut out: [u8]) {
-    let state: H = H.start()
+priv fn slh_mgf1<H: noble_blood.core.Hash + std.Storable>(randomizer: [u8], public_seed: [u8], public_root: [u8], message: [[u8]], mut out: [u8]) {
+    let state: H = noble_blood.core.Hash.start<H>()
     for part in [randomizer, public_seed, public_root] { state.update(part) }
     for part in message { state.update(part) }
-    let inner: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    let inner: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 0u8)
     state.finish_into(mut inner.view_of_mut())
 
-    let block: Vec<u8> = Vec.filled(H.digest_len(), 0u8)
+    let block: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 0u8)
     for i in 0..out.len() {
-        let at = i % H.digest_len()
+        let at = i % noble_blood.core.Hash.digest_len<H>()
         if at == 0 {
-            let counter = [0u8, 0, 0, (i / H.digest_len()).to_u8()]
-            let next: H = H.start()
+            let counter = [0u8, 0, 0, (i / noble_blood.core.Hash.digest_len<H>()).to_u8()]
+            let next: H = noble_blood.core.Hash.start<H>()
             for part in [randomizer, public_seed, inner.view_of(), counter] { next.update(part) }
             next.finish_into(mut block.view_of_mut())
         }
