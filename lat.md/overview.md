@@ -103,7 +103,7 @@ It draws again only for `InvalidSecretKey`, at most 128 times. A source that giv
 
 The two functions in [[pkg/core/wipe.blood]] do every wipe of the library. `wipe` overwrites a secret that has a name, and `wipe_stack` the part of the stack that the function before it used.
 
-The second one is there because the compiler keeps values on the stack that have no name in the code. The native code wipes its buffers and leaves such values too. It overwrites 64 KB. The deepest call that we measured used 33 KB, in a cipher in a build with `--dev`.
+The second one is there because the compiler keeps values on the stack that have no name in the code. The native code wipes its buffers and leaves such values too. It overwrites 64 KB. The deepest call that we measured used 41 KB, in ML-KEM in a build with `--dev`.
 
 **Why not `std.mem.volatile_zero` alone.** LLVM 18, 19, and 20 drop the call of a function that only does such a write, on its own buffer or on a buffer on the stack of its caller. They take it for a function without an effect. This happens in each release build and with each LTO setting. Then the nonce of ECDSA stayed on the stack, which gives the key away. LLVM 21 and newer keep the call. The Clang of Ubuntu 24.04, which CI uses, is version 18.
 

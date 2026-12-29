@@ -27,7 +27,7 @@ publish() {
   changes=$(git log --format='- %s ([`%h`]('"$repo"'/commit/%H))' "${last:+$last..}$commit")
 
   cat > "$notes" << NOTES
-**Noble blood runs red.** A crypto library for [Blood](https://blood-lang.org): hashes, signatures, ciphers, and key derivation.
+**Noble blood runs red.** A crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange.
 
 > [!WARNING]
 > **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. Inspired by the noble libraries, not affiliated with Paul Miller.

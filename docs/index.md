@@ -10,13 +10,15 @@ noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, sig
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. Inspired by the noble libraries, not affiliated with Paul Miller.
 
-There is no release yet. These packages are on `master`:
+## The packages
 
 - `noble_blood.core` has the interfaces for hashes, signatures, ciphers, key agreement, and key encapsulation, the secret key, and the errors that the other packages share.
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
 - `noble_blood.curves` has signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. It also has key agreement: X25519, and ECDH over P-256 and secp256k1.
 - `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
 - `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: SLH-DSA in its twelve parameter sets.
+
+## The pages
 
 - [Install](guide/install.md): how to add noble-blood to a Blood project
 - [Interfaces](guide/interfaces.md): code that works with any algorithm

@@ -28,7 +28,7 @@ It prints the counts for each source and each algorithm. It fails when a result 
 
 - **One input counts once.** Wycheproof has the same ECDSA signature in more than one file, and then only the first one counts.
 - **A refusal is a pass** when the source says that the input is invalid.
-- **We refuse more than three sources do.** Wycheproof calls an ECDSA signature over secp256k1 with a high `s` valid. It leaves 29 vectors of Ed25519 and 31 of X25519 to the library. The page [Curves](curves.md) lists all three, and for these a refusal is a pass too. The function `ecrecover` of Ethereum also takes a high `s`. Then we must refuse it, and give the right address for the low one.
+- **We refuse some inputs that a source accepts or leaves open.** Wycheproof calls an ECDSA signature over secp256k1 with a high `s` valid. It leaves 29 vectors of Ed25519 and 31 of X25519 to the library. The page [Curves](curves.md) says what we refuse, and for these a refusal is a pass too. The function `ecrecover` of Ethereum also takes a high `s`. Then we must refuse it, and give the right address for the low one.
 - **An ECDSA signature over P-256 with another hash than SHA-256** is only verified. RFC 6979 takes the nonce from the hash that signs, and ours is always SHA-256.
 - **A shorter authentication code** is compared with the start of ours. The function `verify_hmac` must refuse it, because it takes only whole codes.
 - **A wrong secret for a forged ciphertext is a pass** when it is the one of the source. The page [Post-quantum](post-quantum.md#a-forged-ciphertext-gives-no-error) says why there is no error.

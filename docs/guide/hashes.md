@@ -52,7 +52,7 @@ The function `verify_hmac` never fails. A code of any other length gives false, 
 
 ## HKDF
 
-HKDF of [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) derives keys from one secret, such as the result of a key exchange. The arguments have the order of the RFC, so the salt comes first.
+HKDF of [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) derives keys from one secret, such as the [shared secret](curves.md#derive-a-key-from-the-shared-secret) of a key agreement. The arguments have the order of the RFC, so the salt comes first.
 
 | Function | What it does |
 | --- | --- |
