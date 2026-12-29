@@ -99,7 +99,7 @@ ${errors:-See the log of the run.}
 2. Read \`UPGRADE.md\` of the release. When it names the change, fix the code here.
 3. When it does not, reduce the failure to the smallest example that still fails. When Blood is at fault, file it at anomalyco/blood as \`tunnckoCore\`, with the note of the \`full-comms\` skill, and link it here.
 
-The workflow tries again every 12 hours. It updates this issue, and closes it when a run passes.
+The workflow tries again every 12 hours, at 02:00 and 14:00 in Sofia (one hour later in summer). It updates this issue, and closes it when a run passes.
 BODY
   bash .depot/land.sh issue noble-blood-move "Blood $VERSION does not work here yet" "$body"
 }

@@ -1,6 +1,6 @@
 name: auto-release
 
-# Releases `master` every 6 hours, with nobody in between. See the page
+# Releases `master` every 12 hours, with nobody in between. See the page
 # lat.md/release.md.
 #
 # When a commit since the last tag changed something that a user gets, the job
@@ -15,8 +15,11 @@ name: auto-release
 
 on:
   schedule:
-    # The runs of blood.yml at 05:23 and 17:23 come 54 minutes before one of these.
-    - cron: "17 */6 * * *"
+    # 03:00 and 15:00 in Sofia in winter. Depot CI reads this in UTC and ignores
+    # `timezone`, so in summer the runs are one hour later, at 04:00 and 16:00.
+    # Each run is one hour after a run of blood.yml, which leaves time to fix and
+    # merge a move that failed.
+    - cron: "0 1,13 * * *"
   workflow_dispatch:
 
 concurrency:
