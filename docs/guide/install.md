@@ -13,7 +13,7 @@ Add `noble_blood.core` to `deps` in your `package.blood`. The tag names the rele
 ```rust
 Dep {
     name: "noble_blood.core"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.2.0", path: "pkg/core" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.3.0", path: "pkg/core" }
     caps: []
 }
 ```
@@ -23,7 +23,7 @@ A package with algorithms is another `Dep` beside it, because your code calls th
 ```rust
 Dep {
     name: "noble_blood.curves"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.2.0", path: "pkg/curves" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.3.0", path: "pkg/curves" }
     caps: []
 }
 ```
@@ -33,7 +33,7 @@ The package `noble_blood.awslc` runs the algorithms with [AWS-LC](implementation
 ```rust
 Dep {
     name: "noble_blood.awslc"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.2.0", path: "pkg/awslc" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.3.0", path: "pkg/awslc" }
     caps: []
     allow_ffi: true
 }
