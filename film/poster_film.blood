@@ -207,7 +207,7 @@ priv fn tea(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot
     let x: f32 = 742.0
     let y = 330.0 + (1.0 - k) * 360.0
     // The guest looks out of the cup, and ducks on the last beats.
-    let duck = into(ramp(s, 3.2, 0.25)) * 190.0
+    let duck = into(ramp(s, 3.2, 0.25)) * 118.0
     royal(mut stage, Pose { x, y: y - 128.0 + duck + 5.0 * nod, rot: 0.03 * std.f32.sin(s * 5.65) }, 112.0, .Calm, RED, PAPER, INK)
     cup(mut stage, Pose { x, y, sy: 1.0 - 0.02 * nod }, t)
     words(mut stage, v, RED) { mut stage =>
