@@ -16,13 +16,13 @@ extern service Memory {
 }
 
 /// The names are the ones of the program `calls`.
-priv const CALLS: [str; 37] = [
+priv const CALLS: [str; 38] = [
     "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
     "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
     "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ECDSA over P-256",
     "ECDSA over P-256 of a digest", "ECDH over P-256", "ECDH over secp256k1", "X25519", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
     "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
-    "leak on the stack", "leak on the heap",
+    "leak on the stack", "leak on the deep stack", "leak on the heap",
 ]
 
 /// Adds the secret of this name to the search, and returns it.
@@ -366,12 +366,7 @@ pub fn main() -> u8 {
                 let added: Option<()> = provide { noble_blood.core.PureBlood } { try add_secrets(call) }
                 if added.is_none() { return 4 }
                 let leaks = Memory.run(args[0], "$implementation: $call", mut stops)
-                if call.starts_with("leak on") {
-                    if leaks == 0 {
-                        std.sys.Stdio.eprintln("error: the search did not find the planted $call with $implementation")
-                        failed = true
-                    }
-                } else if leaks > 0 {
+                if leaks > 0 {
                     std.sys.Stdio.eprintln("error: $implementation: $call left $leaks parts of a secret in memory")
                     failed = true
                 }

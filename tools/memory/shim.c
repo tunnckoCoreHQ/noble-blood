@@ -120,12 +120,14 @@ static int is_held(const char *held, const char *name) {
 }
 
 // Searches all memory of the stopped program. A secret that the program still holds may be at one place
-// outside of the stack, and has to be there, else the search sees nothing. Returns the number of leaks.
+// outside of the stack, and has to be there, else the search sees nothing. A call "leak on the <place>" has to leave its leak
+// at that place and nowhere else. Returns the number of leaks that nobody planted.
 static uint32_t search(pid_t pid, const char *call, const char *after, const char *held, uintptr_t stack) {
     static uint64_t place[MAX_VALUES];
     static uint8_t buffer[(1 << 20) + 8];
-    uint32_t leaks = 0;
-    int planted = strstr(call, "leak on") != NULL;
+    uint32_t leaks = 0, reported = 0, planted_found = 0;
+    const char *planted = strstr(call, "leak on the ");
+    if (planted) planted += strlen("leak on the ");
     char path[64], line[512];
     memset(place, 0, sizeof(place));
     snprintf(path, sizeof(path), "/proc/%d/mem", pid);
@@ -159,8 +161,13 @@ static uint32_t search(pid_t pid, const char *call, const char *after, const cha
                         place[value] = at - offset;
                         break;
                     }
-                    if (leaks++ < 8) {
-                        fprintf(stderr, "%s: %s, after %s: bytes %u to %u of \"%s\" are on the %s", planted ? "planted" : "error", call, after, offset, offset + 7, values[value].name, on_stack ? "stack" : "heap");
+                    // `wipe_stack` reaches 64 KB below the caller, and only `wipe_deep_stack` more.
+                    const char *where = !on_stack ? "heap" : at < stack && stack - at > 65536 ? "deep stack" : "stack";
+                    int expected = planted && !strcmp(planted, where);
+                    if (expected) planted_found++;
+                    else leaks++;
+                    if (reported++ < 8) {
+                        fprintf(stderr, "%s: %s, after %s: bytes %u to %u of \"%s\" are on the %s", expected ? "planted" : "error", call, after, offset, offset + 7, values[value].name, where);
                         if (on_stack) fprintf(stderr, ", %ld bytes below the caller", (long)(stack - at));
                         fputc('\n', stderr);
                     }
@@ -178,11 +185,15 @@ static uint32_t search(pid_t pid, const char *call, const char *after, const cha
             exit(3);
         }
     }
+    if (planted && !planted_found) {
+        fprintf(stderr, "error: %s, after %s: the search did not find the planted leak on the %s\n", call, after, planted);
+        exit(3);
+    }
     return leaks;
 }
 
 // Starts `program` with an empty environment and the name of a call, and searches its memory each time that
-// it stops. Returns the number of leaks, and adds the number of stops to `stops`.
+// it stops. Returns the number of leaks that nobody planted, and adds the number of stops to `stops`.
 uint32_t memory_run(const uint8_t *program, size_t program_len, const uint8_t *call, size_t call_len, uint64_t *stops, size_t stops_len) {
     char path[4096], name[64], message[256];
     int pipes[2];

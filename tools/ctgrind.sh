@@ -23,12 +23,20 @@ run() {
     --suppressions="$root/tools/ctgrind/declassify.supp" --suppressions="$root/tools/ctgrind/awslc.supp" "./leaks-$cpu" "$@"
 }
 
-# When Valgrind misses a planted leak, it proves nothing about the rest.
+# When Valgrind misses a planted leak, it proves nothing about the rest. An error of another kind or in another function,
+# such as an exit code that depends on the secret, is no proof either. So the one error has to be the planted one.
 check_control() {
-  local cpu=$1 leak=$2 log=$1-$2.log status=0
+  local cpu=$1 leak=$2 kind=$3 log=$1-$2.log status=0
   run "$cpu" "$leak" > "$log" 2>&1 || status=$?
-  if [ "$status" -ne 42 ]; then
-    echo "error: Valgrind did not find the planted leak by $leak, status $status" >&2
+  if [ "$status" -ne 42 ] || ! awk -v name="$cpu" -v leak="leak_by_$leak" -v kind="$kind" '
+    index($0, kind) { first = 1; next }
+    first { first = 0; found += index($0, leak) > 0 }
+    / ERROR SUMMARY: / { sub(/.*SUMMARY: /, ""); errors = $1 }
+    END {
+      if (found != 1 || errors != 1) { exit 1 }
+      print name ": found " leak ": " kind
+    }' "$log"; then
+    echo "error: Valgrind did not find only the planted leak by $leak, built for $cpu, status $status" >&2
     cat "$log" >&2
     exit 1
   fi
@@ -102,8 +110,8 @@ finish() {
 for cpu in $cpus; do start build "$cpu"; done
 finish
 for cpu in $cpus; do
-  start check_control "$cpu" branch
-  start check_control "$cpu" address
+  start check_control "$cpu" branch "Conditional jump or move depends on uninitialised value"
+  start check_control "$cpu" address "Use of uninitialised value"
   start check_divisions "$cpu"
   for implementation in AWS-LC pure-Blood; do
     start check_all "$cpu" "$implementation"

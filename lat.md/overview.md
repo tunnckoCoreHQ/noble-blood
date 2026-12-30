@@ -129,9 +129,11 @@ The second one is there because the compiler keeps values on the stack that have
 
 Only the key generation of ML-DSA in AWS-LC needs more, 80 KB for ML-DSA-87, because it has its matrix on the stack. `wipe_deep_stack` runs after it and overwrites 128 KB. Every other call would pay for that size too, and a short HMAC spends most of its time in the wipe already.
 
-**Why not `std.mem.volatile_zero` alone.** LLVM 18, 19, and 20 drop the call of a function that only does such a write, on its own buffer or on a buffer on the stack of its caller. They take it for a function without an effect. This happens in each release build and with each LTO setting. Then the nonce of ECDSA stayed on the stack, which gives the key away. LLVM 21 and newer keep the call. The Clang of Ubuntu 24.04, which CI uses, is version 18.
+**What went wrong with `std.mem.volatile_zero` alone.** With Blood 0.0.26 and older, LLVM 18, 19, and 20 drop the call of a function that only does such a write, on its own buffer or on a buffer on the stack of its caller. They take it for a function without an effect. Then the nonce of ECDSA stayed on the stack, which gives the key away. LLVM 21 and newer keep the call. The issues are [anomalyco/blood#7226](https://github.com/anomalyco/blood/issues/7226) and [anomalyco/blood#11011](https://github.com/anomalyco/blood/issues/11011).
 
-`wipe` calls `black_box` after the write. Blood makes an empty assembly instruction of it that LLVM may not drop, so LLVM keeps the call. The issue is [anomalyco/blood#7226](https://github.com/anomalyco/blood/issues/7226).
+**Blood fixed it in 0.0.27,** with [anomalyco/blood#11112](https://github.com/anomalyco/blood/pull/11112). The compiler now writes an empty assembly instruction after each such write, and LLVM may not drop that. So the Blood that this repo pins keeps the call with every LLVM. We saw it in builds with LLVM 18 to 22, for functions that are not inlined.
+
+**`wipe` keeps a barrier of its own.** It calls `black_box` after the write, which gives an empty assembly instruction too. So a wipe does not depend on the fix in the compiler, also when a later Blood loses it.
 
 All are public, because each package calls them, and another implementation needs them too. A test cannot see that a function calls them, so [[development#The search of the memory]] looks at a running program.
 

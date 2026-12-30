@@ -2,8 +2,9 @@
 namespace noble_blood.core
 
 /// Overwrites `values` with zeros. An implementation wipes every secret with this function, and never with
-/// `std.mem.volatile_zero`. LLVM before version 21 takes a function that only does such a write for one
-/// without an effect, and drops the call. The barrier after the write is an effect that it keeps.
+/// `std.mem.volatile_zero`. With Blood before 0.0.27, LLVM 18 to 20 take a function that only does such a write
+/// for one without an effect, and drop the call. The barrier after the write is an effect that they keep, so a
+/// wipe does not depend on the compiler for that.
 // @lat: [[overview#The core#The wipes]]
 pub fn wipe<T: std.mem.Zeroable + std.Copy + std.Storable>(mut values: [T]) {
     std.mem.volatile_zero_slice(mut values)
