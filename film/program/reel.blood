@@ -1,0 +1,64 @@
+namespace app
+
+fn reel(
+    data: [u8], public_key: [u8], message: [u8], signature: [u8], random: [u8]
+) needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let _ = noble_blood.core.hash<
+        noble_blood.hashes.Sha256
+    >(data)
+    let _ = noble_blood.core.hash<
+        noble_blood.hashes.Sha3_256
+    >(data)
+    let _ = noble_blood.core.hash<
+        noble_blood.hashes.Keccak256
+    >(data)
+    let _ = noble_blood.core.verify<
+        noble_blood.curves.Ed25519
+    >(public_key, message, signature)
+    let _ = noble_blood.core.verify<
+        noble_blood.curves.P256Ecdsa
+    >(public_key, message, signature)
+    let _ = noble_blood.core.verify<
+        noble_blood.curves.Secp256k1Schnorr
+    >(public_key, message, signature)
+    let _ = noble_blood.core.verify<
+        noble_blood.pq.MlDsa65
+    >(public_key, message, signature)
+    let _ = noble_blood.core.verify<
+        noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>
+    >(public_key, message, signature)
+}
+
+fn sealed(key: noble_blood.core.SecretKey<noble_blood.ciphers.Aes256Gcm>, nonce: [u8], extra: [u8], message: [u8]) -> Vec<u8>
+needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    noble_blood.core.encrypt<
+        noble_blood.ciphers.Aes256Gcm
+    >(key, nonce, extra, message)?
+}
+
+fn sealed_x(key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>, nonce: [u8], extra: [u8], message: [u8]) -> Vec<u8>
+needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    noble_blood.core.encrypt<
+        noble_blood.ciphers.XChaCha20Poly1305
+    >(key, nonce, extra, message)?
+}
+
+fn agreed(key: noble_blood.core.SecretKey<noble_blood.curves.X25519>, public_key: [u8])
+needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = noble_blood.core.agree<
+        noble_blood.curves.X25519
+    >(key, public_key)?
+    secret.wipe()
+}
+
+fn encapsulated(public_key: [u8], random: u64 -> Vec<u8>)
+needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let (_, secret) = noble_blood.core.encapsulate<
+        noble_blood.pq.MlKem768
+    >(public_key, random)?
+    secret.wipe()
+    let (_, other) = noble_blood.core.encapsulate<
+        noble_blood.pq.XWing
+    >(public_key, random)?
+    other.wipe()
+}

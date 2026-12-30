@@ -1,0 +1,243 @@
+/// noble-blood, the film. 40 bars at 100 beats a minute, and every cut is on a beat.
+/// `--set tall=true` gives the 1080x1920 cut. The README beside it says how to build it.
+namespace bloodshot.noble_film
+
+// The clock of the picture and of the sound, in beats.
+priv const OPEN_RED: f64 = 4.0
+priv const FORGET: f64 = 12.0
+priv const FORGET_CODE: f64 = 16.0
+priv const FORGET_CHECK: f64 = 20.0
+priv const FORGET_ERROR: f64 = 22.0
+priv const FORGET_FIX: f64 = 29.0
+priv const FORGET_TYPED: f64 = 31.8
+priv const FORGET_OK: f64 = 34.5
+priv const FORGET_VERDICT: f64 = 37.0
+priv const STACK: f64 = 40.0
+priv const STACK_DROPPED: f64 = 44.0
+priv const STACK_HOLDS: f64 = 51.0
+priv const STACK_DEEP: f64 = 54.0
+priv const STACK_SEARCH: f64 = 58.0
+priv const BIT: f64 = 66.0
+priv const BIT_FLIP: f64 = 68.0
+priv const BIT_GIVES: f64 = 69.0
+priv const BIT_ONCE: f64 = 72.0
+priv const BIT_TWICE: f64 = 78.0
+priv const API: f64 = 85.0
+priv const API_REEL: f64 = 88.0
+priv const API_NAMES: f64 = 102.0
+priv const SWITCH: f64 = 108.0
+priv const SWITCH_TURN: f64 = 115.0
+priv const PROOF: f64 = 122.0
+priv const PROOF_FULL: f64 = 131.5
+priv const PROOF_RANDOM: f64 = 135.0
+priv const PROOF_TIMING: f64 = 140.0
+priv const CLOSE: f64 = 146.0
+priv const CLOSE_CARD: f64 = 151.0
+priv const END: f64 = 160.0
+
+pub struct Rig {
+    priv frame: Frame
+    priv track: Option<bloodshot.VideoPlate>
+    priv front: Option<bloodshot.VideoPlate>
+    priv runs_red: Title
+    priv forget: Title
+    priv no_wipe: Title
+    priv throw_away: Title
+    priv deep_64: Title
+    priv deep_128: Title
+    priv searches: Title
+    priv one_bit: Title
+    priv gives: Title
+    priv many: Title
+    priv zero: Title
+    priv one_api: Title
+    priv one_line: Title
+    priv random: Title
+    priv timing: Title
+    priv name: Title
+    priv digits: Vec<bloodshot.DisplayLine>
+    priv bytes: Vec<str>
+    priv zeros: Vec<str>
+    priv leaked: Vec<u64>
+    priv refused: Vec<u64>
+    priv sparks: Vec<u64>
+    priv runs_once: Field
+    priv runs_twice: Field
+    priv wall: Field
+}
+
+/// A digit of the count, or its comma, centered in a slot.
+pub fn Rig.digit(r: Rig, mut stage: bloodshot.Stage, c: u8, x: f32, y: f32, ink: ui.Color) {
+    let index: u64 = if c == ',' { 10 } else { (c - '0').to_u64() }
+    let size = r.frame.pick(100.0, 118.0)
+    r.digits[index].draw(mut stage, bloodshot.DisplaySpot { x: x + size * 0.32, y, align: 0.5, ink })
+}
+
+priv fn hex_rows() -> Vec<str> {
+    let digits = "0123456789abcdef"
+    let state: u64 = 2463534242
+    let rows: Vec<str> = []
+    for _ in 0..14 {
+        let row = ""
+        for i in 0..16 {
+            state = state ^ (state << 13)
+            state = state ^ (state >> 7)
+            state = state ^ (state << 17)
+            let a = state % 16
+            let b = (state / 16) % 16
+            row.push(digits[a..(a + 1)])
+            row.push(digits[b..(b + 1)])
+            if i < 15 { row.push(" ") }
+        }
+        rows.push(move row)
+    }
+    rows
+}
+
+priv fn rig(tall: bool, track: Option<bloodshot.VideoPlate>, front: Option<bloodshot.VideoPlate>) -> Rig needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    let f = Frame.new(tall)
+    let digits: Vec<bloodshot.DisplayLine> = []
+    for text in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ","] {
+        digits.push(bloodshot.DisplayLine.shape(text, bloodshot.DisplayFace { slot: SERIF, size_pt: f.pick(100.0, 118.0) })?)
+    }
+    Rig {
+        frame: f, track, front
+        runs_red: title(f, ["Noble blood", "runs red."], ["Noble", "blood", "runs red."], 112.0, 104.0)?
+        forget: title(f, ["Forget to wipe", "a key."], ["Forget", "to wipe", "a key."], 104.0, 104.0)?
+        no_wipe: title(f, ["No wipe,", "no build."], ["No wipe,", "no build."], 132.0, 104.0)?
+        throw_away: title(f, ["A compiler can", "throw a wipe away."], ["A compiler", "can throw", "a wipe away."], 84.0, 74.0)?
+        deep_64: title(f, ["64 KB"], ["64 KB"], 200.0, 140.0)?
+        deep_128: title(f, ["128 KB"], ["128 KB"], 200.0, 130.0)?
+        searches: title(f, ["CI stops a release build after each", "kind of call, and searches its memory."], ["CI stops a release", "build after each", "kind of call, and", "searches its", "memory."], 42.0, 50.0)?
+        one_bit: title(f, ["One flipped bit while signing"], ["One flipped", "bit while signing"], 56.0, 54.0)?
+        gives: title(f, ["can give the key away."], ["can give the", "key away."], 56.0, 54.0)?
+        many: title(f, ["253"], ["253"], 132.0, 168.0)?
+        zero: title(f, ["0"], ["0"], 132.0, 168.0)?
+        one_api: title(f, ["One API", "for everything."], ["One API", "for", "everything."], 112.0, 88.0)?
+        one_line: title(f, ["One line picks what runs underneath."], ["One line picks", "what runs", "underneath."], 45.0, 58.0)?
+        random: title(f, ["154,866"], ["154,866"], 100.0, 118.0)?
+        timing: title(f, ["Valgrind checks each change", "for timing leaks."], ["Valgrind checks", "each change for", "timing leaks."], 72.0, 56.0)?
+        name: title(f, ["noble-blood"], ["noble-blood"], 124.0, 80.0)?
+        digits: move digits, bytes: hex_rows()
+        zeros: ["00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"]
+        leaked: scattered(253, 4800), refused: scattered(987, 6000), sparks: scattered(4800, VECTORS)
+        runs_once: if tall { Field { x: f.m, y: 370.0, w: 472.0, h: 520.0, cols: 60, rows: 80, gap: 1.0 } }
+            else { Field { x: f.m, y: 156.0, w: 832.0, h: 332.0, cols: 120, rows: 40, gap: 1.0 } }
+        runs_twice: if tall { Field { x: f.m, y: 370.0, w: 472.0, h: 520.0, cols: 75, rows: 80, gap: 1.0 } }
+            else { Field { x: f.m, y: 156.0, w: 832.0, h: 332.0, cols: 150, rows: 40, gap: 1.0 } }
+        wall: if tall { Field { x: 0.0, y: 360.0, w: 540.0, h: 600.0, cols: 180, rows: 189, gap: 0.5 } }
+            else { Field { x: 0.0, y: 152.0, w: 960.0, h: 388.0, cols: 280, rows: 122, gap: 0.5 } }
+    }
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+            if t < beat(FORGET) { opening(r, t, mut stage, mut v) }
+            else if t < beat(FORGET_VERDICT) { refusal(r, t, mut stage, mut v) }
+            else if t < beat(STACK) { verdict(r, t, mut stage, mut v) }
+            else if t < beat(BIT) { stack(r, t, mut stage, mut v) }
+            else if t < beat(API) { flipped(r, t, mut stage, mut v) }
+            else if t < beat(SWITCH) { one_api(r, t, mut stage, mut v) }
+            else if t < beat(PROOF) { underneath(r, t, mut stage, mut v) }
+            else if t < beat(CLOSE) { wall(r, t, mut stage, mut v) }
+            else { close(r, t, mut stage, mut v) }
+            stage.layer_end(v)
+
+            // Bars in the shape of the crown close three of the scenes.
+            for (end, ink) in [(FORGET, DARK), (STACK, DARK), (API, RED)] {
+                if during(t, end - 0.85, end) {
+                    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                    curtain(mut stage, r.frame, ink, fade(t, end - 0.85, 0.5))
+                    stage.layer_end(v)
+                }
+            }
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                bloom_threshold: 0.72, bloom_intensity: 0.05, bloom_radius_px: 26.0, vignette: 0.10, grain: 0.010
+            }.with_grain_frame(sample.frame, 5760))
+        }
+    }
+}
+
+
+priv fn film(tall: bool, assets: str, wav: Option<str>, track: Option<bloodshot.VideoPlate>, front: Option<bloodshot.VideoPlate>) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let faces = [(SERIF, "$assets/fonts/Besley-Black.ttf"), (MONO, "$assets/fonts/IBMPlexMono-Medium.ttf"), (SANS, "$assets/fonts/LibreFranklin-SemiBold.ttf")]
+    let fonts: Vec<bloodshot.FontSpec> = []
+    for (slot, path) in faces {
+        if !bloodshot.register_font_file(path, slot) { fail bloodshot.Error { kind: .Host, detail: "cannot read the font $path" } }
+        fonts.push(bloodshot.FontSpec { slot, spec: path.clone() })
+    }
+    let seq = bloodshot.Seq.new()
+    let marks: Vec<(str, f64)> = [
+        ("Open", 0.0), ("Runs red", OPEN_RED), ("Forget", FORGET), ("Refused", FORGET_ERROR), ("Wiped", FORGET_OK), ("Verdict", FORGET_VERDICT)
+        ("Stack", STACK), ("Dropped", STACK_DROPPED), ("Holds", STACK_HOLDS), ("Deep", STACK_DEEP), ("Search", STACK_SEARCH)
+        ("Bit", BIT), ("Once", BIT_ONCE), ("Twice", BIT_TWICE), ("API", API), ("Reel", API_REEL), ("Names", API_NAMES)
+        ("Switch", SWITCH), ("Pure", SWITCH_TURN), ("Proof", PROOF), ("Random", PROOF_RANDOM), ("Timing", PROOF_TIMING)
+        ("Crown", CLOSE), ("Card", CLOSE_CARD)
+    ]
+    for (name, at) in marks {
+        seq.seek(beat(at))
+        let _ = seq.beat(name)
+    }
+    seq.seek(beat(END))
+    let cuts: Vec<u64> = []
+    for at in [OPEN_RED, FORGET, FORGET_CODE, FORGET_VERDICT, STACK, STACK_DROPPED, STACK_HOLDS, STACK_DEEP, STACK_DEEP + 2.0, STACK_SEARCH, BIT, BIT_ONCE, BIT_TWICE, API, API_REEL, API_NAMES, SWITCH, PROOF, PROOF_RANDOM, PROOF_TIMING, CLOSE, CLOSE_CARD] {
+        cuts.push(beat(at))
+    }
+    let clips: Vec<bloodshot.AudioClip> = match wav {
+        .Some(path) => {
+            bloodshot.write_wav_i16(path, soundtrack())?
+            [bloodshot.AudioClip { fade_in_ns: 30_000_000, ..bloodshot.AudioClip.single(path) }]
+        }
+        .None => []
+    }
+    let wide = bloodshot.CanvasSpec.hd1080p60()
+    bloodshot.Scene<Rig> {
+        title: "noble-blood", duration_ns: beat(END), rig: rig(tall, track, front)?
+        spec: if tall { wide.with_size_px(bloodshot.EvenPx(1080u32), bloodshot.EvenPx(1920u32)) } else { wide }
+        tl: seq.compile_timeline()?, audio: move clips, fonts: move fonts, cuts: move cuts, auto_glide: true
+        holds: [bloodshot.Span { start_ns: 0, end_ns: beat(END) }]
+    }
+}
+
+priv fn source(path: str) -> Option<bloodshot.VideoSource> needs { std.sys.Fs, bloodshot.Host } fails { bloodshot.Error } {
+    if !(std.sys.Fs.exists(path) ?? false) { return .None }
+    .Some(bloodshot.VideoSource.open(path)?)
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let tall = params.boolean(bloodshot.BoolParam { name: "tall", initial: false, help: "The 1080x1920 cut" })?
+        let assets = params.text(bloodshot.TextParam { name: "assets", initial: "assets/noble", max_bytes: 1024, help: "The folder with the fonts and the plates of the crown" })?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        let shape = if tall { "tall" } else { "wide" }
+        let track = source("$assets/plates/track-$shape.mp4")?
+        defer { if move track is .Some(s) { s.close() } }
+        let front = source("$assets/plates/front-$shape.mp4")?
+        defer { if move front is .Some(s) { s.close() } }
+        let track_plate: Option<bloodshot.VideoPlate> = if track is .Some(s) { .Some(s.plate()) } else { .None }
+        let front_plate: Option<bloodshot.VideoPlate> = if front is .Some(s) { .Some(s.plate()) } else { .None }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(film(tall, assets, .None, track_plate, front_plate)?, opts)
+        }
+        let (pid, nonce) = std.sys.Fs.temp_seed("noble-film")
+        let wav = std.path.join_in(std.path.host_flavor(), std.sys.temp_dir(), "noble-film-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(film(tall, assets, .Some(wav.clone()), track_plate, front_plate)?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("noble-film: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

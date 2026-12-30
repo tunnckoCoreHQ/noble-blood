@@ -1,0 +1,568 @@
+/// The scenes of the film. Each one draws from the time alone. The beats are in `noble_film.blood`.
+namespace bloodshot.noble_film
+
+// ── 1. Noble blood runs red ─────────────────────────────────────────────────────────────────────
+
+priv fn opening(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    if t < beat(OPEN_RED) {
+        ground(mut v, f, "bg", DARK)
+        if r.track is .Some(plate) { stage.video(plate, t, ui.Rect.new(0.0, 0.0, f.w, f.h), 1.0) }
+        return
+    }
+    ground(mut v, f, "bg", RED)
+    let foot = f.h
+    let tall_bars = f.pick(196.0, 230.0)
+    crown(mut stage, 0.0, f.w, foot, tall_bars, DARK) { i =>
+        arrive(t, OPEN_RED + 0.35 + from_middle(i).to_f64() * 0.9, 0.9)
+    }
+    let y = f.pick(150.0, 250.0)
+    show(r.runs_red, mut stage, f.m - 5.0, y, 0.0, WHITE, since(t, OPEN_RED), 0.6)
+    let u = arrive(t, OPEN_RED + 3.0, 0.6)
+    let lead = if f.tall { "A crypto library|for the Blood language." } else { "A crypto library for the Blood language." }
+    caption(mut v, mut stage, "lead", lead, f.m, f.pick(284.0, 482.0), f.pick(29.0, 31.0), PINK, u)
+}
+
+// ── 2. Forget to wipe a key, and it does not compile ────────────────────────────────────────────
+
+priv const FORGOT: [str; 9] = [
+    "pub fn sign_order(mut secret: [u8], order: [u8]) -> Vec<u8>"
+    "needs { noble_blood.core.Crypto }"
+    "fails { noble_blood.core.Error } {"
+    "    let key = noble_blood.core.SecretKey"
+    "        .from_mut<noble_blood.curves.Ed25519>(mut secret)?"
+    ""
+    "    noble_blood.core.sign(key, order)?"
+    "}"
+    ""
+]
+/// The same function with shorter lines, for the tall cut. The compiler says the same about it.
+priv const FORGOT_TALL: [str; 11] = [
+    "pub fn sign_order(mut secret: [u8], order: [u8])"
+    "    -> Vec<u8>"
+    "needs { noble_blood.core.Crypto }"
+    "fails { noble_blood.core.Error } {"
+    "    let key = noble_blood.core.SecretKey.from_mut<"
+    "        noble_blood.curves.Ed25519"
+    "    >(mut secret)?"
+    ""
+    "    noble_blood.core.sign(key, order)?"
+    "}"
+    ""
+]
+priv const WIPED: str = "    defer key.wipe()"
+
+priv fn refusal(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    ground(mut v, f, "bg", DARK)
+    if t < beat(FORGET_CODE) {
+        show(r.forget, mut stage, f.m - 4.0, f.pick(250.0, 420.0), 0.0, WHITE, since(t, FORGET), 0.6)
+        return
+    }
+    let size = f.pick(23.0, 16.2)
+    let step = f.pick(34.0, 33.0)
+    // The line that makes the key, the empty line, and the number of lines.
+    let (made, gap, count) = if f.tall { (4u64, 7u64, 10u64) } else { (3u64, 5u64, 8u64) }
+    let error = during(t, FORGET_ERROR, FORGET_FIX)
+    let x = f.pick(f.m, 26.0)
+    let top = f.pick(58.0, 150.0)
+    let sink = bloodshot.ease_at(.CubicInOut, fade(t, FORGET_FIX, 0.35))
+
+    // The life of the key: a red bar from the line that makes it to the end of the function.
+    let life = bloodshot.ease_at(.CubicInOut, fade(t, FORGET_CODE + 2.6, 1.0))
+    let fixed = arrive(t, FORGET_TYPED, 0.5)
+    let lines_down = ((count - made).to_f32() - 1.2) * std.num.max<f32>(life, fixed)
+    let bar_x = x + size * 0.6 * 1.2
+    let bar_y = top + made.to_f32() * step + 6.0
+    let field = f.pick(332.0, 550.0)
+    if life > 0.0 {
+        let heat = if error { BRIGHT } else { RED }
+        // The key that nobody wiped runs on, out of the function.
+        let leak = arrive(t, FORGET_ERROR, 0.32) * (1.0 - sink)
+        let long = step * lines_down
+        panel(mut v, "life", bar_x, bar_y, 5.0, long + std.num.max<f32>(field - bar_y - long, 0.0) * leak, bloodshot.mix_color(heat, WHITE, fixed))
+        if fixed > 0.0 {
+            panel(mut v, "cap", bar_x - 5.0 * fixed, top + made.to_f32() * step + 6.0 + step * lines_down - 5.0, 5.0 + 10.0 * fixed, 5.0, WHITE)
+        }
+    }
+    for i in 0..count {
+        let u = arrive(t, FORGET_CODE + i.to_f64() * 0.14, 0.5)
+        let is_key = i >= made && i < count - 1
+        let quiet: f32 = if error && !is_key { 0.66 } else { 1.0 }
+        code(mut v, mut stage, "c$i", (if f.tall { FORGOT_TALL[i] } else { FORGOT[i] }), x + (1.0 - u) * 26.0, top + i.to_f32() * step, size, u * quiet, 200)
+    }
+    if t >= beat(FORGET_FIX + 1.0) {
+        let shown = (since(t, FORGET_FIX + 1.0) / 0.052).to_u64()
+        let y = top + gap.to_f32() * step
+        code(mut v, mut stage, "wiped", WIPED, x, y, size, 1.0, shown)
+        if shown < WIPED.len + 4 {
+            panel(mut v, "caret", x + std.num.min(shown, WIPED.len).to_f32() * size * 0.6 + 1.0, y + 2.0, size * 0.55, size * 1.1, BRIGHT)
+        }
+    }
+
+    // The compiler. Its words are the real ones.
+    let shell = f.pick(23.0, 21.0)
+    if t >= beat(FORGET_CHECK) && t < beat(FORGET_ERROR) {
+        prompt(mut v, mut stage, "check", "blood check", x, field + 20.0, shell, since(t, FORGET_CHECK))
+    }
+    if t >= beat(FORGET_ERROR) && sink < 1.0 {
+        let u = arrive(t, FORGET_ERROR, 0.32)
+        let y = f.h - (f.h - field) * u * (1.0 - sink)
+        panel(mut v, "red", 0.0, y, f.w, f.h - y, RED)
+        if sink <= 0.0 && u > 0.6 {
+            let a = fade(t, FORGET_ERROR + 0.25, 0.12)
+            let p = f.pick(24.6, 21.0)
+            let left = f.pick(f.m - 6.0, 26.0)
+            mono(mut v, mut stage, "e0", "rejected linear_not_consumed:", left, field + f.pick(28.0, 50.0), p, alpha(PINK, a))
+            if f.tall {
+                mono(mut v, mut stage, "e1", "linear value `key` must be consumed", left, field + 110.0, p, alpha(WHITE, a))
+                mono(mut v, mut stage, "e2", "before scope exit", left, field + 146.0, p, alpha(WHITE, a))
+                mono(mut v, mut stage, "e3", "error: 1 definition(s) refused", left, field + 230.0, p, alpha(PINK, a))
+            } else {
+                mono(mut v, mut stage, "e1", "linear value `key` must be consumed before scope exit", left, field + 76.0, p, alpha(WHITE, a))
+                mono(mut v, mut stage, "e3", "error: 1 definition(s) refused", left, field + 136.0, p, alpha(PINK, a))
+            }
+        }
+    }
+    if t >= beat(FORGET_OK - 1.6) {
+        prompt(mut v, mut stage, "again", "blood check", x, field + 20.0, shell, since(t, FORGET_OK - 1.6) * 1.4)
+        if t >= beat(FORGET_OK) {
+            let a = fade(t, FORGET_OK, 0.08)
+            mono(mut v, mut stage, "ok", "ok: check", x, field + 60.0, f.pick(46.0, 46.0), alpha(WHITE, a))
+        }
+    }
+}
+
+priv fn prompt(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, text: str, x: f32, y: f32, size: f32, seconds: f32) {
+    let shown = std.num.min(text.len, (std.num.max<f32>(seconds, 0.0) / 0.05).to_u64())
+    mono(mut v, mut stage, "${key}s", "$$", x, y, size, MUTED)
+    if shown > 0 { mono(mut v, mut stage, key, text[0..shown], x + size * 1.2, y, size, TEXT) }
+}
+
+priv fn verdict(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    ground(mut v, f, "bg", RED)
+    show(r.no_wipe, mut stage, f.m - 6.0, f.pick(250.0, 440.0), 0.0, WHITE, since(t, FORGET_VERDICT) + 0.05, 0.6)
+}
+
+// ── 3. The wipe that has to stay ────────────────────────────────────────────────────────────────
+
+/// Bytes of a stack. Two rows in the middle are the nonce.
+priv fn stack_rows(r: Rig, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, x: f32, y: f32, size: f32, step: f32, wiped: f32, pulse: f32) {
+    let f = r.frame
+    let across: u64 = if f.tall { 8 } else { 16 }
+    let rows: u64 = if f.tall { 14 } else { 9 }
+    let first: u64 = if f.tall { 5 } else { 4 }
+    let count: u64 = if f.tall { 4 } else { 2 }
+    for i in 0..rows {
+        let clean = i.to_f32() < wiped
+        let secret = i >= first && i < first + count
+        let text = if clean { r.zeros[i % r.zeros.len()] } else { r.bytes[i % r.bytes.len()] }
+        let ink = if clean { alpha(MUTED, 0.45) }
+            else if secret { bloodshot.mix_color(BRIGHT, WHITE, pulse) }
+            else { alpha(MUTED, 0.9) }
+        mono(mut v, mut stage, "s$i", text[0..(across * 3 - 1)], x, y + i.to_f32() * step, size, ink)
+    }
+}
+
+priv fn stack(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    ground(mut v, f, "bg", DARK)
+    if t < beat(STACK_DROPPED) {
+        show(r.throw_away, mut stage, f.m - 4.0, f.pick(250.0, 400.0), 0.0, WHITE, since(t, STACK), 0.3)
+        return
+    }
+    let size = f.pick(26.0, 32.0)
+    let step = f.pick(33.0, 41.0)
+    let x = f.m
+    let top = f.pick(218.0, 330.0)
+    let rows = f.pick(9.0, 14.0)
+    let line = f.pick(27.0, 19.4)
+    let head = f.pick(48.0, 116.0)
+    if t < beat(STACK_HOLDS) {
+        // The call is there, then it is not. The sweep passes and changes nothing.
+        let gone = bloodshot.ease_at(.CubicInOut, fade(t, STACK_DROPPED + 2.0, 0.35))
+        code(mut v, mut stage, "call", "std.mem.volatile_zero_slice(mut nonce)", x, head, line, 1.0 - 0.72 * gone, 99)
+        if gone > 0.0 { panel(mut v, "strike", x, head + line * 0.66, line * 0.6 * 38.0 * gone, 3.0, BRIGHT) }
+        let words = if f.tall { "LLVM 18 to 20 saw no effect,|and dropped the call." } else { "LLVM 18 to 20 saw no effect, and dropped the call." }
+        caption(mut v, mut stage, "why", words, x, head + f.pick(50.0, 44.0), f.pick(26.0, 27.0), TEXT, arrive(t, STACK_DROPPED + 2.2, 0.5))
+        let late = arrive(t, STACK_DROPPED + 4.0, 0.5)
+        caption(mut v, mut stage, "stays", "The nonce stayed on the stack.", x, head + f.pick(98.0, 136.0), f.pick(26.0, 27.0), BRIGHT, late)
+        let pulse = if late > 0.0 { 0.5 - 0.5 * std.f32.cos(since(t, STACK_DROPPED + 4.0) * 5.2) } else { 0.0 }
+        stack_rows(r, mut v, mut stage, x, top, size, step, 0.0, pulse * 0.55)
+        return
+    }
+    if t < beat(STACK_DEEP) {
+        let sweep = bloodshot.ease_at(.CubicInOut, fade(t, STACK_HOLDS + 0.9, 0.9))
+        code(mut v, mut stage, "call", "noble_blood.core.wipe(mut nonce)", x, head, line, 1.0, 99)
+        caption(mut v, mut stage, "why", if f.tall { "Our wipe has an effect|that LLVM keeps." } else { "Our wipe has an effect that LLVM keeps." }, x, head + f.pick(50.0, 44.0), f.pick(26.0, 27.0), TEXT, arrive(t, STACK_HOLDS + 0.3, 0.5))
+        stack_rows(r, mut v, mut stage, x, top, size, step, sweep * (rows + 0.4), 0.0)
+        if sweep > 0.0 && sweep < 1.0 { panel(mut v, "edge", 0.0, top + sweep * rows * step - 2.0, f.w, 4.0, WHITE) }
+        return
+    }
+    if t < beat(STACK_SEARCH) {
+        // Down the stack: zeros run past, and the depth is in large type.
+        let run = since(t, STACK_DEEP) * 13.0
+        let shift = run - std.f32.floor(run)
+        let above = f.pick(120.0, 330.0)
+        let below = f.pick(410.0, 640.0)
+        for i in 0..(f.h / step).to_u64() {
+            let row = (i.to_f32() + 1.0 - shift) * step - 8.0
+            if row > above && row < below { continue }
+            if row < 0.0 || row + size * 1.3 > f.h { continue }
+            let number = i + run.to_u64()
+            mono(mut v, mut stage, "z$number", r.zeros[0][0..(if f.tall { 23u64 } else { 47u64 })], x, row, size, alpha(MUTED, 0.20))
+        }
+        let deep = t >= beat(STACK_DEEP + 2.0)
+        let start = if deep { STACK_DEEP + 2.0 } else { STACK_DEEP }
+        let which = if deep { r.deep_128 } else { r.deep_64 }
+        show(which, mut stage, f.w * 0.5, f.pick(300.0, 500.0), 0.5, WHITE, since(t, start) + 0.05, 0.0)
+        let name = if deep { "wipe_deep_stack()" } else { "wipe_stack()" }
+        let p = f.pick(34.0, 32.0)
+        mono(mut v, mut stage, "name", name, f.w * 0.5 - name.len.to_f32() * p * 0.3, f.pick(352.0, 556.0), p, BRIGHT)
+        return
+    }
+    // CI reads the memory of a release build.
+    let band = bloodshot.ease_at(.CubicInOut, fade(t, STACK_SEARCH + 0.4, 3.0))
+    let from = f.pick(176.0, 470.0)
+    let deep = f.pick(160.0, 220.0)
+    let edge = from + band * deep
+    if band > 0.0 && band < 1.0 { panel(mut v, "beam", 0.0, edge, f.w, 3.0, BRIGHT) }
+    for i in 0..(deep / step).to_u64() + 1 {
+        let y = i.to_f32() * step + from
+        let near = 1.0 - ui.clamp01((y - edge).abs() / 70.0)
+        mono(mut v, mut stage, "z$i", r.zeros[0][0..(if f.tall { 23u64 } else { 47u64 })], x, y, size, alpha(MUTED, 0.34 + 0.6 * near))
+    }
+    show(r.searches, mut stage, f.m - 2.0, f.pick(88.0, 160.0), 0.0, WHITE, since(t, STACK_SEARCH), 0.12)
+    let a = fade(t, STACK_SEARCH + 3.4, 0.12)
+    let p = f.pick(30.0, 19.0)
+    let y = f.pick(362.0, 730.0)
+    let lead = f.pick(41.0, 34.0)
+    mono(mut v, mut stage, "o0", "ok: 528 searches after calls of 37 kinds,", x, y, p, alpha(WHITE, a))
+    mono(mut v, mut stage, "o1", "each with both implementations,", x, y + lead, p, alpha(WHITE, fade(t, STACK_SEARCH + 3.7, 0.12)))
+    mono(mut v, mut stage, "o2", "found only the planted leaks", x, y + 2.0 * lead, p, alpha(BRIGHT, fade(t, STACK_SEARCH + 4.0, 0.12)))
+    caption(mut v, mut stage, "why", if f.tall { "We plant two leaks|to test the search." } else { "We plant two leaks to test the search." }, x, y + 3.0 * lead + 6.0, f.pick(22.0, 24.0), MUTED, arrive(t, STACK_SEARCH + 4.6, 0.5))
+}
+
+// ── 4. One flipped bit ──────────────────────────────────────────────────────────────────────────
+
+priv fn flipped(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    ground(mut v, f, "bg", DARK)
+    if t < beat(BIT_ONCE) {
+        let bits = "01101001"
+        let size = f.pick(150.0, 98.0)
+        let left = f.w * 0.5 - 4.0 * size * 0.6
+        let y = f.pick(52.0, 200.0)
+        for i in 0..8 {
+            let turned = i == 5 && t >= beat(BIT_FLIP)
+            let since_flip = since(t, BIT_FLIP)
+            let kick = if turned { std.f32.exp(-since_flip * 9.0) * 22.0 } else { 0.0 }
+            let digit = if turned { "1" } else { bits[i..i + 1] }
+            let ink = if turned { BRIGHT } else if t >= beat(BIT_FLIP) { alpha(MUTED, 0.5) } else { MUTED }
+            mono(mut v, mut stage, "b$i", digit, left + i.to_f32() * size * 0.6, y - kick, size, ink)
+        }
+        show(r.one_bit, mut stage, f.w * 0.5, f.pick(330.0, 440.0), 0.5, WHITE, since(t, BIT), 0.4)
+        if t >= beat(BIT_GIVES) {
+            show(r.gives, mut stage, f.w * 0.5, f.pick(430.0, 640.0), 0.5, BRIGHT, since(t, BIT_GIVES), 0.3)
+        }
+        return
+    }
+    let twice = t >= beat(BIT_TWICE)
+    let start = if twice { BIT_TWICE } else { BIT_ONCE }
+    let field = if twice { r.runs_twice } else { r.runs_once }
+    let total: u64 = if twice { 6000 } else { 4800 }
+    let filled = (bloodshot.ease_at(.CubicOut, fade(t, start, 0.7)) * total.to_f32()).to_u64()
+    field.marks(mut v, "m", 0, filled, CELL)
+    if twice {
+        for i in 0..r.refused.len() {
+            if r.refused[i] < filled && fade(t, start + 1.4, 0.8) * r.refused.len().to_f32() > i.to_f32() {
+                field.mark(mut v, "x$i", r.refused[i], alpha(TEXT, 0.55))
+            }
+        }
+    } else {
+        for i in 0..r.leaked.len() {
+            if r.leaked[i] < filled && fade(t, start + 1.4, 0.8) * r.leaked.len().to_f32() > i.to_f32() {
+                field.mark(mut v, "x$i", r.leaked[i], BRIGHT)
+            }
+        }
+    }
+    field.gaps(mut v, "g", DARK)
+    if twice {
+        caption(mut v, mut stage, "ref", "The light ones: 987 refused, none given out.", f.m, f.pick(498.0, 904.0), f.pick(22.0, 21.0), MUTED, arrive(t, start + 2.6, 0.5))
+    }
+    let y = f.pick(124.0, 206.0)
+    let number = if twice { r.zero } else { r.many }
+    show(number, mut stage, f.m - 4.0, y, 0.0, if twice { WHITE } else { BRIGHT }, since(t, start), 0.0)
+    let right = f.pick(if twice { 176.0 } else { 330.0 }, f.m)
+    let text_y = f.pick(54.0, 232.0)
+    let p = f.pick(27.0, 27.0)
+    let words = if twice { "of 6,000 gave the key away.|Each signature is made twice and compared." }
+        else { "of 4,800 runs gave the key away.|ML-DSA-44, with one flipped bit in each run." }
+    if f.tall {
+        let narrow = if twice { "of 6,000 gave the key away.|Each signature is made twice|and compared." }
+            else { "of 4,800 runs gave the key away.|ML-DSA-44, with one flipped|bit in each run." }
+        caption(mut v, mut stage, "w", narrow, right, text_y, p, WHITE, arrive(t, start + 0.4, 0.5))
+    } else {
+        caption(mut v, mut stage, "w", words, right, text_y, p, WHITE, arrive(t, start + 0.4, 0.5))
+    }
+}
+
+// ── 5. One API for everything ───────────────────────────────────────────────────────────────────
+
+priv struct Call { name: str, kind: str, args: str }
+
+priv const CALLS: [Call; 13] = [
+    Call { name: "noble_blood.core.hash<", kind: "noble_blood.hashes.Sha256", args: ">(data)" }
+    Call { name: "noble_blood.core.hash<", kind: "noble_blood.hashes.Sha3_256", args: ">(data)" }
+    Call { name: "noble_blood.core.hash<", kind: "noble_blood.hashes.Keccak256", args: ">(data)" }
+    Call { name: "noble_blood.core.encrypt<", kind: "noble_blood.ciphers.Aes256Gcm", args: ">(key, nonce, extra, message)" }
+    Call { name: "noble_blood.core.encrypt<", kind: "noble_blood.ciphers.XChaCha20Poly1305", args: ">(key, nonce, extra, message)" }
+    Call { name: "noble_blood.core.verify<", kind: "noble_blood.curves.Ed25519", args: ">(public_key, message, signature)" }
+    Call { name: "noble_blood.core.verify<", kind: "noble_blood.curves.P256Ecdsa", args: ">(public_key, message, signature)" }
+    Call { name: "noble_blood.core.verify<", kind: "noble_blood.curves.Secp256k1Schnorr", args: ">(public_key, message, signature)" }
+    Call { name: "noble_blood.core.verify<", kind: "noble_blood.pq.MlDsa65", args: ">(public_key, message, signature)" }
+    Call { name: "noble_blood.core.verify<", kind: "noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>", args: ">(public_key, message, signature)" }
+    Call { name: "noble_blood.core.agree<", kind: "noble_blood.curves.X25519", args: ">(key, public_key)" }
+    Call { name: "noble_blood.core.encapsulate<", kind: "noble_blood.pq.MlKem768", args: ">(public_key, random)" }
+    Call { name: "noble_blood.core.encapsulate<", kind: "noble_blood.pq.XWing", args: ">(public_key, random)" }
+]
+/// The beat, counted from the start of the reel, where each call comes in. The last one holds until the names.
+priv const CALL_BEATS: [f64; 13] = [0.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0]
+
+/// The last part of a name, such as `Sha256`, and where it starts.
+priv fn last_name(kind: str) -> u64 {
+    if kind.starts_with("noble_blood.pq.SlhDsa") { return 15 }
+    let start: u64 = 0
+    for i in 0..kind.len { if kind.byte(i) == '.' { start = i + 1 } }
+    start
+}
+
+priv const NAMES: [str; 33] = [
+    "SHA-256", "SHA-384", "SHA-512", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512", "Keccak-256", "HMAC", "HKDF"
+    "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305", "XChaCha20-Poly1305"
+    "Ed25519", "ECDSA over P-256", "ECDSA over secp256k1", "Ethereum key recovery", "Schnorr, BIP 340"
+    "X25519", "ECDH over P-256", "ECDH over secp256k1"
+    "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing"
+    "ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "SLH-DSA with SHA-2", "SLH-DSA with SHAKE", "", ""
+]
+
+priv fn one_api(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    if t < beat(API_REEL) {
+        ground(mut v, f, "bg", RED)
+        show(r.one_api, mut stage, f.m - 6.0, f.pick(250.0, 440.0), 0.0, WHITE, since(t, API), 0.6)
+        return
+    }
+    ground(mut v, f, "bg", DARK)
+    if t < beat(API_NAMES) {
+        let now: u64 = 0
+        for i in 0..CALLS.len { if t >= beat(API_REEL + CALL_BEATS[i]) { now = i } }
+        let call = CALLS[now]
+        let size = f.pick(38.0, 23.0)
+        let x = f.pick(f.m, 26.0)
+        let y = f.pick(84.0, 300.0)
+        let inner = x + size * 1.2
+        let big = f.pick(92.0, 60.0)
+        code(mut v, mut stage, "n", call.name, x, y, size, 1.0, 99)
+        code(mut v, mut stage, "a", call.args, x, y + f.pick(238.0, 176.0), size, 1.0, 99)
+        // The type is the only part that turns, like a reel.
+        let u = bloodshot.ease_at(.ExpoOut, ui.clamp01(since(t, API_REEL + CALL_BEATS[now]) / 0.3))
+        let from = last_name(call.kind)
+        let label = call.kind[from..call.kind.len]
+        code(mut v, mut stage, "s", call.kind[0..from], inner, y + f.pick(58.0, 42.0), size, 1.0, 99)
+        let fit = std.num.min<f32>(big, (f.w - inner - f.pick(40.0, 20.0)) / (label.len.to_f32() * 0.6))
+        let place = y + f.pick(106.0, 74.0) + (big - fit) * 0.6
+        mono(mut v, mut stage, "k$now", label, inner, place + (1.0 - u) * 46.0, fit, bloodshot.mix_color(BRIGHT, WHITE, u))
+        // Where the reel stands: one bar for each call.
+        let w = (f.w - 2.0 * f.m) / 13.0
+        for i in 0..13 {
+            let on = i <= now
+            let lift = (if i == now { 1.0 } else { 0.72 }) * f.pick(84.0, 130.0) * outline((i.to_f32() + 0.5) / 13.0)
+            let foot = f.h - f.pick(42.0, 150.0)
+            panel(mut v, "p$i", f.m + i.to_f32() * w, foot - lift, w - 6.0, lift, if i == now { WHITE } else if on { BRIGHT } else { CELL })
+        }
+        return
+    }
+    // Hashes, then ciphers and curves, then post-quantum. The tall cut has two columns.
+    let starts: [u64; 3] = if f.tall { [0, 14, 31] } else { [0, 10, 22] }
+    let lefts: [f32; 3] = if f.tall { [f.m, 278.0, 0.0] } else { [f.m, 310.0, 642.0] }
+    let size = f.pick(26.0, 21.0)
+    let step = f.pick(38.5, 47.0)
+    let top = f.pick(38.0, 80.0)
+    for i in 0..31 {
+        let u = arrive(t, API_NAMES + i.to_f64() * 0.045, 0.45)
+        let col: u64 = if i >= starts[2] { 2 } else if i >= starts[1] { 1 } else { 0 }
+        caption(mut v, mut stage, "name$i", NAMES[i], lefts[col], top + (i - starts[col]).to_f32() * step, size, if i >= 22 { BRIGHT } else { WHITE }, u)
+    }
+    caption(mut v, mut stage, "pq", "Red: post-quantum", f.pick(642.0, 278.0), f.pick(38.0 + 38.5 * 11.0, 895.0), 21.0, MUTED, arrive(t, API_NAMES + 1.8, 0.5))
+}
+
+// ── 6. One line picks what runs underneath ──────────────────────────────────────────────────────
+
+priv const OUTPUT: [str; 3] = [
+    "sha256  a00f741bf903cf990ca0a175fc2fb7a4…"
+    "keccak  be95d5ce0d945541c9072e3430793181…"
+    "ed25519 d51dba13436346f88b299d17e18a8a0c…"
+]
+
+priv fn underneath(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    ground(mut v, f, "bg", DARK)
+    let x = f.pick(f.m, 26.0)
+    show(r.one_line, mut stage, f.m - 3.0, f.pick(88.0, 190.0), 0.0, WHITE, since(t, SWITCH), 0.15)
+    let size = f.pick(27.5, 17.0)
+    let step = f.pick(41.0, 34.0)
+    let top = f.pick(126.0, 330.0)
+    let turned = t >= beat(SWITCH_TURN)
+    let u = arrive(t, SWITCH + 1.0, 0.5)
+    code(mut v, mut stage, "m0", "pub fn main() needs { std.sys.Stdio } {", x, top, size, u, 99)
+    code(mut v, mut stage, "m2", "        print_all()", x, top + 2.0 * step, size, u, 99)
+    code(mut v, mut stage, "m3", "    }", x, top + 3.0 * step, size, u, 99)
+    code(mut v, mut stage, "m4", "}", x, top + 4.0 * step, size, u, 99)
+    // The one line that changes.
+    let s = since(t, SWITCH_TURN)
+    let hot = if turned { std.f32.exp(-s * 2.2) } else { 0.0 }
+    let lit = std.num.max<f32>(hot, 0.55 * arrive(t, SWITCH + 2.4, 0.4))
+    panel(mut v, "lit", 0.0, top + step - 4.0, f.w, step + 2.0, alpha(RED, lit))
+    if turned {
+        let k = arrive(t, SWITCH_TURN, 0.35)
+        mono(mut v, mut stage, "p1", "provide { noble_blood.core.PureBlood } {", x + size * 2.4, top + step + (1.0 - k) * 14.0, size, alpha(WHITE, k))
+    } else {
+        mono(mut v, mut stage, "p0", "provide { noble_blood.awslc.AwsLc } {", x + size * 2.4, top + step, size, alpha(WHITE, u))
+    }
+    // The output does not move by a pixel.
+    let out = f.pick(344.0, 560.0)
+    let p = f.pick(30.0, 19.4)
+    let lead = f.pick(40.0, 38.0)
+    for i in 0..OUTPUT.len {
+        let when = SWITCH + 3.0 + i.to_f64() * 0.25
+        let again = SWITCH_TURN + 1.0 + i.to_f64() * 0.25
+        let glow = if t >= beat(again) { std.f32.exp(-since(t, again) * 3.0) } else { 0.0 }
+        mono(mut v, mut stage, "o$i", OUTPUT[i], x, out + i.to_f32() * lead, p, alpha(bloodshot.mix_color(TEXT, BRIGHT, glow), fade(t, when, 0.08)))
+    }
+    let words = if turned { "Pure Blood. The same bytes." } else { "AWS-LC, the crypto library of Amazon Web Services." }
+    let w = if f.tall && !turned { "AWS-LC, the crypto library|of Amazon Web Services." } else { words }
+    let start = if turned { SWITCH_TURN + 0.5 } else { SWITCH + 2.4 }
+    caption(mut v, mut stage, if turned { "wb" } else { "wa" }, w, x, f.pick(480.0, 720.0), f.pick(26.0, 27.0), if turned { WHITE } else { PINK }, arrive(t, start, 0.5))
+}
+
+// ── 7. The wall ─────────────────────────────────────────────────────────────────────────────────
+
+priv struct Source { name: str, count: u64, steps: u64 }
+
+/// The table of the README, in its order. `steps` is the time of a source in half beats, 18 in all.
+priv const SOURCES: [Source; 13] = [
+    Source { name: "NIST CAVP", count: 4135, steps: 2 }
+    Source { name: "NIST ACVP", count: 13188, steps: 4 }
+    Source { name: "Wycheproof", count: 9550, steps: 2 }
+    Source { name: "Keccak team", count: 321, steps: 1 }
+    Source { name: "Six RFCs", count: 46, steps: 1 }
+    Source { name: "XChaCha draft", count: 1, steps: 1 }
+    Source { name: "BIP 340", count: 19, steps: 1 }
+    Source { name: "ed25519-speccheck", count: 12, steps: 1 }
+    Source { name: "noble-secp256k1", count: 4082, steps: 1 }
+    Source { name: "CCTV", count: 2590, steps: 1 }
+    Source { name: "X-Wing draft", count: 3, steps: 1 }
+    Source { name: "noble-post-quantum", count: 10, steps: 1 }
+    Source { name: "Ethereum specs", count: 39, steps: 1 }
+]
+priv const VECTORS: u64 = 33996
+
+priv fn wall(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    ground(mut v, f, "bg", DARK)
+    if t >= beat(PROOF_TIMING) {
+        show(r.timing, mut stage, f.m - 4.0, f.pick(130.0, 270.0), 0.0, WHITE, since(t, PROOF_TIMING), 0.15)
+        // The bars of the crown go level.
+        let level = bloodshot.ease_at(.CubicInOut, fade(t, PROOF_TIMING + 0.6, 0.8))
+        let pitch = f.w / BARS.to_f32()
+        for i in 0..BARS {
+            let own = outline((i.to_f32() + 0.5) / BARS.to_f32()) * (1.0 - level) + 0.42 * level
+            let high = own * f.pick(150.0, 230.0)
+            panel(mut v, "lv$i", i.to_f32() * pitch, f.h - high, pitch * 0.66, high, RED)
+        }
+        let a = fade(t, PROOF_TIMING + 1.5, 0.12)
+        let p = f.pick(32.0, 21.0)
+        let y = f.pick(290.0, 520.0)
+        let lead = f.pick(44.0, 34.0)
+        mono(mut v, mut stage, "t0", "ok: no branch, no memory address,", f.m, y, p, alpha(WHITE, a))
+        mono(mut v, mut stage, "t1", "and no division depends on a secret", f.m, y + lead, p, alpha(WHITE, a))
+        return
+    }
+    let random = t >= beat(PROOF_RANDOM)
+    // Each source lands on a half beat, and the count steps only then. A count that runs would flash.
+    let now = std.num.max<f32>(since(t, PROOF + 0.5), 0.0) / 0.3
+    let full = now >= 18.0
+    let done: u64 = 0
+    let landed: u64 = 0
+    let adding: u64 = 0
+    let start: f32 = 0.0
+    let field = r.wall
+    let strata = [RED, ui.Color.srgb(116u8, 11u8, 26u8, 1.0), ui.Color.srgb(188u8, 28u8, 46u8, 1.0)]
+    let dim = if random { 0.75 * arrive(t, PROOF_RANDOM, 0.5) } else { 0.0 }
+    for i in 0..SOURCES.len {
+        let span = SOURCES[i].steps.to_f32()
+        let part = bloodshot.ease_at(.CubicOut, ui.clamp01((now - start) / span))
+        if now >= start { adding = i }
+        if now >= start + span { landed += SOURCES[i].count }
+        let more = (part * SOURCES[i].count.to_f32() + 0.5).to_u64()
+        // Each source has its own layer in the wall.
+        field.marks(mut v, "m$i", done, done + more, bloodshot.mix_color(strata[i % 3], DARK, dim))
+        done += more
+        start += span
+    }
+    // The newest marks are bright.
+    if done > 0 && !full { field.marks(mut v, "n", done - std.num.min(done, field.cols), done, BRIGHT) }
+    if random {
+        // New inputs light up all over the wall.
+        for i in 0..160 {
+            let age = (since(t, PROOF_RANDOM) / 0.15 + i.to_f32() / 160.0)
+            let turn = std.f32.floor(age)
+            let k = r.sparks[(i + turn.to_u64() * 160) % r.sparks.len()]
+            field.mark(mut v, "r$i", k, alpha(BRIGHT, 1.0 - (age - turn)))
+        }
+    }
+    field.gaps(mut v, "g", DARK)
+    let y = f.pick(118.0, 220.0)
+    if random {
+        let s = since(t, PROOF_RANDOM)
+        show(r.random, mut stage, f.m - 4.0, y, 0.0, WHITE, s, 0.0)
+        let words = if f.tall { "random inputs: the same results|as the noble libraries" } else { "random inputs:|the same results as the noble libraries" }
+        caption(mut v, mut stage, "rw", words, f.pick(482.0, f.m), f.pick(50.0, 250.0), f.pick(24.0, 28.0), TEXT, arrive(t, PROOF_RANDOM + 0.4, 0.5))
+        return
+    }
+    let digits = grouped(landed)
+    let p = f.pick(100.0, 118.0)
+    for i in 0..digits.len {
+        let slot = i + 6 - digits.len
+        let shift: f32 = if slot > 2 { -0.30 } else if slot == 2 { -0.15 } else { 0.0 }
+        r.digit(mut stage, digits.byte(i), f.m + (slot.to_f32() * 0.66 + shift) * p, y, WHITE)
+    }
+    let right = f.pick(470.0, f.m)
+    if full {
+        let words = if f.tall { "published test vectors, right|with AWS-LC and with pure Blood" } else { "published test vectors, right with|AWS-LC and with pure Blood" }
+        caption(mut v, mut stage, "full", words, right, f.pick(48.0, 250.0), f.pick(26.0, 28.0), TEXT, arrive(t, PROOF + 0.5 + 9.0, 0.5))
+    } else if now > 0.0 {
+        caption(mut v, mut stage, "label", "${SOURCES[adding].name}|+ ${grouped(SOURCES[adding].count)}", right, f.pick(38.0, 246.0), f.pick(33.0, 34.0), BRIGHT, 1.0)
+    }
+}
+
+// ── 8. The close ────────────────────────────────────────────────────────────────────────────────
+
+priv fn close(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    if t < beat(CLOSE_CARD) {
+        ground(mut v, f, "bg", DARK)
+        if r.front is .Some(plate) { stage.video(plate, t - beat(CLOSE), ui.Rect.new(0.0, 0.0, f.w, f.h), 1.0) }
+        return
+    }
+    ground(mut v, f, "bg", RED)
+    crown(mut stage, 0.0, f.w, f.h, f.pick(150.0, 230.0), DARK) { i =>
+        arrive(t, CLOSE_CARD + from_middle(i).to_f64() * 0.7, 0.8)
+    }
+    show(r.name, mut stage, f.m - 6.0, f.pick(170.0, 330.0), 0.0, WHITE, since(t, CLOSE_CARD) + 0.05, 0.0)
+    caption(mut v, mut stage, "url", "noble-blood.wgw.lol", f.m, f.pick(204.0, 372.0), f.pick(42.0, 42.0), WHITE, arrive(t, CLOSE_CARD + 0.8, 0.5))
+    let note = if f.tall { "Pre-alpha. Not audited.|Not for production." } else { "Pre-alpha. Not audited. Not for production." }
+    caption(mut v, mut stage, "note", note, f.m, f.pick(292.0, 460.0), f.pick(25.0, 28.0), PINK, arrive(t, CLOSE_CARD + 1.4, 0.5))
+}

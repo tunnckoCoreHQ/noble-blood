@@ -1,0 +1,10 @@
+namespace app
+
+pub fn sign_order(mut secret: [u8], order: [u8]) -> Vec<u8>
+needs { noble_blood.core.Crypto }
+fails { noble_blood.core.Error } {
+    let key = noble_blood.core.SecretKey
+        .from_mut<noble_blood.curves.Ed25519>(mut secret)?
+    defer key.wipe()
+    noble_blood.core.sign(key, order)?
+}

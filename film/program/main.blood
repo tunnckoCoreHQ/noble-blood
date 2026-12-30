@@ -1,0 +1,19 @@
+namespace app
+
+fn digest_of(data: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } {
+    noble_blood.core.hash<noble_blood.hashes.Sha256>(data)
+}
+
+fn print_all() needs { noble_blood.core.Crypto, std.sys.Stdio } {
+    let secret = noble_blood.core.hash<noble_blood.hashes.Sha256>("a key for the film, not a real one")
+    std.sys.Stdio.eprintln("sha256  ${std.text.to_hex(digest_of("noble blood"))}")
+    std.sys.Stdio.eprintln("sha3    ${std.text.to_hex(noble_blood.core.hash<noble_blood.hashes.Sha3_256>("noble blood"))}")
+    std.sys.Stdio.eprintln("keccak  ${std.text.to_hex(noble_blood.core.hash<noble_blood.hashes.Keccak256>("noble blood"))}")
+    try { std.sys.Stdio.eprintln("ed25519 ${std.text.to_hex(sign_order(mut secret.view_of_mut(), "noble blood")?)}") } catch { e => {} }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    provide { noble_blood.awslc.AwsLc } {
+        print_all()
+    }
+}

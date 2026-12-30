@@ -1,0 +1,189 @@
+/// The crown of noble-blood in 3D: 57 lacquered bars in a dark pool. This film makes the plates
+/// that `noble_blood.blood` plays under its type. One scene unit is one tenth of the crown.
+namespace bloodshot.noble_crown
+
+priv const BARS: u64 = 57
+priv const WIDTH: f32 = 10.0
+priv const BAR: f32 = 0.118
+priv const POOL_X: u64 = 420
+priv const POOL_Z: u64 = 320
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// The outline of the crown on the site: 0 is the tallest point and 320 the foot.
+priv fn outline(u: f32) -> f32 {
+    let points: [f32; 9] = [70.0, 215.0, 45.0, 200.0, 0.0, 200.0, 45.0, 215.0, 70.0]
+    let position = ui.clamp01(u) * 8.0
+    let index = std.num.min(std.f32.floor(position).to_u64(), 7)
+    let from = points[index]
+    (320.0 - (from + (points[index + 1] - from) * (position - index.to_f32()))) / 1200.0 * WIDTH
+}
+
+priv fn bar_mesh(index: u64) -> bloodshot.Mesh3D {
+    let left = index.to_f32() * (WIDTH - BAR) / (BARS - 1).to_f32()
+    let middle = left + BAR * 0.5
+    let x = left - WIDTH * 0.5
+    bloodshot.Mesh3D.extrude_polygon([
+        bloodshot.Point2 { x, y: -0.8 }
+        bloodshot.Point2 { x: x + BAR, y: -0.8 }
+        bloodshot.Point2 { x: x + BAR, y: outline((left + BAR) / WIDTH) }
+        bloodshot.Point2 { x: x + BAR * 0.5, y: outline((middle) / WIDTH) }
+        bloodshot.Point2 { x, y: outline((left) / WIDTH) }
+    ], [], bloodshot.ExtrudeOptions { depth: 0.42, bevel: 0.010, bevel_segments: 1u32 })
+}
+
+/// The still pool, with the rings that each rising bar sends out.
+@derive(Copy)
+priv struct Pool { wide: f32, deep: f32, shift: f32, gain: f32 }
+
+priv fn Pool.height(p: Pool, x: f32, z: f32, t: f32) -> f32 {
+    let sum: f32 = 0.0
+    for i in 0..9 {
+        let cx = (i.to_f32() - 4.0) * 1.22
+        let phase = i.to_f32() * 1.7
+        let d = std.f32.sqrt((x - cx) * (x - cx) + z * z + 0.05)
+        let fade = std.f32.exp(-0.42 * d)
+        sum += std.f32.sin(d * 9.5 - t * 4.6 + phase) * fade
+    }
+    let swell = std.f32.sin(x * 1.3 + z * 0.8 + t * 0.7) * 0.6 + std.f32.sin(z * 2.1 - x * 0.5 - t * 0.9) * 0.4
+    p.gain * (sum * 0.0068 + swell * 0.0045)
+}
+
+impl bloodshot.PatchSource for Pool {
+    fn sample_vertex(p: Pool, index: u64, t_ns: u64) -> bloodshot.PatchVertex {
+        let t = bloodshot.secs(t_ns)
+        let ix = index % POOL_X
+        let iz = index / POOL_X
+        let x = (ix.to_f32() / (POOL_X - 1).to_f32() - 0.5) * p.wide
+        let z = (iz.to_f32() / (POOL_Z - 1).to_f32() - 0.5) * p.deep + p.shift
+        let e: f32 = 0.012
+        let dx = (p.height(x + e, z, t) - p.height(x - e, z, t)) / (2.0 * e)
+        let dz = (p.height(x, z + e, t) - p.height(x, z - e, t)) / (2.0 * e)
+        bloodshot.PatchVertex { point: v(x, p.height(x, z, t), z), normal: v(-dx, 1.0, -dz).unit() }
+    }
+}
+
+priv fn pool_mesh(pool: Pool) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..(POOL_X * POOL_Z) {
+        let s = bloodshot.PatchSource.sample_vertex(pool, i, 0)
+        m.vertex(s.point, s.normal, (i % POOL_X).to_f32() / POOL_X.to_f32(), (i / POOL_X).to_f32() / POOL_Z.to_f32())
+    }
+    for z in 0..(POOL_Z - 1) {
+        for x in 0..(POOL_X - 1) {
+            let a = z * POOL_X + x
+            m.triangle(a, a + POOL_X, a + 1)
+            m.triangle(a + 1, a + POOL_X, a + POOL_X + 1)
+        }
+    }
+    m
+}
+
+@derive(Copy)
+priv struct Settings { front: bool, tall: bool, spp: u32 }
+
+pub struct Rig {
+    priv settings: Settings
+    priv bars: Vec<bloodshot.MeshId>
+    priv pool: Pool
+    priv water: bloodshot.DynamicMesh3D
+    priv card: bloodshot.MeshId
+}
+
+/// The low track along the bars. It ends where the whole crown is in the picture.
+priv fn track(s: Settings, t: f32) -> bloodshot.Camera3D {
+    if s.front {
+        let u = ui.clamp01(t / 3.0)
+        let far: f32 = if s.tall { 24.6 } else { 15.6 }
+        let eye = v(-0.5 + 1.0 * u, 1.35, far - 0.9 * u)
+        return bloodshot.Camera3D.photograph(eye, v(0.0, if s.tall { 0.9 } else { 1.02 }, 0.0), far - 0.9 * u, 0.24, if s.tall { 0.30 } else { 0.60 }, 8.0)
+    }
+    let u = t / 2.4
+    let eye = v(-5.9 + 1.5 * u, 0.62 + 0.14 * u, 2.35 + 0.35 * u)
+    let aim = v(-1.6 + 1.9 * u, 0.98, 0.0)
+    let forward = aim.sub(eye).unit()
+    let sharp = v(-3.2 + 1.9 * u, 0.9, 0.2)
+    bloodshot.Camera3D.photograph(eye, aim, sharp.sub(eye).dot(forward), 0.24, if s.tall { 0.30 } else { 0.36 }, 10.0)
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("crown", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _view =>
+            let t = bloodshot.secs(sample.t_ns)
+            let s = r.settings
+            stage.scene3d.begin_shutter(track(s, t), track(s, t + stage.shutter_s), bloodshot.Trace3D {
+                spp: s.spp, bounces: 4u32, sample_key: .Some(7u64), denoise_passes: 4u32, coverage_filter: 0.62
+                environment: v(0.005, 0.0018, 0.0022), exposure: 1.7, firefly_limit: 1.0, filter_glossy: 1.0
+            })
+            let lacquer = bloodshot.Material3D {
+                albedo: v(0.44, 0.005, 0.014), roughness: 0.42, base_ior: 1.5
+                clearcoat: 1.0, coat_roughness: 0.24, coat_ior: 1.5
+            }
+            for i in 0..r.bars.len() {
+                stage.scene3d.instance(r.bars[i], bloodshot.Transform3D {}, lacquer)
+            }
+            stage.scene3d.dynamic_instance(r.water, r.pool, sample.t_ns, bloodshot.Transform3D {}, bloodshot.Material3D {
+                albedo: v(0.020, 0.0012, 0.0020), roughness: 0.05, base_ior: 1.62
+            })
+            let up = v(0.0, 1.0, 0.0)
+            // A soft key from the front left, a long rim from behind, and a strip that travels along the bars.
+            if s.front {
+                let back: f32 = if s.tall { 28.0 } else { 19.0 }
+                let slide = -12.5 + 8.4 * t
+                stage.scene3d.area_light(r.card, v(-7.5, 4.6, 6.5), v(-1.0, 1.0, 0.0), up, 3.0, 3.0, v(330.0, 290.0, 262.0))
+                stage.scene3d.area_light(r.card, v(0.0, if s.tall { 15.0 } else { 4.8 }, -4.6), v(0.0, 1.6, 0.0), up, 10.0, 0.8, v(150.0, 104.0, 92.0))
+                stage.scene3d.area_light(r.card, v(slide, 3.0, back), v(slide * 0.4, 1.0, 0.0), up, 1.7, 8.0, v(460.0, 366.0, 322.0))
+            } else {
+                let slide = -4.6 + 2.7 * t
+                stage.scene3d.area_light(r.card, v(-9.5, 4.4, 1.6), v(-1.0, 0.9, 0.0), up, 2.6, 3.2, v(330.0, 288.0, 260.0))
+                stage.scene3d.area_light(r.card, v(3.5, 4.6, -4.4), v(0.0, 1.2, 0.0), up, 9.0, 1.0, v(70.0, 40.0, 34.0))
+                stage.scene3d.area_light(r.card, v(slide - 1.0, 1.7, 5.6), v(slide + 2.0, 1.0, 0.0), up, 1.5, 4.0, v(120.0, 95.0, 84.0))
+            }
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.08, bloom_threshold: 1.3, bloom_intensity: 0.05, bloom_radius_px: 22.0, vignette: 0.22
+                star_intensity: 0.0
+            })
+        }
+    }
+}
+
+priv fn controls(mut p: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let front = p.boolean(bloodshot.BoolParam { name: "front", initial: false, help: "The whole crown in place of the low track" })?
+    let tall = p.boolean(bloodshot.BoolParam { name: "tall", initial: false, help: "The 1080x1920 cut" })?
+    let spp = p.integer(bloodshot.IntParam { name: "spp", initial: 16, min: 1, max: 256, help: "Samples for each pixel" })?
+    Settings { front, tall, spp: spp.to_u32() }
+}
+
+priv fn film(s: Settings) -> bloodshot.Scene<Rig> fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let bars: Vec<bloodshot.MeshId> = []
+    for i in 0..BARS { bars.push(g.add(bar_mesh(i))) }
+    let card = g.add(bloodshot.Mesh3D.panel())
+    let pool = Pool { wide: 34.0, deep: 40.0, shift: 8.0, gain: 1.0 }
+    let water = g.add_dynamic_mesh(pool_mesh(pool), false)?
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Crown")
+    let length = bloodshot.ms(if s.front { 3000 } else { 2400 })
+    seq.seek(length)
+    let canvas = if s.tall {
+        bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(1080u32), bloodshot.EvenPx(1920u32))
+    } else { bloodshot.CanvasSpec.hd1080p60() }
+    bloodshot.Scene<Rig> {
+        title: "The crown", duration_ns: length, rig: Rig { settings: s, bars: move bars, pool, water, card }
+        geometry: move g, spec: canvas, tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+priv fn bind(mut p: bloodshot.FilmParams) -> Result<Settings, bloodshot.Error> {
+    try { .Ok(controls(mut p)?) } catch { e => .Err(e) }
+}
+
+priv fn build(s: Settings) -> Result<bloodshot.Scene<Rig>, bloodshot.Error> {
+    try { .Ok(film(s)?) } catch { e => .Err(e) }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        bloodshot.run_parametric_cli(std.os.args(), bind, build)
+    }
+}
