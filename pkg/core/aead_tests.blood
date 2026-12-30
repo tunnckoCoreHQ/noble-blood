@@ -31,41 +31,49 @@ fn fake_key() -> SecretKey<Fake> fails { Error } {
 }
 
 test "encrypt gives the ciphertext and then the tag, and decrypt the message" {
-    let key = fake_key()?
-    defer key.wipe()
-    assert encrypt(key, [1, 2, 3], [], [1, 2])? == [0x11, 0x12, 0, 0]
-    assert decrypt(key, [1, 2, 3], [], [0x11, 0x12, 0, 0])? == [1, 2]
-    assert encrypt(key, [1, 2, 3], [], [])? == [0, 0]
-    assert decrypt(key, [1, 2, 3], [], [0, 0])? == []
+    provide { PureBlood } {
+        let key = fake_key()?
+        defer key.wipe()
+        assert encrypt(key, [1, 2, 3], [], [1, 2])? == [0x11, 0x12, 0, 0]
+        assert decrypt(key, [1, 2, 3], [], [0x11, 0x12, 0, 0])? == [1, 2]
+        assert encrypt(key, [1, 2, 3], [], [])? == [0, 0]
+        assert decrypt(key, [1, 2, 3], [], [0, 0])? == []
+    }
 }
 
 test "a nonce of a wrong length is refused before the implementation sees it" {
-    let key = fake_key()?
-    defer key.wipe()
-    let nonces: [[u8]] = [[], [1, 2], [1, 2, 3, 4]]
-    for nonce in nonces {
-        let wrong = Error.WrongLength { want: 3, got: nonce.len() }
-        let encrypted = try encrypt(key, nonce, [], [1])
-        assert encrypted.err() == .Some(wrong)
-        let decrypted = try decrypt(key, nonce, [], [0x11, 0, 0])
-        assert decrypted.err() == .Some(wrong)
+    provide { PureBlood } {
+        let key = fake_key()?
+        defer key.wipe()
+        let nonces: [[u8]] = [[], [1, 2], [1, 2, 3, 4]]
+        for nonce in nonces {
+            let wrong = Error.WrongLength { want: 3, got: nonce.len() }
+            let encrypted = try encrypt(key, nonce, [], [1])
+            assert encrypted.err() == .Some(wrong)
+            let decrypted = try decrypt(key, nonce, [], [0x11, 0, 0])
+            assert decrypted.err() == .Some(wrong)
+        }
     }
 }
 
 test "a message above the limit is refused, and one at the limit is not" {
-    let key = fake_key()?
-    defer key.wipe()
-    assert encrypt(key, [1, 2, 3], [], [1, 2, 3, 4])?.len() == 6
-    let refused = try encrypt(key, [1, 2, 3], [], [1, 2, 3, 4, 5])
-    assert refused.err() == .Some(Error.MessageTooLong { max: 4, got: 5 })
+    provide { PureBlood } {
+        let key = fake_key()?
+        defer key.wipe()
+        assert encrypt(key, [1, 2, 3], [], [1, 2, 3, 4])?.len() == 6
+        let refused = try encrypt(key, [1, 2, 3], [], [1, 2, 3, 4, 5])
+        assert refused.err() == .Some(Error.MessageTooLong { max: 4, got: 5 })
+    }
 }
 
 test "every ciphertext that is not right gives the same error" {
-    let key = fake_key()?
-    defer key.wipe()
-    let ciphertexts: [[u8]] = [[], [0], [0, 1], [0x11, 1, 0], [0x11, 0x12, 0x13, 0x14, 0x15, 0, 0]]
-    for ciphertext in ciphertexts {
-        let refused = try decrypt(key, [1, 2, 3], [], ciphertext)
-        assert refused.err() == .Some(Error.DecryptionFailed)
+    provide { PureBlood } {
+        let key = fake_key()?
+        defer key.wipe()
+        let ciphertexts: [[u8]] = [[], [0], [0, 1], [0x11, 1, 0], [0x11, 0x12, 0x13, 0x14, 0x15, 0, 0]]
+        for ciphertext in ciphertexts {
+            let refused = try decrypt(key, [1, 2, 3], [], ciphertext)
+            assert refused.err() == .Some(Error.DecryptionFailed)
+        }
     }
 }

@@ -80,6 +80,7 @@ impl noble_blood.core.Keyed for Secp256k1Ecdsa {
 }
 
 impl noble_blood.core.Signer for Secp256k1Ecdsa {
+    fn algorithm() -> noble_blood.core.Algorithm { .Secp256k1Ecdsa }
     fn public_key_len() -> u64 { 33 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 32 }
@@ -94,7 +95,7 @@ impl noble_blood.core.Signer for Secp256k1Ecdsa {
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
-        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+        let digest = noble_blood.core.pure_hash<noble_blood.hashes.Sha256>(message)
         ecdsa_verify<Secp256k1>(public_key, digest.view_of(), signature)
     }
 }
@@ -107,6 +108,7 @@ impl noble_blood.core.Keyed for Secp256k1EcdsaDigest {
 }
 
 impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
+    fn algorithm() -> noble_blood.core.Algorithm { .Secp256k1EcdsaDigest }
     fn public_key_len() -> u64 { 33 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 32 }

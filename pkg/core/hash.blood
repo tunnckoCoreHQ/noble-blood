@@ -2,15 +2,20 @@
 namespace noble_blood.core
 
 /// A hash algorithm with a digest of a fixed length. The type that implements it is the state of one
-/// running hash, and it also names the algorithm, such as in `hash<H>(data)`.
+/// running hash in pure Blood, and it also names the algorithm, such as in `hash<H>(data)`.
+///
+/// Callers use [[hash]] and [[Hasher]], which run the implementation that the program picked. The methods here are only
+/// the pure-Blood code. A trait of Blood cannot ask for a service, so they never reach another implementation.
 ///
 /// Generic code that starts a hash also needs the bound `std.Storable`, which says that the state owns its data.
 // @lat: [[overview#The core#The interfaces]]
 pub trait Hash {
+    /// The name for an implementation outside of this type.
+    fn algorithm() -> Algorithm { .Other }
     /// The bytes that the algorithm reads at a time. HMAC pads its key to this length.
     fn block_len() -> u64;
     fn digest_len() -> u64;
-    fn start() -> Self;
+    fn start_pure() -> Self;
     fn update(mut state: Self, data: [u8]);
     /// Writes the digest and wipes the state. The caller gives an `out` of [[Hash.digest_len]] bytes,
     /// and any other length is a bug that traps.
@@ -18,11 +23,67 @@ pub trait Hash {
 }
 
 /// The digest of `data`.
-pub fn hash<H: Hash + std.Storable>(data: [u8]) -> Vec<u8> {
-    let state: H = Hash.start<H>()
+pub fn hash<H: Hash + std.Storable>(data: [u8]) -> Vec<u8> needs { Crypto } {
+    let algorithm = Hash.algorithm<H>()
+    if !Crypto.runs(.Hash, algorithm) {
+        return pure_hash<H>(data)
+    }
+
+    let digest: Vec<u8> = Vec.filled(Hash.digest_len<H>(), 0u8)
+    Crypto.write_digest(algorithm, data, mut digest.view_of_mut())
+    digest
+}
+
+/// The digest of `data` from the pure-Blood code, whatever the program picked. It is for the method of a trait, which
+/// cannot ask for [[Crypto]], such as in a signature algorithm of yours. All other code calls [[hash]].
+pub fn pure_hash<H: Hash + std.Storable>(data: [u8]) -> Vec<u8> {
+    let state: H = Hash.start_pure<H>()
     state.update(data)
 
     let digest: Vec<u8> = Vec.filled(Hash.digest_len<H>(), 0u8)
     state.finish_into(mut digest.view_of_mut())
+    digest
+}
+
+/// A running hash, for input in parts.
+///
+/// It belongs to the implementation that started it. With `noble_blood.awslc.AwsLc`, the hashes of SHA-3 and Keccak-256 keep
+/// all input in memory until [[Hasher.finish]], because AWS-LC gives no state of them away.
+// @lat: [[overview#The core#A running hash]]
+pub struct Hasher<H> {
+    /// The state of the pure-Blood code, or nothing when `other` is the state of another implementation.
+    priv pure: Option<H>,
+    priv other: Vec<u8>,
+}
+
+pub fn Hasher.start<H: Hash + std.Storable>() -> Hasher<H> needs { Crypto } {
+    let algorithm = Hash.algorithm<H>()
+    if Crypto.runs(.Hash, algorithm) {
+        return Hasher<H> { pure: .None, other: Crypto.start_hash(algorithm) }
+    }
+    Hasher<H> { pure: .Some(Hash.start_pure<H>()), other: [] }
+}
+
+pub fn Hasher.update<H: Hash + std.Storable>(mut hasher: Hasher<H>, data: [u8]) needs { Crypto } {
+    match move hasher.pure {
+        .Some(state) => {
+            state.update(data)
+            hasher.pure = .Some(move state)
+        },
+        .None => {
+            hasher.pure = .None
+            Crypto.update_hash(Hash.algorithm<H>(), mut hasher.other, data)
+        },
+    }
+}
+
+/// The digest of all parts in a row.
+pub fn Hasher.finish<H: Hash + std.Storable>(move hasher: Hasher<H>) -> Vec<u8> needs { Crypto } {
+    let digest: Vec<u8> = Vec.filled(Hash.digest_len<H>(), 0u8)
+    let Hasher { pure, other } = move hasher
+    match move pure {
+        .Some(state) => { state.finish_into(mut digest.view_of_mut()) },
+        .None => { Crypto.finish_hash(Hash.algorithm<H>(), move other, mut digest.view_of_mut()) },
+    }
     digest
 }

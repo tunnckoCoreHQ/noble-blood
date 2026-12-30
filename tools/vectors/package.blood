@@ -2,8 +2,9 @@
 Package {
     name: "vectors"
     src: "."
-    caps: [.Stdio]
+    caps: [.Env, .Stdio]
     deps: [
+        Dep { name: "noble_blood.awslc", caps: [], allow_ffi: true },
         Dep { name: "noble_blood.ciphers", caps: [] },
         Dep { name: "noble_blood.core", caps: [] },
         Dep { name: "noble_blood.curves", caps: [] },

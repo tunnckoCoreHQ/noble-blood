@@ -4,8 +4,13 @@ namespace noble_blood.core
 /// What an algorithm for key encapsulation supplies. The type that implements it names the algorithm and
 /// holds nothing. Callers use [[kem_public_key]], [[encapsulate]], and [[decapsulate]], which check every
 /// length first, so an implementation gets only the lengths that it asked for.
+///
+/// The methods here are only the pure-Blood code. The functions run it when the picked implementation does not run the
+/// algorithm.
 // @lat: [[overview#The core#Encapsulating and decapsulating]]
 pub trait Kem {
+    /// The name for an implementation outside of this type.
+    fn algorithm() -> Algorithm { .Other }
     fn public_key_len() -> u64;
     fn ciphertext_len() -> u64;
     fn shared_secret_len() -> u64;
@@ -23,9 +28,13 @@ pub trait Kem {
 }
 
 /// The public key that belongs to a secret key.
-pub fn kem_public_key<K: Kem>(key: SecretKey<K>) -> Vec<u8> {
+pub fn kem_public_key<K: Kem>(key: SecretKey<K>) -> Vec<u8> needs { Crypto } {
     let out: Vec<u8> = Vec.filled(K.public_key_len(), 0u8)
-    K.write_public_key(key, mut out.view_of_mut())
+    if Crypto.runs(.PublicKey, K.algorithm()) {
+        Crypto.write_public_key(K.algorithm(), key.expose_bytes(), mut out.view_of_mut())
+    } else {
+        K.write_public_key(key, mut out.view_of_mut())
+    }
     out
 }
 
@@ -35,7 +44,7 @@ pub fn kem_public_key<K: Kem>(key: SecretKey<K>) -> Vec<u8> {
 /// `let (ciphertext, secret) = encapsulate<K>(public_key, { n => std.sys.Random.bytes(n)? })?`.
 ///
 /// Nothing here proves whose public key it is. A failure of `random` goes to the caller as it is.
-pub fn encapsulate<K: Kem>(public_key: [u8], random: u64 -> Vec<u8> fails E) -> (Vec<u8>, SharedSecret) fails { Error, E } {
+pub fn encapsulate<K: Kem>(public_key: [u8], random: u64 -> Vec<u8> fails E) -> (Vec<u8>, SharedSecret) needs { Crypto } fails { Error, E } {
     check_length(public_key, K.public_key_len())?
 
     let drawn = random(K.randomness_len())?
@@ -45,7 +54,11 @@ pub fn encapsulate<K: Kem>(public_key: [u8], random: u64 -> Vec<u8> fails E) -> 
 
     let ciphertext: Vec<u8> = Vec.filled(K.ciphertext_len(), 0u8)
     let secret: Vec<u8> = Vec.filled(K.shared_secret_len(), 0u8)
-    let made = try K.write_encapsulation(public_key, randomness, mut ciphertext.view_of_mut(), mut secret.view_of_mut())
+    let made = if Crypto.runs(.Encapsulate, K.algorithm()) {
+        try Crypto.write_encapsulation(K.algorithm(), public_key, randomness, mut ciphertext.view_of_mut(), mut secret.view_of_mut())
+    } else {
+        try K.write_encapsulation(public_key, randomness, mut ciphertext.view_of_mut(), mut secret.view_of_mut())
+    }
     let shared_secret = shared_secret_of(made, mut secret)?
     (ciphertext, shared_secret)
 }
@@ -55,10 +68,14 @@ pub fn encapsulate<K: Kem>(public_key: [u8], random: u64 -> Vec<u8> fails E) -> 
 /// It does not tell a forged ciphertext from a right one. A ciphertext that somebody changed, or that is for
 /// another key, gives a secret that nobody else has, and no failure. So use the secret only where a wrong
 /// one shows, such as in the key of [[decrypt]].
-pub fn decapsulate<K: Kem>(key: SecretKey<K>, ciphertext: [u8]) -> SharedSecret fails { Error } {
+pub fn decapsulate<K: Kem>(key: SecretKey<K>, ciphertext: [u8]) -> SharedSecret needs { Crypto } fails { Error } {
     check_length(ciphertext, K.ciphertext_len())?
 
     let secret: Vec<u8> = Vec.filled(K.shared_secret_len(), 0u8)
-    let made = try K.write_shared_secret(key, ciphertext, mut secret.view_of_mut())
+    let made = if Crypto.runs(.Encapsulate, K.algorithm()) {
+        try Crypto.write_shared_secret(K.algorithm(), key.expose_bytes(), ciphertext, mut secret.view_of_mut())
+    } else {
+        try K.write_shared_secret(key, ciphertext, mut secret.view_of_mut())
+    }
     shared_secret_of(made, mut secret)?
 }

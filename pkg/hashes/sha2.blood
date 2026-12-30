@@ -8,9 +8,10 @@ namespace noble_blood.hashes
 pub struct Sha256 { priv state: std.crypto.Sha256 }
 
 impl noble_blood.core.Hash for Sha256 {
+    fn algorithm() -> noble_blood.core.Algorithm { .Sha256 }
     fn block_len() -> u64 { 64 }
     fn digest_len() -> u64 { 32 }
-    fn start() -> Self { Sha256 { state: std.crypto.Sha256.new() } }
+    fn start_pure() -> Self { Sha256 { state: std.crypto.Sha256.new() } }
     fn update(mut state: Self, data: [u8]) { state.state.update(data) }
     fn finish_into(move state: Self, mut out: [u8]) {
         assert out.len() == 32
@@ -25,9 +26,10 @@ pub fn Sha256.fork(state: Sha256) -> Sha256 { Sha256 { state: state.state } }
 pub struct Sha384 { priv state: std.crypto.Sha384 }
 
 impl noble_blood.core.Hash for Sha384 {
+    fn algorithm() -> noble_blood.core.Algorithm { .Sha384 }
     fn block_len() -> u64 { 128 }
     fn digest_len() -> u64 { 48 }
-    fn start() -> Self { Sha384 { state: std.crypto.Sha384.new() } }
+    fn start_pure() -> Self { Sha384 { state: std.crypto.Sha384.new() } }
     fn update(mut state: Self, data: [u8]) { state.state.update(data) }
     fn finish_into(move state: Self, mut out: [u8]) {
         assert out.len() == 48
@@ -39,9 +41,10 @@ impl noble_blood.core.Hash for Sha384 {
 pub struct Sha512 { priv state: std.crypto.Sha512 }
 
 impl noble_blood.core.Hash for Sha512 {
+    fn algorithm() -> noble_blood.core.Algorithm { .Sha512 }
     fn block_len() -> u64 { 128 }
     fn digest_len() -> u64 { 64 }
-    fn start() -> Self { Sha512 { state: std.crypto.Sha512.new() } }
+    fn start_pure() -> Self { Sha512 { state: std.crypto.Sha512.new() } }
     fn update(mut state: Self, data: [u8]) { state.state.update(data) }
     fn finish_into(move state: Self, mut out: [u8]) {
         assert out.len() == 64

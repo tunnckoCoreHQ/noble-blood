@@ -32,14 +32,14 @@ fn copy(from: [u8], mut into: [u8]) {
 }
 
 /// Generic code that owns a key: it wipes the key on success and on every failure.
-fn sign_once<S: Signer>(move key: SecretKey<S>, message: [u8], randomness: [u8]) -> Vec<u8> fails { Error } {
+fn sign_once<S: Signer>(move key: SecretKey<S>, message: [u8], randomness: [u8]) -> Vec<u8> needs { Crypto } fails { Error } {
     defer key.wipe()
     sign_with_randomness(key, message, randomness)?
 }
 
 struct Vector { secret_key: str, public_key: str, message: str, signature: str }
 
-fn check_rfc8032(v: Vector) fails { Error, std.Malformed } {
+fn check_rfc8032(v: Vector) needs { Crypto } fails { Error, std.Malformed } {
     let secret = hex(v.secret_key)?
     let public = hex(v.public_key)?
     let message = hex(v.message)?
@@ -53,51 +53,57 @@ fn check_rfc8032(v: Vector) fails { Error, std.Malformed } {
 }
 
 test "Ed25519 gives the keys and signatures of RFC 8032, section 7.1" {
-    check_rfc8032(Vector {
-        secret_key: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
-        public_key: "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
-        message: ""
-        signature: "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
-    })?
-    check_rfc8032(Vector {
-        secret_key: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
-        public_key: "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
-        message: "72"
-        signature: "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
-    })?
-    check_rfc8032(Vector {
-        secret_key: "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7"
-        public_key: "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
-        message: "af82"
-        signature: "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"
-    })?
+    provide { PureBlood } {
+        check_rfc8032(Vector {
+            secret_key: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+            public_key: "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+            message: ""
+            signature: "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+        })?
+        check_rfc8032(Vector {
+            secret_key: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+            public_key: "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+            message: "72"
+            signature: "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+        })?
+        check_rfc8032(Vector {
+            secret_key: "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7"
+            public_key: "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
+            message: "af82"
+            signature: "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"
+        })?
+    }
 }
 
 test "every changed bit of a signature, a key, or a message is invalid" {
-    let public = hex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")?
-    let message = hex("af82")?
-    let signature = hex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")?
-    for bit in 0u64..512 {
-        let changed = signature.clone()
-        changed[bit / 8] = changed[bit / 8] ^ (1u8 << (bit % 8).to_u8())
-        assert !verify<Ed25519>(public.view_of(), message.view_of(), changed.view_of())
+    provide { PureBlood } {
+        let public = hex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")?
+        let message = hex("af82")?
+        let signature = hex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")?
+        for bit in 0u64..512 {
+            let changed = signature.clone()
+            changed[bit / 8] = changed[bit / 8] ^ (1u8 << (bit % 8).to_u8())
+            assert !verify<Ed25519>(public.view_of(), message.view_of(), changed.view_of())
+        }
+        for bit in 0u64..256 {
+            let changed = public.clone()
+            changed[bit / 8] = changed[bit / 8] ^ (1u8 << (bit % 8).to_u8())
+            assert !verify<Ed25519>(changed.view_of(), message.view_of(), signature.view_of())
+        }
+        assert !verify<Ed25519>(public.view_of(), [0xaf, 0x83], signature.view_of())
     }
-    for bit in 0u64..256 {
-        let changed = public.clone()
-        changed[bit / 8] = changed[bit / 8] ^ (1u8 << (bit % 8).to_u8())
-        assert !verify<Ed25519>(changed.view_of(), message.view_of(), signature.view_of())
-    }
-    assert !verify<Ed25519>(public.view_of(), [0xaf, 0x83], signature.view_of())
 }
 
 test "a public key or a signature of any wrong length is invalid" {
-    let public = hex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")?
-    let signature = hex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")?
-    let long: Vec<u8> = signature.clone()
-    for _ in 0..65 { long.push(0) }
-    for len in 0u64..129 {
-        if len != 64 { assert !verify<Ed25519>(public.view_of(), [0xaf, 0x82], long.view_of()[0..len]) }
-        if len != 32 { assert !verify<Ed25519>(long.view_of()[0..len], [0xaf, 0x82], signature.view_of()) }
+    provide { PureBlood } {
+        let public = hex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")?
+        let signature = hex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")?
+        let long: Vec<u8> = signature.clone()
+        for _ in 0..65 { long.push(0) }
+        for len in 0u64..129 {
+            if len != 64 { assert !verify<Ed25519>(public.view_of(), [0xaf, 0x82], long.view_of()[0..len]) }
+            if len != 32 { assert !verify<Ed25519>(long.view_of()[0..len], [0xaf, 0x82], signature.view_of()) }
+        }
     }
 }
 
@@ -132,9 +138,11 @@ fn wycheproof_invalid() -> Vec<Refused> {
 }
 
 test "Ed25519 refuses the invalid test vectors of Wycheproof" {
-    for v in wycheproof_invalid() {
-        let accepted = verify<Ed25519>(hex(v.public_key)?.view_of(), hex(v.message)?.view_of(), hex(v.signature)?.view_of())
-        if accepted { std.r#test.fail_msg("vector ${v.id} was accepted") }
+    provide { PureBlood } {
+        for v in wycheproof_invalid() {
+            let accepted = verify<Ed25519>(hex(v.public_key)?.view_of(), hex(v.message)?.view_of(), hex(v.signature)?.view_of())
+            if accepted { std.r#test.fail_msg("vector ${v.id} was accepted") }
+        }
     }
 }
 
@@ -157,11 +165,13 @@ test "making a secret key wipes the bytes that it came from" {
 }
 
 test "generic code that owns a key signs, and fails halfway, without a leak" {
-    let secret = hex("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")?
-    let again = secret.clone()
-    let signature = sign_once(SecretKey.from_mut<Ed25519>(mut secret.view_of_mut())?, [0xaf, 0x82], [])?
-    assert signature.len() == 64
+    provide { PureBlood } {
+        let secret = hex("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")?
+        let again = secret.clone()
+        let signature = sign_once(SecretKey.from_mut<Ed25519>(mut secret.view_of_mut())?, [0xaf, 0x82], [])?
+        assert signature.len() == 64
 
-    let refused = try sign_once(SecretKey.from_mut<Ed25519>(mut again.view_of_mut())?, [0xaf, 0x82], [1])
-    assert refused.err() == .Some(Error.WrongLength { want: 0, got: 1 })
+        let refused = try sign_once(SecretKey.from_mut<Ed25519>(mut again.view_of_mut())?, [0xaf, 0x82], [1])
+        assert refused.err() == .Some(Error.WrongLength { want: 0, got: 1 })
+    }
 }

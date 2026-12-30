@@ -24,7 +24,7 @@ priv fn secret_key<S: noble_blood.core.Keyed>() -> noble_blood.core.SecretKey<S>
     noble_blood.core.SecretKey.from_mut<S>(mut bytes.view_of_mut())?
 }
 
-priv fn run_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
+priv fn run_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", key_len)
     let wrong: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 1u8)
     assert !noble_blood.hashes.verify_hmac<H>(key.view_of(), "message", wrong.view_of())
@@ -45,13 +45,13 @@ priv fn run_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { 
     Memory.stop("the end", "")
 }
 
-priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory } fails { noble_blood.core.Error } {
+priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     refuse_short_key<C>()
     call_cipher<C>()?
     Memory.stop("the wipe of the key", "")
 }
 
-priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory } fails { noble_blood.core.Error } {
+priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret_key<C>()?
     defer key.wipe()
     Memory.stop("from_mut", "key")
@@ -75,13 +75,13 @@ priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs {
     }
 }
 
-priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Memory } fails { noble_blood.core.Error } {
+priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     refuse_short_key<S>()
     call_signer<S>()?
     Memory.stop("the wipe of the key", "")
 }
 
-priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Memory } fails { noble_blood.core.Error } {
+priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret_key<S>()?
     defer key.wipe()
     Memory.stop("from_mut", "key")
@@ -127,13 +127,13 @@ priv fn sign_digest_recoverable() needs { Memory } fails { noble_blood.core.Erro
 }
 
 /// `refused` is a public key that everybody has to refuse.
-priv fn run_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(refused: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+priv fn run_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(refused: [u8]) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     refuse_short_key<A>()
     call_agreement<A>(refused)?
     Memory.stop("the wipe of the key", "")
 }
 
-priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(refused: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(refused: [u8]) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret_key<A>()?
     defer key.wipe()
     Memory.stop("from_mut", "key")
@@ -155,13 +155,13 @@ priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement
     }
 }
 
-priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Memory } fails { noble_blood.core.Error } {
+priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     refuse_short_key<K>()
     call_kem<K>()?
     Memory.stop("the wipe of the key", "")
 }
 
-priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Memory } fails { noble_blood.core.Error } {
+priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret_key<K>()?
     defer key.wipe()
     Memory.stop("from_mut", "key")
@@ -248,7 +248,7 @@ priv fn run_wipes() needs { Memory } {
     Memory.stop("wipe", "")
 }
 
-priv fn run(name: str) -> bool needs { Memory } fails { noble_blood.core.Error } {
+priv fn run(name: str) -> bool needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     match name {
         "leak on the stack" => {
             leave_on_stack()
@@ -318,11 +318,24 @@ priv fn run(name: str) -> bool needs { Memory } fails { noble_blood.core.Error }
     true
 }
 
+priv fn status_of(name: str) -> u8 needs { Memory, noble_blood.core.Crypto } {
+    let ran: Option<bool> = try run(name)
+    if ran == .Some(true) { 0 } else { 4 }
+}
+
+/// The argument is the implementation, and then the name of the call, such as `AWS-LC: SHA-256`.
 pub fn main() -> u8 {
     provide { std.sys.SystemEnv, std.sys.SystemStdio, Memory } {
         let args = std.os.args()
         if args.len() != 1 { return 2 }
-        let ran: Option<bool> = try run(args[0])
-        if ran == .Some(true) { 0 } else { 4 }
+        let words = args[0].split(": ")
+        if words.len() != 2 { return 2 }
+        if words[0] == "AWS-LC" {
+            provide { noble_blood.awslc.AwsLc } { return status_of(words[1]) }
+        }
+        if words[0] == "pure-Blood" {
+            provide { noble_blood.core.PureBlood } { return status_of(words[1]) }
+        }
+        2
     }
 }

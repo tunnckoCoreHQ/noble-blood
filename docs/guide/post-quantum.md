@@ -4,7 +4,7 @@ description: X-Wing and ML-KEM, how two sides agree on a secret, what a forged c
 
 # Post-quantum
 
-**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC.
 
 The package `noble_blood.pq` lets two sides agree on a shared secret even when others read everything that they send. It also [signs](#signatures). The algorithms are made to hold also against an attacker with a large quantum computer. Each one is a type for the functions of [noble_blood.core](interfaces.md).
 
@@ -30,12 +30,12 @@ The secret is not the message. Derive a key from it, and encrypt with a [cipher]
 ```rust
 pub struct Letter { pub encapsulated: Vec<u8>, pub message: Vec<u8> }
 
-fn cipher_key(secret: noble_blood.core.SharedSecret) -> noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305> fails { noble_blood.core.Error } {
+fn cipher_key(secret: noble_blood.core.SharedSecret) -> noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let bytes = noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>([], secret.expose_bytes(), "my app, letters, version 1", 32)?
     noble_blood.core.SecretKey.from_mut<noble_blood.ciphers.XChaCha20Poly1305>(mut bytes.view_of_mut())?
 }
 
-pub fn write_letter(public_key: [u8], message: [u8]) -> Letter needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+pub fn write_letter(public_key: [u8], message: [u8]) -> Letter needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
     let (encapsulated, secret) = noble_blood.core.encapsulate<noble_blood.pq.XWing>(public_key, { n => std.sys.Random.bytes(n)? })?
     defer secret.wipe()
     let key = cipher_key(secret)?
@@ -43,7 +43,7 @@ pub fn write_letter(public_key: [u8], message: [u8]) -> Letter needs { std.sys.R
     Letter { encapsulated, message: noble_blood.core.encrypt(key, [0u8; 24], [], message)? }
 }
 
-pub fn read_letter(key: noble_blood.core.SecretKey<noble_blood.pq.XWing>, letter: Letter) -> Vec<u8> fails { noble_blood.core.Error } {
+pub fn read_letter(key: noble_blood.core.SecretKey<noble_blood.pq.XWing>, letter: Letter) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let secret = noble_blood.core.decapsulate(key, letter.encapsulated.view_of())?
     defer secret.wipe()
     let cipher = cipher_key(secret)?
@@ -95,7 +95,7 @@ An encapsulation takes 32 random bytes in ML-KEM and 64 in X-Wing. Who knows the
 SLH-DSA of [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) signs with nothing but a hash. When the hash holds, so do the signatures. But the signatures are large, and it takes long to make one.
 
 ```rust
-pub fn sign_and_verify(message: [u8]) -> bool needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+pub fn sign_and_verify(message: [u8]) -> bool needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
     let key = noble_blood.core.SecretKey.generate<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>>({ n => std.sys.Random.bytes(n)? })?
     defer key.wipe()
 

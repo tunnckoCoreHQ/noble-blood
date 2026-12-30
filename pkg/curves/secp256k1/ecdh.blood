@@ -17,6 +17,7 @@ impl noble_blood.core.Keyed for Secp256k1Ecdh {
 }
 
 impl noble_blood.core.KeyAgreement for Secp256k1Ecdh {
+    fn algorithm() -> noble_blood.core.Algorithm { .Secp256k1Ecdh }
     fn public_key_len() -> u64 { 33 }
     fn shared_secret_len() -> u64 { 32 }
 

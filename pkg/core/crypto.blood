@@ -1,0 +1,96 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.core
+
+/// The name of an algorithm, for an implementation that does not know its type. An algorithm that only its own type
+/// can run is `Other`, such as one of yours.
+@derive(Copy, Eq, Show)
+pub enum Algorithm {
+    Other,
+    Sha256, Sha384, Sha512, Sha3_224, Sha3_256, Sha3_384, Sha3_512, Keccak256,
+    Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, XChaCha20Poly1305,
+    Ed25519, P256Ecdsa, P256EcdsaDigest, Secp256k1Ecdsa, Secp256k1EcdsaDigest,
+    X25519, P256Ecdh, Secp256k1Ecdh,
+    MlKem512, MlKem768, MlKem1024, XWing,
+}
+
+/// What an implementation is asked to do with an algorithm.
+@derive(Copy, Eq, Show)
+pub enum Task {
+    Hash,
+    /// HMAC and HKDF over a hash.
+    Hmac,
+    PublicKey, Sign, Verify,
+    /// Encrypt and decrypt.
+    Encrypt,
+    /// Encapsulate and decapsulate.
+    Encapsulate,
+    Agree,
+}
+
+/// The implementation that runs the algorithms. A program picks it one time in `main`: `noble_blood.awslc.AwsLc`, or
+/// [[PureBlood]]. It has no default, so code without a choice does not compile. A library only says that it `needs` this service, and leaves the choice to
+/// the program.
+///
+/// Callers use the functions of this library, such as [[hash]] and [[verify]]. They ask [[Crypto.runs]], and call another
+/// function here only for a task that this implementation runs. All else runs the pure-Blood code of the algorithm.
+/// They check every length first.
+// @lat: [[0006-aws-lc-by-default]]
+pub shareable service Crypto {
+    /// The answer depends on nothing but the two arguments. It is never false because a call failed.
+    fn runs(task: Task, algorithm: Algorithm) -> bool;
+
+    fn write_digest(algorithm: Algorithm, data: [u8], mut out: [u8]);
+    /// The state of a running hash. Only the implementation that made it can read it.
+    fn start_hash(algorithm: Algorithm) -> Vec<u8>;
+    fn update_hash(algorithm: Algorithm, mut state: Vec<u8>, data: [u8]);
+    fn finish_hash(algorithm: Algorithm, move state: Vec<u8>, mut out: [u8]);
+    fn write_hmac(algorithm: Algorithm, key: [u8], data: [u8], mut out: [u8]);
+    /// The second step of HKDF.
+    fn write_hkdf(algorithm: Algorithm, key: [u8], info: [u8], mut out: [u8]);
+
+    /// The public key of a signature algorithm, a key agreement, or a key encapsulation.
+    fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]);
+    fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) fails { Error };
+    fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool;
+
+    fn write_ciphertext(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]);
+    fn write_message(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool;
+
+    fn write_encapsulation(algorithm: Algorithm, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { Error };
+    /// `received` is the ciphertext of a key encapsulation, or the public key of the other side of a key agreement.
+    fn write_shared_secret(algorithm: Algorithm, secret_key: [u8], received: [u8], mut out: [u8]) fails { Error };
+}
+
+/// Runs everything with the pure-Blood code: the `std.crypto` of Blood, and our own. Nobody audited either of them.
+///
+/// It is for a target without AWS-LC, such as WebAssembly, for a project that allows no C code, and for tests.
+// @lat: [[0006-aws-lc-by-default#The pure-Blood code]]
+pub layer PureBlood: Crypto {
+    fn runs(task: Task, algorithm: Algorithm) -> bool { false }
+
+    fn write_digest(algorithm: Algorithm, data: [u8], mut out: [u8]) { not_here() }
+    fn start_hash(algorithm: Algorithm) -> Vec<u8> {
+        not_here()
+        []
+    }
+    fn update_hash(algorithm: Algorithm, mut state: Vec<u8>, data: [u8]) { not_here() }
+    fn finish_hash(algorithm: Algorithm, move state: Vec<u8>, mut out: [u8]) { not_here() }
+    fn write_hmac(algorithm: Algorithm, key: [u8], data: [u8], mut out: [u8]) { not_here() }
+    fn write_hkdf(algorithm: Algorithm, key: [u8], info: [u8], mut out: [u8]) { not_here() }
+    fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]) { not_here() }
+    fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) { not_here() }
+    fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        not_here()
+        false
+    }
+    fn write_ciphertext(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) { not_here() }
+    fn write_message(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+        not_here()
+        false
+    }
+    fn write_encapsulation(algorithm: Algorithm, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) { not_here() }
+    fn write_shared_secret(algorithm: Algorithm, secret_key: [u8], received: [u8], mut out: [u8]) { not_here() }
+}
+
+/// A caller did not ask [[Crypto.runs]], or gave a running hash of another implementation to this one.
+priv fn not_here() { assert false }

@@ -14,9 +14,9 @@ priv struct EcdsaSigned {
 
 /// Signs the SHA-256 of the message. `randomness` is empty or has 32 bytes.
 priv fn ecdsa_sign_message<C: Curve>(secret: [u8], message: [u8], randomness: [u8]) -> EcdsaSigned fails { noble_blood.core.Error } {
-    let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+    let digest = noble_blood.core.pure_hash<noble_blood.hashes.Sha256>(message)
     // The compiler must not make one digest of the two.
-    let again = noble_blood.core.hash<noble_blood.hashes.Sha256>(message[0..message.len().black_box()])
+    let again = noble_blood.core.pure_hash<noble_blood.hashes.Sha256>(message[0..message.len().black_box()])
     let made = EcdsaSigned { signature: [0; 64], recovery_number: 0 }
     ecdsa_sign_and_check<C>(secret, digest.view_of(), again.view_of(), randomness, mut made)?
     made

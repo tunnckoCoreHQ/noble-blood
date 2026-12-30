@@ -6,21 +6,21 @@ fn kem_key<K: noble_blood.core.Keyed>(hex: str) -> noble_blood.core.SecretKey<K>
 }
 
 /// The shared secret of a ciphertext, as bytes.
-fn received<K: noble_blood.core.Kem>(key: noble_blood.core.SecretKey<K>, ciphertext: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+fn received<K: noble_blood.core.Kem>(key: noble_blood.core.SecretKey<K>, ciphertext: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let secret = noble_blood.core.decapsulate(key, ciphertext)?
     defer secret.wipe()
     secret.expose_bytes().to_vec()
 }
 
 /// The ciphertext and the shared secret of an encapsulation, from fixed bytes in place of random ones.
-fn sent<K: noble_blood.core.Kem>(public_key: [u8], randomness: [u8]) -> (Vec<u8>, Vec<u8>) fails { noble_blood.core.Error } {
+fn sent<K: noble_blood.core.Kem>(public_key: [u8], randomness: [u8]) -> (Vec<u8>, Vec<u8>) needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let (ciphertext, secret) = noble_blood.core.encapsulate<K>(public_key, { _ => randomness.to_vec() })?
     defer secret.wipe()
     (ciphertext, secret.expose_bytes().to_vec())
 }
 
 /// Runs a vector with a seed on each line, and gives their number.
-fn run_wycheproof<K: noble_blood.core.Keyed + noble_blood.core.Kem>(lines: str) -> u64 needs { std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
+fn run_wycheproof<K: noble_blood.core.Keyed + noble_blood.core.Kem>(lines: str) -> u64 needs { noble_blood.core.Crypto, std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
     let count = 0u64
     for line in lines.split("\n") {
         let v = line.split(",")
@@ -35,12 +35,14 @@ fn run_wycheproof<K: noble_blood.core.Keyed + noble_blood.core.Kem>(lines: str) 
 }
 
 test "ML-KEM gives the test vectors of Wycheproof, also for forged ciphertexts" {
-    assert run_wycheproof<MlKem512>(ml_kem_512_wycheproof())? == 8
-    assert run_wycheproof<MlKem768>(ml_kem_768_wycheproof())? == 9
-    assert run_wycheproof<MlKem1024>(ml_kem_1024_wycheproof())? == 10
+    provide { noble_blood.core.PureBlood } {
+        assert run_wycheproof<MlKem512>(ml_kem_512_wycheproof())? == 8
+        assert run_wycheproof<MlKem768>(ml_kem_768_wycheproof())? == 9
+        assert run_wycheproof<MlKem1024>(ml_kem_1024_wycheproof())? == 10
+    }
 }
 
-fn gives_nist<K: noble_blood.core.Kem>(line: str) -> bool fails { std.Malformed, noble_blood.core.Error } {
+fn gives_nist<K: noble_blood.core.Kem>(line: str) -> bool needs { noble_blood.core.Crypto } fails { std.Malformed, noble_blood.core.Error } {
     let v = line.split(",")
     let public_key = std.text.from_hex(v[2])?
     let randomness = std.text.from_hex(v[1])?
@@ -48,62 +50,68 @@ fn gives_nist<K: noble_blood.core.Kem>(line: str) -> bool fails { std.Malformed,
 }
 
 test "ML-KEM gives the test vectors of NIST" {
-    let lines = ml_kem_nist().split("\n")
-    assert lines.len() == 3
-    assert gives_nist<MlKem512>(lines[0].clone())?
-    assert gives_nist<MlKem768>(lines[1].clone())?
-    assert gives_nist<MlKem1024>(lines[2].clone())?
+    provide { noble_blood.core.PureBlood } {
+        let lines = ml_kem_nist().split("\n")
+        assert lines.len() == 3
+        assert gives_nist<MlKem512>(lines[0].clone())?
+        assert gives_nist<MlKem768>(lines[1].clone())?
+        assert gives_nist<MlKem1024>(lines[2].clone())?
+    }
 }
 
 /// The hash is from TestAccumulated in https://github.com/golang/go/blob/go1.25.0/src/crypto/mlkem/mlkem_test.go,
 /// over 100 keys with a right and a random ciphertext each. The inputs come from SHAKE128 of nothing.
 test "ML-KEM-768 gives the hash of Go over 100 random keys" {
-    let source = std.crypto.Shake128.new()
-    let results = std.crypto.Shake128.new()
-    for _ in 0..100 {
-        let seed = [0u8; 64]
-        source.squeeze(mut seed)
-        let key = noble_blood.core.SecretKey.from_mut<MlKem768>(mut seed)?
-        defer key.wipe()
-        let randomness = [0u8; 32]
-        source.squeeze(mut randomness)
-        let forged = [0u8; 1088]
-        source.squeeze(mut forged)
+    provide { noble_blood.core.PureBlood } {
+        let source = std.crypto.Shake128.new()
+        let results = std.crypto.Shake128.new()
+        for _ in 0..100 {
+            let seed = [0u8; 64]
+            source.squeeze(mut seed)
+            let key = noble_blood.core.SecretKey.from_mut<MlKem768>(mut seed)?
+            defer key.wipe()
+            let randomness = [0u8; 32]
+            source.squeeze(mut randomness)
+            let forged = [0u8; 1088]
+            source.squeeze(mut forged)
 
-        let public_key = noble_blood.core.kem_public_key(key)
-        let (ciphertext, secret) = sent<MlKem768>(public_key.view_of(), randomness)?
-        assert received(key, ciphertext.view_of())? == secret
-        results.update(public_key.view_of())
-        results.update(ciphertext.view_of())
-        results.update(secret.view_of())
-        results.update(received(key, forged)?.view_of())
+            let public_key = noble_blood.core.kem_public_key(key)
+            let (ciphertext, secret) = sent<MlKem768>(public_key.view_of(), randomness)?
+            assert received(key, ciphertext.view_of())? == secret
+            results.update(public_key.view_of())
+            results.update(ciphertext.view_of())
+            results.update(secret.view_of())
+            results.update(received(key, forged)?.view_of())
+        }
+        let digest = [0u8; 32]
+        results.squeeze(mut digest)
+        assert std.text.to_hex(digest.to_vec()) == "1114b1b6699ed191734fa339376afa7e285c9e6acf6ff0177d346696ce564415"
     }
-    let digest = [0u8; 32]
-    results.squeeze(mut digest)
-    assert std.text.to_hex(digest.to_vec()) == "1114b1b6699ed191734fa339376afa7e285c9e6acf6ff0177d346696ce564415"
 }
 
 test "X-Wing gives the test vectors of the draft" {
-    let count = 0u64
-    for line in x_wing_draft().split("\n") {
-        let v = line.split(",")
-        let key = kem_key<XWing>(v[1])?
-        defer key.wipe()
-        let public_key = noble_blood.core.kem_public_key(key)
-        assert public_key == std.text.from_hex(v[2])?
-        let randomness = std.text.from_hex(v[3])?
-        let (ciphertext, secret) = sent<XWing>(public_key.view_of(), randomness.view_of())?
-        assert ciphertext == std.text.from_hex(v[4])?
-        assert secret == std.text.from_hex(v[5])?
-        assert received(key, ciphertext.view_of())? == secret
-        count = count + 1
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in x_wing_draft().split("\n") {
+            let v = line.split(",")
+            let key = kem_key<XWing>(v[1])?
+            defer key.wipe()
+            let public_key = noble_blood.core.kem_public_key(key)
+            assert public_key == std.text.from_hex(v[2])?
+            let randomness = std.text.from_hex(v[3])?
+            let (ciphertext, secret) = sent<XWing>(public_key.view_of(), randomness.view_of())?
+            assert ciphertext == std.text.from_hex(v[4])?
+            assert secret == std.text.from_hex(v[5])?
+            assert received(key, ciphertext.view_of())? == secret
+            count = count + 1
+        }
+        assert count == 3
     }
-    assert count == 3
 }
 
 /// Changes one bit of a ciphertext in places from the first byte to the last one. Each gives a secret of its
 /// own, the same one each time, and never an error.
-fn check_forged<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { std.r#test.Asserts } fails { noble_blood.core.Error } {
+fn check_forged<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { noble_blood.core.Crypto, std.r#test.Asserts } fails { noble_blood.core.Error } {
     let seed: Vec<u8> = Vec.filled(noble_blood.core.Keyed.secret_key_len<K>(), 7u8)
     let key = noble_blood.core.SecretKey.from_mut<K>(mut seed.view_of_mut())?
     defer key.wipe()
@@ -123,29 +131,33 @@ fn check_forged<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { std.
 }
 
 test "a forged ciphertext gives a wrong secret and no error" {
-    check_forged<MlKem512>()?
-    check_forged<MlKem768>()?
-    check_forged<MlKem1024>()?
-    check_forged<XWing>()?
+    provide { noble_blood.core.PureBlood } {
+        check_forged<MlKem512>()?
+        check_forged<MlKem768>()?
+        check_forged<MlKem1024>()?
+        check_forged<XWing>()?
+    }
 }
 
 /// Two seeds that differ only in `z` have one public key, and only a forged ciphertext shows which it is.
 test "the second half of the seed decides only the secret of a forged ciphertext" {
-    let first = [7u8; 64]
-    let second = [7u8; 64]
-    second[63] = 8
-    let one = noble_blood.core.SecretKey.from_mut<MlKem768>(mut first)?
-    defer one.wipe()
-    let two = noble_blood.core.SecretKey.from_mut<MlKem768>(mut second)?
-    defer two.wipe()
-    let public_key = noble_blood.core.kem_public_key(one)
-    assert public_key == noble_blood.core.kem_public_key(two)
+    provide { noble_blood.core.PureBlood } {
+        let first = [7u8; 64]
+        let second = [7u8; 64]
+        second[63] = 8
+        let one = noble_blood.core.SecretKey.from_mut<MlKem768>(mut first)?
+        defer one.wipe()
+        let two = noble_blood.core.SecretKey.from_mut<MlKem768>(mut second)?
+        defer two.wipe()
+        let public_key = noble_blood.core.kem_public_key(one)
+        assert public_key == noble_blood.core.kem_public_key(two)
 
-    let (ciphertext, secret) = sent<MlKem768>(public_key.view_of(), [9u8; 32])?
-    assert received(one, ciphertext.view_of())? == secret
-    assert received(two, ciphertext.view_of())? == secret
-    ciphertext[5] = ciphertext[5] ^ 1
-    assert received(one, ciphertext.view_of())? != received(two, ciphertext.view_of())?
+        let (ciphertext, secret) = sent<MlKem768>(public_key.view_of(), [9u8; 32])?
+        assert received(one, ciphertext.view_of())? == secret
+        assert received(two, ciphertext.view_of())? == secret
+        ciphertext[5] = ciphertext[5] ^ 1
+        assert received(one, ciphertext.view_of())? != received(two, ciphertext.view_of())?
+    }
 }
 
 /// Writes `value` as number `at` of a public key, 12 bits each.
@@ -161,7 +173,7 @@ fn put_number(mut public_key: Vec<u8>, at: u64, value: u64) {
 }
 
 fn is_public_key(p: Params, public_key: Vec<u8>) -> bool {
-    (try ml_kem_check_public_key(p, public_key.view_of())).is_ok()
+    ml_kem_is_public_key(p, public_key.view_of())
 }
 
 test "a public key with a number of q or more is refused, wherever it is" {
@@ -179,46 +191,50 @@ test "a public key with a number of q or more is refused, wherever it is" {
     }
 }
 
-fn refused_public_key<K: noble_blood.core.Kem>(public_key: [u8]) -> Option<noble_blood.core.Error> {
+fn refused_public_key<K: noble_blood.core.Kem>(public_key: [u8]) -> Option<noble_blood.core.Error> needs { noble_blood.core.Crypto } {
     let randomness: Vec<u8> = Vec.filled(K.randomness_len(), 9u8)
     let made = try sent<K>(public_key, randomness.view_of())
     made.err()
 }
 
 test "an encapsulation refuses a public key that is none" {
-    let wrong: Option<noble_blood.core.Error> = .Some(.InvalidPublicKey)
-    assert refused_public_key<MlKem512>([255u8; 800]) == wrong
-    assert refused_public_key<MlKem768>([255u8; 1184]) == wrong
-    assert refused_public_key<MlKem1024>([255u8; 1568]) == wrong
-    assert refused_public_key<XWing>([255u8; 1216]) == wrong
+    provide { noble_blood.core.PureBlood } {
+        let wrong: Option<noble_blood.core.Error> = .Some(.InvalidPublicKey)
+        assert refused_public_key<MlKem512>([255u8; 800]) == wrong
+        assert refused_public_key<MlKem768>([255u8; 1184]) == wrong
+        assert refused_public_key<MlKem1024>([255u8; 1568]) == wrong
+        assert refused_public_key<XWing>([255u8; 1216]) == wrong
+    }
 }
 
 /// The points of X25519 that give zero for every secret key, from https://cr.yp.to/ecdh.html#validate.
 test "X-Wing refuses a point that gives zero, in a public key and in a ciphertext" {
-    let seed = [7u8; 32]
-    let key = noble_blood.core.SecretKey.from_mut<XWing>(mut seed)?
-    defer key.wipe()
-    let public_key = noble_blood.core.kem_public_key(key)
-    let (ciphertext, _) = sent<XWing>(public_key.view_of(), [9u8; 64])?
+    provide { noble_blood.core.PureBlood } {
+        let seed = [7u8; 32]
+        let key = noble_blood.core.SecretKey.from_mut<XWing>(mut seed)?
+        defer key.wipe()
+        let public_key = noble_blood.core.kem_public_key(key)
+        let (ciphertext, _) = sent<XWing>(public_key.view_of(), [9u8; 64])?
 
-    for hex in [
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0100000000000000000000000000000000000000000000000000000000000000",
-        "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
-        "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
-        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
-        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
-        "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
-        "0000000000000000000000000000000000000000000000000000000000000080",
-    ] {
-        let point = std.text.from_hex(hex)?
-        let low_key = public_key.view_of_mut()
-        copy_bytes(mut low_key[1184..1216], point.view_of())
-        assert refused_public_key<XWing>(public_key.view_of()) == .Some(.InvalidPublicKey)
-        let low_ciphertext = ciphertext.view_of_mut()
-        copy_bytes(mut low_ciphertext[1088..1120], point.view_of())
-        let refused = try received(key, ciphertext.view_of())
-        assert refused.err() == .Some(noble_blood.core.Error.InvalidCiphertext)
+        for hex in [
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0100000000000000000000000000000000000000000000000000000000000000",
+            "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+            "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+            "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "0000000000000000000000000000000000000000000000000000000000000080",
+        ] {
+            let point = std.text.from_hex(hex)?
+            let low_key = public_key.view_of_mut()
+            copy_bytes(mut low_key[1184..1216], point.view_of())
+            assert refused_public_key<XWing>(public_key.view_of()) == .Some(.InvalidPublicKey)
+            let low_ciphertext = ciphertext.view_of_mut()
+            copy_bytes(mut low_ciphertext[1088..1120], point.view_of())
+            let refused = try received(key, ciphertext.view_of())
+            assert refused.err() == .Some(noble_blood.core.Error.InvalidCiphertext)
+        }
     }
 }
 
@@ -243,10 +259,12 @@ fn lengths<K: noble_blood.core.Keyed + noble_blood.core.Kem>() -> [u64; 5] {
 }
 
 test "the randomness decides the secret of an encapsulation, to its last bit" {
-    let public_key: Vec<u8> = Vec.filled(1184, 0u8)
-    let randomness = [0u8; 32]
-    let (_, first) = sent<MlKem768>(public_key.view_of(), randomness)?
-    randomness[31] = 128
-    let (_, second) = sent<MlKem768>(public_key.view_of(), randomness)?
-    assert first != second
+    provide { noble_blood.core.PureBlood } {
+        let public_key: Vec<u8> = Vec.filled(1184, 0u8)
+        let randomness = [0u8; 32]
+        let (_, first) = sent<MlKem768>(public_key.view_of(), randomness)?
+        randomness[31] = 128
+        let (_, second) = sent<MlKem768>(public_key.view_of(), randomness)?
+        assert first != second
+    }
 }

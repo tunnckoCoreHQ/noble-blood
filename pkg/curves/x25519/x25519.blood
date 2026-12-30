@@ -19,6 +19,7 @@ impl noble_blood.core.Keyed for X25519 {
 }
 
 impl noble_blood.core.KeyAgreement for X25519 {
+    fn algorithm() -> noble_blood.core.Algorithm { .X25519 }
     fn public_key_len() -> u64 { 32 }
     fn shared_secret_len() -> u64 { 32 }
 

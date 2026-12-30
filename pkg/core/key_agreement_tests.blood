@@ -24,7 +24,7 @@ impl KeyAgreement for FakeAgreement {
     }
 }
 
-fn agreed_with(public_key: [u8]) -> Result<Vec<u8>, Error> {
+fn agreed_with(public_key: [u8]) -> Result<Vec<u8>, Error> needs { Crypto } {
     try {
         let bytes = [8u8]
         let key = SecretKey.from_mut<FakeAgreement>(mut bytes)?
@@ -36,20 +36,26 @@ fn agreed_with(public_key: [u8]) -> Result<Vec<u8>, Error> {
 }
 
 test "a key agreement gives the public key and the shared secret" {
-    let bytes = [8u8]
-    let key = SecretKey.from_mut<FakeAgreement>(mut bytes)?
-    defer key.wipe()
-    assert agreement_public_key(key) == [0, 8]
-    assert agreed_with([1, 2]).ok() == .Some([10u8, 0, 0].to_vec())
+    provide { PureBlood } {
+        let bytes = [8u8]
+        let key = SecretKey.from_mut<FakeAgreement>(mut bytes)?
+        defer key.wipe()
+        assert agreement_public_key(key) == [0, 8]
+        assert agreed_with([1, 2]).ok() == .Some([10u8, 0, 0].to_vec())
+    }
 }
 
 test "a public key of a wrong length is refused before the key agreement sees it" {
-    let wrong: [[u8]] = [[], [1], [1, 2, 3]]
-    for public_key in wrong {
-        assert agreed_with(public_key).err() == .Some(Error.WrongLength { want: 2, got: public_key.len() })
+    provide { PureBlood } {
+        let wrong: [[u8]] = [[], [1], [1, 2, 3]]
+        for public_key in wrong {
+            assert agreed_with(public_key).err() == .Some(Error.WrongLength { want: 2, got: public_key.len() })
+        }
     }
 }
 
 test "an error of the key agreement goes to the caller" {
-    assert agreed_with([9, 2]).err() == .Some(Error.InvalidPublicKey)
+    provide { PureBlood } {
+        assert agreed_with([9, 2]).err() == .Some(Error.InvalidPublicKey)
+    }
 }

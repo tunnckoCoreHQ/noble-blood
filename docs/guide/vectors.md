@@ -4,9 +4,9 @@ description: The published test vectors that noble-blood passes, what is left ou
 
 # Test vectors
 
-**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC.
 
-A test vector is an input with its published result. The [README](https://github.com/tunnckoCoreHQ/noble-blood#test-vectors) has a table with the number of vectors from each source that the packages of noble-blood pass.
+A test vector is an input with its published result. The [README](https://github.com/tunnckoCoreHQ/noble-blood#test-vectors) has a table with the number of vectors from each source that the packages of noble-blood pass. Each one runs with [AWS-LC and with pure Blood](implementations.md), and it counts only when both are right.
 
 Passing them shows that the results are right for these inputs. It does not show that the code is safe: a leak of a secret through time, or a mistake in how a program uses the library, gives the right results too.
 

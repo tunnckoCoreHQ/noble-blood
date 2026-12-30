@@ -40,7 +40,7 @@ priv fn xor(bytes: [u8], with: u8) -> Vec<u8> {
 }
 
 /// What HMAC makes of a key and its input: the padded keys, and the digest inside.
-priv fn add_hmac<H: noble_blood.core.Hash + std.Storable>(name: str, key: [u8], data: [u8]) needs { Memory } {
+priv fn add_hmac<H: noble_blood.core.Hash + std.Storable>(name: str, key: [u8], data: [u8]) needs { Memory, noble_blood.core.Crypto } {
     let short = key.to_vec()
     if key.len() > noble_blood.core.Hash.block_len<H>() {
         short = noble_blood.core.hash<H>(key)
@@ -65,7 +65,7 @@ priv fn add_hmac<H: noble_blood.core.Hash + std.Storable>(name: str, key: [u8], 
     Memory.add("inner digest of the $name", noble_blood.core.hash<H>(inner.view_of()).view_of())
 }
 
-priv fn add_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", key_len)
     add_hmac<H>("key", key.view_of(), "message")
     Memory.add("code", noble_blood.hashes.hmac<H>(key.view_of(), "message").view_of())
@@ -82,7 +82,7 @@ priv fn add_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { 
 }
 
 /// The message, and the bytes that the cipher adds to it with XOR. Who has them has the message too.
-priv fn add_message<C: noble_blood.core.Keyed + noble_blood.core.Aead>(key: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_message<C: noble_blood.core.Keyed + noble_blood.core.Aead>(key: [u8]) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let message = secret("message", 5000)
     let own = key.to_vec()
     let secret_key = noble_blood.core.SecretKey.from_mut<C>(mut own.view_of_mut())?
@@ -93,7 +93,7 @@ priv fn add_message<C: noble_blood.core.Keyed + noble_blood.core.Aead>(key: [u8]
     Memory.add("key stream", stream.view_of()[0..5000])
 }
 
-priv fn add_aes<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_aes<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", noble_blood.core.Keyed.secret_key_len<C>())
     let keys_len = 16 * (key.len() / 4 + 7)
     let out: Vec<u8> = Vec.filled(keys_len + 16, 0u8)
@@ -136,7 +136,7 @@ priv fn add_chacha(key: [u8; 32], nonce: [u8; 12]) needs { Memory } {
     Memory.add("clamped key of the tag", clamped.view_of())
 }
 
-priv fn add_chacha20_poly1305() needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_chacha20_poly1305() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", 32)
     let own = [0u8; 32]
     let _ = std.slice.copy_bytes(mut own, key.view_of())
@@ -144,7 +144,7 @@ priv fn add_chacha20_poly1305() needs { Memory } fails { noble_blood.core.Error 
     add_message<noble_blood.ciphers.ChaCha20Poly1305>(key.view_of())?
 }
 
-priv fn add_xchacha20_poly1305() needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_xchacha20_poly1305() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", 32)
     let derived = noble_blood.ciphers.xchacha20_derived_key(key.view_of(), [0x24u8; 24])
     Memory.add("derived key", derived)
@@ -153,7 +153,7 @@ priv fn add_xchacha20_poly1305() needs { Memory } fails { noble_blood.core.Error
 }
 
 /// The signature that the public function makes, to check the values against it.
-priv fn signature_of<S: noble_blood.core.Keyed + noble_blood.core.Signer>(key: [u8], randomness: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+priv fn signature_of<S: noble_blood.core.Keyed + noble_blood.core.Signer>(key: [u8], randomness: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let own = key.to_vec()
     let secret_key = noble_blood.core.SecretKey.from_mut<S>(mut own.view_of_mut())?
     defer secret_key.wipe()
@@ -161,7 +161,7 @@ priv fn signature_of<S: noble_blood.core.Keyed + noble_blood.core.Signer>(key: [
     noble_blood.core.sign_with_randomness(secret_key, [7u8; 32], randomness)?
 }
 
-priv fn add_ed25519() needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_ed25519() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", 32)
     let digest = noble_blood.core.hash<noble_blood.hashes.Sha512>(key.view_of())
     Memory.add("digest of the key", digest.view_of())
@@ -203,7 +203,7 @@ priv fn add_values(made: Vec<(str, Vec<u8>)>, signature: Vec<u8>) needs { Memory
     assert made[made.len() - 1].1 == signature
 }
 
-priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(curve: str, digest: [u8]) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(curve: str, digest: [u8]) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let _ = secret("refused key", 16)
     let key = secret("key", 32)
     let randomness = secret("randomness", 32)
@@ -216,7 +216,7 @@ priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(curve: st
     }
 }
 
-priv fn add_schnorr() needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_schnorr() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let _ = secret("refused key", 16)
     let key = secret("key", 32)
     let randomness = secret("randomness", 32)
@@ -228,7 +228,7 @@ priv fn add_schnorr() needs { Memory } fails { noble_blood.core.Error } {
 }
 
 /// What the public function gives for the secret key and its own public key.
-priv fn agreed_with<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(key: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+priv fn agreed_with<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(key: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let own = key.to_vec()
     let secret_key = noble_blood.core.SecretKey.from_mut<A>(mut own.view_of_mut())?
     defer secret_key.wipe()
@@ -237,7 +237,7 @@ priv fn agreed_with<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(k
     shared.expose_bytes().to_vec()
 }
 
-priv fn add_ecdh<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(curve: str) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_ecdh<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(curve: str) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let _ = secret("refused key", 16)
     let key = secret("key", 32)
     let shared = agreed_with<A>(key.view_of())?
@@ -246,7 +246,7 @@ priv fn add_ecdh<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(curv
 }
 
 /// The numbers inside of the native multiplication are not on the list.
-priv fn add_x25519() needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_x25519() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", 32)
     Memory.add("shared secret", agreed_with<noble_blood.curves.X25519>(key.view_of())?.view_of())
     let scalar = key.clone()
@@ -256,7 +256,7 @@ priv fn add_x25519() needs { Memory } fails { noble_blood.core.Error } {
 }
 
 /// Checks the two shared secrets at the end of `made` against the public functions, and adds all of it.
-priv fn add_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(key: [u8], randomness: [u8], made: Vec<(str, Vec<u8>)>) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(key: [u8], randomness: [u8], made: Vec<(str, Vec<u8>)>) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let own = key.to_vec()
     let secret_key = noble_blood.core.SecretKey.from_mut<K>(mut own.view_of_mut())?
     defer secret_key.wipe()
@@ -275,20 +275,20 @@ priv fn add_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(key: [u8], ran
     for value in made { Memory.add(value.0, value.1.view_of()) }
 }
 
-priv fn add_ml_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(size: u64) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_ml_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(size: u64) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", 64)
     let randomness = secret("randomness", 32)
     add_kem<K>(key.view_of(), randomness.view_of(), noble_blood.pq.ml_kem_values(size, key.view_of(), randomness.view_of()))?
 }
 
-priv fn add_x_wing() needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_x_wing() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = secret("key", 32)
     let randomness = secret("randomness", 64)
     add_kem<noble_blood.pq.XWing>(key.view_of(), randomness.view_of(), noble_blood.pq.x_wing_values(key.view_of(), randomness.view_of()))?
 }
 
 /// `hash` is the one that HMAC has in this parameter set. SHAKE has no HMAC, so the padded keys are never there.
-priv fn add_slh_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: noble_blood.core.Hash + std.Storable>(name: str) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_slh_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: noble_blood.core.Hash + std.Storable>(name: str) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     // The last third of the key is public.
     let key: Vec<u8> = Vec.filled(noble_blood.core.Keyed.secret_key_len<S>(), 0u8)
     Memory.secret("key", mut key.view_of_mut())
@@ -304,7 +304,7 @@ priv fn add_slh_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: nobl
     }
 }
 
-priv fn add_secrets(call: str) needs { Memory } fails { noble_blood.core.Error } {
+priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     match call {
         "SHA-256" => { add_hash<noble_blood.hashes.Sha256>(32)? },
         "SHA-256, long key" => { add_hash<noble_blood.hashes.Sha256>(200)? },
@@ -349,23 +349,25 @@ pub fn main() -> u8 {
 
         let stops = [0u64; 1]
         let failed = false
-        for call in CALLS {
-            Memory.forget()
-            let added: Option<()> = try add_secrets(call)
-            if added.is_none() { return 4 }
-            let leaks = Memory.run(args[0], call, mut stops)
-            if call.starts_with("leak on") {
-                if leaks == 0 {
-                    std.sys.Stdio.eprintln("error: the search did not find the planted $call")
+        for implementation in ["AWS-LC", "pure-Blood"] {
+            for call in CALLS {
+                Memory.forget()
+                let added: Option<()> = provide { noble_blood.core.PureBlood } { try add_secrets(call) }
+                if added.is_none() { return 4 }
+                let leaks = Memory.run(args[0], "$implementation: $call", mut stops)
+                if call.starts_with("leak on") {
+                    if leaks == 0 {
+                        std.sys.Stdio.eprintln("error: the search did not find the planted $call with $implementation")
+                        failed = true
+                    }
+                } else if leaks > 0 {
+                    std.sys.Stdio.eprintln("error: $implementation: $call left $leaks parts of a secret in memory")
                     failed = true
                 }
-            } else if leaks > 0 {
-                std.sys.Stdio.eprintln("error: $call left $leaks parts of a secret in memory")
-                failed = true
             }
         }
         if failed { return 1 }
-        std.sys.Stdio.eprintln("ok: ${stops[0]} searches after calls of ${CALLS.len()} kinds found only the two planted leaks")
+        std.sys.Stdio.eprintln("ok: ${stops[0]} searches after calls of ${CALLS.len()} kinds, each with both implementations, found only the planted leaks")
         0
     }
 }

@@ -38,13 +38,13 @@ priv fn rfc6979_mix(mut state: Rfc6979, parts: [[u8]]) {
         len = len + part.len()
     }
 
-    let key = noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(state.key, input[0..len])
+    let key = noble_blood.hashes.pure_hmac<noble_blood.hashes.Sha256>(state.key, input[0..len])
     take_bytes(mut key, mut state.key)
     rfc6979_step(mut state)
 }
 
 priv fn rfc6979_step(mut state: Rfc6979) {
-    let value = noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(state.key, state.value)
+    let value = noble_blood.hashes.pure_hmac<noble_blood.hashes.Sha256>(state.key, state.value)
     take_bytes(mut value, mut state.value)
 }
 

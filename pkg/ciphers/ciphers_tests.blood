@@ -12,14 +12,14 @@ fn counting(len: u64) -> Vec<u8> {
     bytes
 }
 
-fn decryption_error<C: noble_blood.core.Aead>(key: noble_blood.core.SecretKey<C>, nonce: [u8], extra_data: [u8], ciphertext: [u8]) -> Option<noble_blood.core.Error> {
+fn decryption_error<C: noble_blood.core.Aead>(key: noble_blood.core.SecretKey<C>, nonce: [u8], extra_data: [u8], ciphertext: [u8]) -> Option<noble_blood.core.Error> needs { noble_blood.core.Crypto } {
     let result = try noble_blood.core.decrypt(key, nonce, extra_data, ciphertext)
     result.err()
 }
 
 /// Runs one vector on each line, and counts the valid, the refused, and the ones with a nonce of a length
 /// that the algorithm does not have here.
-fn run_vectors<C: noble_blood.core.Keyed + noble_blood.core.Aead>(lines: str) -> (u64, u64, u64) needs { std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
+fn run_vectors<C: noble_blood.core.Keyed + noble_blood.core.Aead>(lines: str) -> (u64, u64, u64) needs { noble_blood.core.Crypto, std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
     let valid = 0u64
     let refused = 0u64
     let wrong_nonce = 0u64
@@ -52,22 +52,30 @@ fn run_vectors<C: noble_blood.core.Keyed + noble_blood.core.Aead>(lines: str) ->
 }
 
 test "AES-GCM gives and refuses the test vectors of NIST" {
-    assert run_vectors<Aes128Gcm>(aes128_gcm_nist())? == (25, 25, 0)
-    assert run_vectors<Aes256Gcm>(aes256_gcm_nist())? == (25, 25, 0)
+    provide { noble_blood.core.PureBlood } {
+        assert run_vectors<Aes128Gcm>(aes128_gcm_nist())? == (25, 25, 0)
+        assert run_vectors<Aes256Gcm>(aes256_gcm_nist())? == (25, 25, 0)
+    }
 }
 
 /// Wycheproof calls most nonces of another length valid. GCM hashes them, and we refuse them.
 test "AES-GCM gives and refuses the test vectors of Wycheproof" {
-    assert run_vectors<Aes128Gcm>(aes128_gcm_wycheproof())? == (40, 27, 41)
-    assert run_vectors<Aes256Gcm>(aes256_gcm_wycheproof())? == (39, 27, 39)
+    provide { noble_blood.core.PureBlood } {
+        assert run_vectors<Aes128Gcm>(aes128_gcm_wycheproof())? == (40, 27, 41)
+        assert run_vectors<Aes256Gcm>(aes256_gcm_wycheproof())? == (39, 27, 39)
+    }
 }
 
 test "ChaCha20-Poly1305 gives the test vectors of RFC 8439" {
-    assert run_vectors<ChaCha20Poly1305>(chacha20_poly1305_rfc8439())? == (2, 0, 0)
+    provide { noble_blood.core.PureBlood } {
+        assert run_vectors<ChaCha20Poly1305>(chacha20_poly1305_rfc8439())? == (2, 0, 0)
+    }
 }
 
 test "ChaCha20-Poly1305 gives and refuses the test vectors of Wycheproof" {
-    assert run_vectors<ChaCha20Poly1305>(chacha20_poly1305_wycheproof())? == (256, 60, 9)
+    provide { noble_blood.core.PureBlood } {
+        assert run_vectors<ChaCha20Poly1305>(chacha20_poly1305_wycheproof())? == (256, 60, 9)
+    }
 }
 
 /// draft-irtf-cfrg-xchacha-03, section 2.2.1.
@@ -80,17 +88,21 @@ test "HChaCha20 gives the key of the draft" {
 }
 
 test "XChaCha20-Poly1305 gives the test vector of the draft" {
-    assert run_vectors<XChaCha20Poly1305>(xchacha20_poly1305_draft())? == (1, 0, 0)
+    provide { noble_blood.core.PureBlood } {
+        assert run_vectors<XChaCha20Poly1305>(xchacha20_poly1305_draft())? == (1, 0, 0)
+    }
 }
 
 test "XChaCha20-Poly1305 gives and refuses the test vectors of Wycheproof" {
-    assert run_vectors<XChaCha20Poly1305>(xchacha20_poly1305_wycheproof())? == (246, 60, 9)
+    provide { noble_blood.core.PureBlood } {
+        assert run_vectors<XChaCha20Poly1305>(xchacha20_poly1305_wycheproof())? == (246, 60, 9)
+    }
 }
 
 /// The native code has a path of its own for short messages, for medium ones, and for long ones.
 const LENGTHS: [u64; 8] = [0, 1, 16, 64, 65, 192, 193, 600]
 
-fn check_changes<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { std.r#test.Asserts } fails { noble_blood.core.Error } {
+fn check_changes<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { noble_blood.core.Crypto, std.r#test.Asserts } fails { noble_blood.core.Error } {
     let secret = counting(noble_blood.core.Keyed.secret_key_len<C>())
     let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
     defer key.wipe()
@@ -130,14 +142,16 @@ fn flipped(bytes: Vec<u8>, bit: u64) -> Vec<u8> {
 }
 
 test "every changed bit, and every cut or longer input, is refused" {
-    check_changes<Aes128Gcm>()?
-    check_changes<Aes256Gcm>()?
-    check_changes<ChaCha20Poly1305>()?
-    check_changes<XChaCha20Poly1305>()?
+    provide { noble_blood.core.PureBlood } {
+        check_changes<Aes128Gcm>()?
+        check_changes<Aes256Gcm>()?
+        check_changes<ChaCha20Poly1305>()?
+        check_changes<XChaCha20Poly1305>()?
+    }
 }
 
 /// `decrypt` never returns the buffer of a failure, so this looks at what the implementation left in it.
-fn check_nothing_left<C: noble_blood.core.Keyed + noble_blood.core.Aead>() fails { noble_blood.core.Error } {
+fn check_nothing_left<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let secret = counting(noble_blood.core.Keyed.secret_key_len<C>())
     let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
     defer key.wipe()
@@ -153,13 +167,15 @@ fn check_nothing_left<C: noble_blood.core.Keyed + noble_blood.core.Aead>() fails
 }
 
 test "a failed decryption leaves nothing of the message" {
-    check_nothing_left<Aes128Gcm>()?
-    check_nothing_left<Aes256Gcm>()?
-    check_nothing_left<ChaCha20Poly1305>()?
-    check_nothing_left<XChaCha20Poly1305>()?
+    provide { noble_blood.core.PureBlood } {
+        check_nothing_left<Aes128Gcm>()?
+        check_nothing_left<Aes256Gcm>()?
+        check_nothing_left<ChaCha20Poly1305>()?
+        check_nothing_left<XChaCha20Poly1305>()?
+    }
 }
 
-fn check_lengths<C: noble_blood.core.Keyed + noble_blood.core.Aead>(key_len: u64, nonce_len: u64, max: u64) fails { noble_blood.core.Error } {
+fn check_lengths<C: noble_blood.core.Keyed + noble_blood.core.Aead>(key_len: u64, nonce_len: u64, max: u64) needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     assert (noble_blood.core.Keyed.secret_key_len<C>(), noble_blood.core.Aead.nonce_len<C>(), noble_blood.core.Aead.tag_len<C>(), noble_blood.core.Aead.max_message_len<C>()) == (key_len, nonce_len, 16, max)
     for len in 0u64..40 {
         let secret = counting(len)
@@ -185,24 +201,28 @@ fn check_lengths<C: noble_blood.core.Keyed + noble_blood.core.Aead>(key_len: u64
 
 /// The largest messages are in NIST SP 800-38D, section 5.2.1.1, and RFC 8439, section 2.8.
 test "a secret key and a nonce of any other length are refused" {
-    check_lengths<Aes128Gcm>(16, 12, 68_719_476_704)?
-    check_lengths<Aes256Gcm>(32, 12, 68_719_476_704)?
-    check_lengths<ChaCha20Poly1305>(32, 12, 274_877_906_880)?
-    check_lengths<XChaCha20Poly1305>(32, 24, 274_877_906_880)?
+    provide { noble_blood.core.PureBlood } {
+        check_lengths<Aes128Gcm>(16, 12, 68_719_476_704)?
+        check_lengths<Aes256Gcm>(32, 12, 68_719_476_704)?
+        check_lengths<ChaCha20Poly1305>(32, 12, 274_877_906_880)?
+        check_lengths<XChaCha20Poly1305>(32, 24, 274_877_906_880)?
+    }
 }
 
 test "a new key with a random nonce decrypts, and another key does not" {
-    provide { std.sys.Random.Fixed } {
-        let key = noble_blood.core.SecretKey.generate<XChaCha20Poly1305>({ n => std.sys.Random.bytes(n)? })?
-        defer key.wipe()
-        // The fixed source gives the same bytes again, so the other key cannot come from it.
-        let secret = counting(32)
-        let other = noble_blood.core.SecretKey.from_mut<XChaCha20Poly1305>(mut secret.view_of_mut())?
-        defer other.wipe()
-        let nonce = std.sys.Random.bytes(24)?
+    provide { noble_blood.core.PureBlood } {
+        provide { std.sys.Random.Fixed } {
+            let key = noble_blood.core.SecretKey.generate<XChaCha20Poly1305>({ n => std.sys.Random.bytes(n)? })?
+            defer key.wipe()
+            // The fixed source gives the same bytes again, so the other key cannot come from it.
+            let secret = counting(32)
+            let other = noble_blood.core.SecretKey.from_mut<XChaCha20Poly1305>(mut secret.view_of_mut())?
+            defer other.wipe()
+            let nonce = std.sys.Random.bytes(24)?
 
-        let ciphertext = noble_blood.core.encrypt(key, nonce.view_of(), "to: Ada", counting(30).view_of())?
-        assert noble_blood.core.decrypt(key, nonce.view_of(), "to: Ada", ciphertext.view_of())? == counting(30)
-        assert decryption_error(other, nonce.view_of(), "to: Ada", ciphertext.view_of()) == .Some(.DecryptionFailed)
+            let ciphertext = noble_blood.core.encrypt(key, nonce.view_of(), "to: Ada", counting(30).view_of())?
+            assert noble_blood.core.decrypt(key, nonce.view_of(), "to: Ada", ciphertext.view_of())? == counting(30)
+            assert decryption_error(other, nonce.view_of(), "to: Ada", ciphertext.view_of()) == .Some(.DecryptionFailed)
+        }
     }
 }

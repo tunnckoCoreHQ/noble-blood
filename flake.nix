@@ -40,12 +40,25 @@
             $out/bin/blood build --std-store $out/bin/std-store
         '';
       };
+      # Blood compiles the C code of a fetched package, such as noble_blood.awslc, only with headers from three folders next to
+      # the compiler. Nix has them in other packages, so this one links them there. Blood has no name for the headers of Linux,
+      # so they take the free one, `lib64/clang`.
+      cc = pkgs.runCommand "blood-cc" { } ''
+        mkdir -p $out/bin $out/lib $out/lib64
+        ln -s ${pkgs.lib.getLib pkgs.clang.cc}/lib/clang $out/lib/clang
+        ln -s ${pkgs.glibc.dev}/include $out/include
+        ln -s ${pkgs.glibc.linuxHeaders}/include $out/lib64/clang
+        printf '#!${pkgs.runtimeShell}\nexec ${pkgs.clang}/bin/clang "$@"\n' > $out/bin/clang
+        chmod +x $out/bin/clang
+      '';
     in
     {
       packages.x86_64-linux.default = blood;
       devShells.x86_64-linux.default = pkgs.mkShell {
         # Blood would pick the bare Clang, which does not find libgcc on NixOS.
-        BLOOD_CC = "${pkgs.clang}/bin/clang";
+        BLOOD_CC = "${cc}/bin/clang";
+        # Clang has no such option for WebAssembly, and Blood passes on what Nix adds.
+        hardeningDisable = [ "zerocallusedregs" ];
         packages = [ blood pkgs.clang pkgs.lld pkgs.git pkgs.curl pkgs.nodejs pkgs.unzip pkgs.valgrind ];
       };
     };

@@ -1,0 +1,75 @@
+/// What this package promises beside the test vectors, which `tools/test-awslc.sh` and `tools/vectors.sh` run with it.
+namespace noble_blood.awslc
+
+// The same as the table in docs/guide/implementations.md.
+test "AWS-LC runs all that it has, and leaves the rest to the pure-Blood code" {
+    provide { AwsLc } {
+        for algorithm in [noble_blood.core.Algorithm.Sha256, .Sha384, .Sha512, .Sha3_224, .Sha3_256, .Sha3_384, .Sha3_512, .Keccak256] {
+            assert noble_blood.core.Crypto.runs(.Hash, algorithm)
+            assert noble_blood.core.Crypto.runs(.Hmac, algorithm) == (algorithm != .Keccak256)
+        }
+        for algorithm in [noble_blood.core.Algorithm.Aes128Gcm, .Aes256Gcm, .ChaCha20Poly1305, .XChaCha20Poly1305] {
+            assert noble_blood.core.Crypto.runs(.Encrypt, algorithm)
+        }
+        for algorithm in [noble_blood.core.Algorithm.Ed25519, .P256Ecdsa, .P256EcdsaDigest, .Secp256k1Ecdsa, .Secp256k1EcdsaDigest] {
+            assert noble_blood.core.Crypto.runs(.PublicKey, algorithm)
+            assert noble_blood.core.Crypto.runs(.Verify, algorithm)
+            assert noble_blood.core.Crypto.runs(.Sign, algorithm) == (algorithm == .Ed25519)
+        }
+        for algorithm in [noble_blood.core.Algorithm.X25519, .P256Ecdh, .Secp256k1Ecdh] {
+            assert noble_blood.core.Crypto.runs(.PublicKey, algorithm)
+            assert noble_blood.core.Crypto.runs(.Agree, algorithm)
+        }
+        for algorithm in [noble_blood.core.Algorithm.MlKem512, .MlKem768, .MlKem1024, .XWing] {
+            assert noble_blood.core.Crypto.runs(.PublicKey, algorithm)
+            assert noble_blood.core.Crypto.runs(.Encapsulate, algorithm)
+        }
+        for task in [noble_blood.core.Task.Hash, .Hmac, .PublicKey, .Sign, .Verify, .Encrypt, .Encapsulate, .Agree] {
+            assert !noble_blood.core.Crypto.runs(task, .Other)
+        }
+    }
+}
+
+test "the number s of secp256k1 is high above half of the order, and not at it" {
+    let half = std.text.from_hex("7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0")?
+    assert !secp256k1_is_high(half.view_of())
+    half[31] = half[31] + 1
+    assert secp256k1_is_high(half.view_of())
+    assert secp256k1_is_high([0xffu8; 32])
+    assert !secp256k1_is_high([0u8; 32])
+}
+
+test "a long input in parts gives the digest of the whole input" (seed: u64) {
+    provide { AwsLc } {
+        let rng = std.rand.seeded(seed)
+        let data = std.rand.stream_bytes(rng.next(), 5000)
+        for algorithm in [noble_blood.core.Algorithm.Sha256, .Sha384, .Sha512, .Sha3_256, .Keccak256] {
+            let len = match algorithm { .Sha384 => 48u64, .Sha512 => 64, _ => 32 }
+            let state = noble_blood.core.Crypto.start_hash(algorithm)
+            let at = 0u64
+            while at < data.len() {
+                let end = std.num.min(at + rng.below(400), data.len())
+                noble_blood.core.Crypto.update_hash(algorithm, mut state, data.view_of()[at..end])
+                at = end
+            }
+            let whole: Vec<u8> = Vec.filled(len, 0u8)
+            noble_blood.core.Crypto.write_digest(algorithm, data.view_of(), mut whole.view_of_mut())
+            let parts: Vec<u8> = Vec.filled(len, 0u8)
+            noble_blood.core.Crypto.finish_hash(algorithm, move state, mut parts.view_of_mut())
+            assert parts == whole
+        }
+    }
+}
+
+test "two sides agree with X-Wing through the service, with the lengths of the draft" {
+    provide { AwsLc } {
+        let public_key: Vec<u8> = Vec.filled(1216, 0u8)
+        noble_blood.core.Crypto.write_public_key(.XWing, [7u8; 32], mut public_key.view_of_mut())
+        let ciphertext: Vec<u8> = Vec.filled(1120, 0u8)
+        let sent = [0u8; 32]
+        noble_blood.core.Crypto.write_encapsulation(.XWing, public_key.view_of(), [9u8; 64], mut ciphertext.view_of_mut(), mut sent)?
+        let received = [0u8; 32]
+        noble_blood.core.Crypto.write_shared_secret(.XWing, [7u8; 32], ciphertext.view_of(), mut received)?
+        assert sent == received
+    }
+}

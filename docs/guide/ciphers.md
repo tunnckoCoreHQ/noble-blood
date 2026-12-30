@@ -4,7 +4,7 @@ description: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305, how to pick a n
 
 # Ciphers
 
-**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC.
 
 The package `noble_blood.ciphers` encrypts messages and authenticates them. Each algorithm is a type for the functions `encrypt` and `decrypt` of [noble_blood.core](interfaces.md#ciphers).
 
@@ -20,13 +20,13 @@ Use `XChaCha20Poly1305` when you are free to choose. Take another one when a pro
 ```rust
 pub struct Letter { pub nonce: Vec<u8>, pub ciphertext: Vec<u8> }
 
-pub fn encrypt_letter(key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>, recipient: [u8], message: [u8]) -> Letter needs { std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+pub fn encrypt_letter(key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>, recipient: [u8], message: [u8]) -> Letter needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
     let nonce = std.sys.Random.bytes(24)?
     let ciphertext = noble_blood.core.encrypt(key, nonce.view_of(), recipient, message)?
     Letter { nonce, ciphertext }
 }
 
-pub fn decrypt_letter(key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>, recipient: [u8], letter: Letter) -> Vec<u8> fails { noble_blood.core.Error } {
+pub fn decrypt_letter(key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>, recipient: [u8], letter: Letter) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     noble_blood.core.decrypt(key, letter.nonce.view_of(), recipient, letter.ciphertext.view_of())?
 }
 ```

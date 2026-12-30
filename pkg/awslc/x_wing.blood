@@ -1,0 +1,62 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// X-Wing of draft-connolly-cfrg-xwing-kem from the parts that AWS-LC has: ML-KEM-768, X25519, SHA3-256, and SHAKE256. AWS-LC has
+/// no X-Wing, so the few steps that put them together are ours. The pure-Blood code has the same ones in `noble_blood.pq`.
+///
+/// Every function gives what the functions of `shim.c` give, and refuses a public point of X25519 that gives zero.
+// @lat: [[overview#AWS-LC#X-Wing from its parts]]
+namespace noble_blood.awslc
+
+// Where the part of X25519 starts in a public key and in a ciphertext.
+priv const PUBLIC_KEY_X: u64 = 1184
+priv const CIPHERTEXT_X: u64 = 1088
+
+priv fn x_wing_public_key(seed: [u8], mut out: [u8]) -> i32 needs { Sys } {
+    assert seed.len() == 32 && out.len() == 1216
+    let seeds = [0u8; 96]
+    defer noble_blood.core.wipe(mut seeds)
+    let status = Sys.shake256(seed, mut seeds)
+    if status == DONE { status = Sys.ml_kem_public_key(768, seeds[0..64], mut out[0..PUBLIC_KEY_X]) }
+    if status == DONE { status = Sys.x25519_public_key(seeds[64..96], mut out[PUBLIC_KEY_X..1216]) }
+    status
+}
+
+/// The first 32 bytes of `randomness` are for ML-KEM, and the others are a secret key of X25519 for this one call.
+priv fn x_wing_encapsulate(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut out: [u8]) -> i32 needs { Sys } {
+    assert public_key.len() == 1216 && randomness.len() == 64 && ciphertext.len() == 1120
+    let x_public = public_key[PUBLIC_KEY_X..1216]
+    // The secret of ML-KEM, the secret of X25519, and what follows them in the last hash.
+    let input = [0u8; 134]
+    defer noble_blood.core.wipe(mut input)
+
+    let status = public_status(Sys.x25519(randomness[32..64], x_public, mut input[32..64]))
+    if status == DONE { status = Sys.ml_kem_encapsulate(768, public_key[0..PUBLIC_KEY_X], randomness[0..32], mut ciphertext[0..CIPHERTEXT_X], mut input[0..32]) }
+    if status == DONE { status = Sys.x25519_public_key(randomness[32..64], mut ciphertext[CIPHERTEXT_X..1120]) }
+    if status == DONE { status = x_wing_combine(mut input, ciphertext[CIPHERTEXT_X..1120], x_public, mut out) }
+    status
+}
+
+priv fn x_wing_decapsulate(seed: [u8], ciphertext: [u8], mut out: [u8]) -> i32 needs { Sys } {
+    assert seed.len() == 32 && ciphertext.len() == 1120
+    let seeds = [0u8; 96]
+    defer noble_blood.core.wipe(mut seeds)
+    let input = [0u8; 134]
+    defer noble_blood.core.wipe(mut input)
+    let x_public = [0u8; 32]
+
+    let status = Sys.shake256(seed, mut seeds)
+    if status == DONE { status = public_status(Sys.x25519(seeds[64..96], ciphertext[CIPHERTEXT_X..1120], mut input[32..64])) }
+    if status == DONE { status = Sys.ml_kem_decapsulate(768, seeds[0..64], ciphertext[0..CIPHERTEXT_X], mut input[0..32]) }
+    if status == DONE { status = Sys.x25519_public_key(seeds[64..96], mut x_public) }
+    if status == DONE { status = x_wing_combine(mut input, ciphertext[CIPHERTEXT_X..1120], x_public, mut out) }
+    status
+}
+
+/// `input` starts with the two secrets. The label at its end is the one of the draft.
+priv fn x_wing_combine(mut input: [u8], x_ciphertext: [u8], x_public: [u8], mut out: [u8]) -> i32 needs { Sys } {
+    let _ = std.slice.copy_bytes(mut input[64..96], x_ciphertext)
+    let _ = std.slice.copy_bytes(mut input[96..128], x_public)
+    let label = [0x5cu8, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]
+    let _ = std.slice.copy_bytes(mut input[128..134], label)
+    Sys.digest(hash_number(.Sha3_256), input, mut out)
+}

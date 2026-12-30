@@ -1,35 +1,39 @@
 namespace noble_blood.curves
 
 test "ECDH over secp256k1 gives the shared secrets of Wycheproof, and refuses the invalid public keys" {
-    let valid = 0u64
-    let refused = 0u64
-    for line in secp256k1_ecdh().split("\n") {
-        let v = line.split(",")
-        let public = std.text.from_hex(v[1])?
-        let shared = if secp256k1_compressed_public_key(public.view_of()) is .Some(key) {
-            assert secp256k1_uncompressed_public_key(key).map({ move bytes => bytes.to_vec() }) == .Some(public)
-            agreed<Secp256k1Ecdh>(v[2], key)?
-        } else {
-            ""
+    provide { noble_blood.core.PureBlood } {
+        let valid = 0u64
+        let refused = 0u64
+        for line in secp256k1_ecdh().split("\n") {
+            let v = line.split(",")
+            let public = std.text.from_hex(v[1])?
+            let shared = if secp256k1_compressed_public_key(public.view_of()) is .Some(key) {
+                assert secp256k1_uncompressed_public_key(key).map({ move bytes => bytes.to_vec() }) == .Some(public)
+                agreed<Secp256k1Ecdh>(v[2], key)?
+            } else {
+                ""
+            }
+            if shared != v[3] { std.r#test.fail_msg("vector ${v[0]} gave another result") }
+            if v[3] == "" { refused = refused + 1 } else { valid = valid + 1 }
         }
-        if shared != v[3] { std.r#test.fail_msg("vector ${v[0]} gave another result") }
-        if v[3] == "" { refused = refused + 1 } else { valid = valid + 1 }
+        assert valid == 122
+        assert refused == 18
     }
-    assert valid == 122
-    assert refused == 18
 }
 
 test "two new keys of secp256k1 give the same shared secret from both sides" {
-    provide { std.sys.Random.Fixed } {
-        let ours = noble_blood.core.SecretKey.generate<Secp256k1Ecdh>({ n => std.sys.Random.bytes(n)? })?
-        defer ours.wipe()
-        let theirs = noble_blood.core.SecretKey.generate<Secp256k1Ecdh>({ n => std.sys.Random.bytes(n)? })?
-        defer theirs.wipe()
-        let one = noble_blood.core.agree(ours, noble_blood.core.agreement_public_key(theirs).view_of())?
-        defer one.wipe()
-        let other = noble_blood.core.agree(theirs, noble_blood.core.agreement_public_key(ours).view_of())?
-        defer other.wipe()
-        assert one.expose_bytes() == other.expose_bytes()
-        assert one.expose_bytes() != [0u8; 32]
+    provide { noble_blood.core.PureBlood } {
+        provide { std.sys.Random.Fixed } {
+            let ours = noble_blood.core.SecretKey.generate<Secp256k1Ecdh>({ n => std.sys.Random.bytes(n)? })?
+            defer ours.wipe()
+            let theirs = noble_blood.core.SecretKey.generate<Secp256k1Ecdh>({ n => std.sys.Random.bytes(n)? })?
+            defer theirs.wipe()
+            let one = noble_blood.core.agree(ours, noble_blood.core.agreement_public_key(theirs).view_of())?
+            defer one.wipe()
+            let other = noble_blood.core.agree(theirs, noble_blood.core.agreement_public_key(ours).view_of())?
+            defer other.wipe()
+            assert one.expose_bytes() == other.expose_bytes()
+            assert one.expose_bytes() != [0u8; 32]
+        }
     }
 }

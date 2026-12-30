@@ -7,8 +7,13 @@ namespace noble_blood.core
 ///
 /// An algorithm that signs a hash is a type of its own. Its message is the digest, and it refuses
 /// any other length.
+///
+/// The methods here are only the pure-Blood code. The functions run it when the picked implementation does not run the
+/// algorithm.
 // @lat: [[overview#The core#The interfaces]]
 pub trait Signer {
+    /// The name for an implementation outside of this type.
+    fn algorithm() -> Algorithm { .Other }
     fn public_key_len() -> u64;
     fn signature_len() -> u64;
     /// The bytes of extra randomness that [[sign_with_randomness]] takes, or 0 for an algorithm
@@ -22,33 +27,44 @@ pub trait Signer {
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool;
 }
 
-pub fn public_key<S: Signer>(key: SecretKey<S>) -> Vec<u8> {
+pub fn public_key<S: Signer>(key: SecretKey<S>) -> Vec<u8> needs { Crypto } {
     let out: Vec<u8> = Vec.filled(S.public_key_len(), 0u8)
-    S.write_public_key(key, mut out.view_of_mut())
+    if Crypto.runs(.PublicKey, S.algorithm()) {
+        Crypto.write_public_key(S.algorithm(), key.expose_bytes(), mut out.view_of_mut())
+    } else {
+        S.write_public_key(key, mut out.view_of_mut())
+    }
     out
 }
 
 /// Signs `message` without extra randomness, so the same input always gives the same signature.
-pub fn sign<S: Signer>(key: SecretKey<S>, message: [u8]) -> Vec<u8> fails { Error } {
+pub fn sign<S: Signer>(key: SecretKey<S>, message: [u8]) -> Vec<u8> needs { Crypto } fails { Error } {
     signature_of(key, message, [])?
 }
 
 /// Signs `message` with extra randomness of exactly [[Signer.randomness_len]] bytes.
-pub fn sign_with_randomness<S: Signer>(key: SecretKey<S>, message: [u8], randomness: [u8]) -> Vec<u8> fails { Error } {
+pub fn sign_with_randomness<S: Signer>(key: SecretKey<S>, message: [u8], randomness: [u8]) -> Vec<u8> needs { Crypto } fails { Error } {
     check_length(randomness, S.randomness_len())?
     signature_of(key, message, randomness)?
 }
 
 /// True only for a valid signature. A wrong length or malformed bytes are false, never a failure.
-pub fn verify<S: Signer>(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+pub fn verify<S: Signer>(public_key: [u8], message: [u8], signature: [u8]) -> bool needs { Crypto } {
     if public_key.len() != S.public_key_len() || signature.len() != S.signature_len() {
         return false
+    }
+    if Crypto.runs(.Verify, S.algorithm()) {
+        return Crypto.check_signature(S.algorithm(), public_key, message, signature)
     }
     S.check_signature(public_key, message, signature)
 }
 
-priv fn signature_of<S: Signer>(key: SecretKey<S>, message: [u8], randomness: [u8]) -> Vec<u8> fails { Error } {
+priv fn signature_of<S: Signer>(key: SecretKey<S>, message: [u8], randomness: [u8]) -> Vec<u8> needs { Crypto } fails { Error } {
     let out: Vec<u8> = Vec.filled(S.signature_len(), 0u8)
-    S.write_signature(key, message, randomness, mut out.view_of_mut())?
+    if Crypto.runs(.Sign, S.algorithm()) {
+        Crypto.write_signature(S.algorithm(), key.expose_bytes(), message, randomness, mut out.view_of_mut())?
+    } else {
+        S.write_signature(key, message, randomness, mut out.view_of_mut())?
+    }
     out
 }

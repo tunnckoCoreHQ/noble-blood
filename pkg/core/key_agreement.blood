@@ -4,8 +4,13 @@ namespace noble_blood.core
 /// What an algorithm for key agreement supplies. The type that implements it names the algorithm and holds
 /// nothing. Callers use [[agreement_public_key]] and [[agree]], which check every length first, so an
 /// implementation gets only the lengths that it asked for.
+///
+/// The methods here are only the pure-Blood code. The functions run it when the picked implementation does not run the
+/// algorithm.
 // @lat: [[overview#The core#Agreeing on a secret]]
 pub trait KeyAgreement {
+    /// The name for an implementation outside of this type.
+    fn algorithm() -> Algorithm { .Other }
     fn public_key_len() -> u64;
     fn shared_secret_len() -> u64;
 
@@ -17,9 +22,13 @@ pub trait KeyAgreement {
 }
 
 /// The public key that belongs to a secret key.
-pub fn agreement_public_key<A: KeyAgreement>(key: SecretKey<A>) -> Vec<u8> {
+pub fn agreement_public_key<A: KeyAgreement>(key: SecretKey<A>) -> Vec<u8> needs { Crypto } {
     let out: Vec<u8> = Vec.filled(A.public_key_len(), 0u8)
-    A.write_public_key(key, mut out.view_of_mut())
+    if Crypto.runs(.PublicKey, A.algorithm()) {
+        Crypto.write_public_key(A.algorithm(), key.expose_bytes(), mut out.view_of_mut())
+    } else {
+        A.write_public_key(key, mut out.view_of_mut())
+    }
     out
 }
 
@@ -28,10 +37,14 @@ pub fn agreement_public_key<A: KeyAgreement>(key: SecretKey<A>) -> Vec<u8> {
 /// It is no key, because its bits are not evenly random. Derive a key from it, such as with
 /// `noble_blood.hashes.hkdf`, and put both public keys into the `info`. Nothing here proves whose public
 /// key it is.
-pub fn agree<A: KeyAgreement>(key: SecretKey<A>, public_key: [u8]) -> SharedSecret fails { Error } {
+pub fn agree<A: KeyAgreement>(key: SecretKey<A>, public_key: [u8]) -> SharedSecret needs { Crypto } fails { Error } {
     check_length(public_key, A.public_key_len())?
 
     let secret: Vec<u8> = Vec.filled(A.shared_secret_len(), 0u8)
-    let made = try A.write_shared_secret(key, public_key, mut secret.view_of_mut())
+    let made = if Crypto.runs(.Agree, A.algorithm()) {
+        try Crypto.write_shared_secret(A.algorithm(), key.expose_bytes(), public_key, mut secret.view_of_mut())
+    } else {
+        try A.write_shared_secret(key, public_key, mut secret.view_of_mut())
+    }
     shared_secret_of(made, mut secret)?
 }

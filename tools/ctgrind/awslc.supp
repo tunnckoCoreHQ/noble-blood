@@ -1,0 +1,89 @@
+# What Valgrind reports in AWS-LC v5.19.0, and why nothing of it tells a secret. AWS-LC has marks for such places too, but the
+# archive that we link is built without them. An entry covers every report of its kind in its function, so read the source of a
+# new version again. The archive is pinned, so its code changes only with the pin.
+{
+   our own mark for whether X25519 gave zero
+   Memcheck:Cond
+   fun:blood$noble_blood.awslc_noble_blood.awslc.public_status$*
+}
+{
+   ML-KEM draws the public matrix, and throws away what is too large
+   Memcheck:Cond
+   fun:mlk_rej_uniform*
+}
+{
+   the same in assembly, which has no name here
+   Memcheck:Cond
+   obj:*
+   fun:mlk_rej_uniform*
+}
+{
+   the same in assembly, which looks up in a table which numbers of the public matrix stay
+   Memcheck:Value8
+   obj:*
+   fun:mlk_rej_uniform*
+}
+{
+   the same, where the compiler put it into the function that calls it
+   Memcheck:Cond
+   fun:mlkem_poly_rej_uniform_x4
+}
+{
+   the same, for the last polynomial of ML-KEM-768
+   Memcheck:Cond
+   fun:mlkem*_gen_matrix
+}
+# The same function compares the ciphertexts. In v5.19.0 it selects with that answer and does not branch.
+{
+   section 7.3 of FIPS 203: whether the hash in the secret key is the one of the public key. We made both, so it always is
+   Memcheck:Cond
+   fun:mlkem*_dec
+}
+{
+   whether a secret key is below the order. The caller learned that in SecretKey.from_mut
+   Memcheck:Cond
+   fun:anomaly_awslc_ec_bignum_to_scalar
+}
+{
+   whether a secret key is zero. The caller learned that in SecretKey.from_mut
+   Memcheck:Cond
+   fun:anomaly_awslc_EC_KEY_set_private_key
+}
+{
+   whether the product of a point is on the curve, which only an error of the computer changes
+   Memcheck:Cond
+   fun:anomaly_awslc_ec_point_mul_no_self_test*
+}
+{
+   the same for ECDH
+   Memcheck:Cond
+   fun:anomaly_awslc_ECDH_compute_shared_secret
+}
+{
+   whether an addition of two points doubles one. That never happens inside of a multiplication
+   Memcheck:Cond
+   fun:anomaly_awslc_ec_GFp_mont_add
+   fun:anomaly_awslc_ec_GFp_mont_mul
+}
+# Only the machine code shows this one, with objdump of the function in the archive.
+{
+   the index of a loop. The compiler reuses the answer of the branch above for it, which is always zero there
+   Memcheck:Value8
+   fun:anomaly_awslc_ec_GFp_mont_add
+   fun:anomaly_awslc_ec_GFp_mont_mul
+}
+{
+   whether the public key is the neutral point
+   Memcheck:Cond
+   fun:anomaly_awslc_EC_POINT_point2oct
+}
+{
+   whether a product over P-256 is the neutral point
+   Memcheck:Cond
+   fun:ecp_nistz256_get_affine
+}
+{
+   whether a product over secp256k1 is the neutral point
+   Memcheck:Cond
+   fun:ec_GFp_mont_point_get_affine_coordinates
+}

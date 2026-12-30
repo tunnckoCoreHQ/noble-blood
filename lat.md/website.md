@@ -4,7 +4,7 @@ The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume b
 
 The project is the folder `site`, with its own `package.json` and lockfile.
 
-- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: how to install it, one example, and what is in it. How the library is built stays in the docs and here. The page reads the version of its `Dep` from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
+- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: how to install it, one example with the line that picks AWS-LC, and what is in it. How the library is built stays in the docs and here. The page reads the version of its `Dep` from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
 - The logo is `site/public/logo.svg`, a crown in vertical bars, which is how an engraving shows the color red. The favicon `site/public/icon.svg` is the same crown without the bars, because they vanish at that size.
 - A code block in Blood is written as `rust`, because no highlighter knows Blood. The file `site/theme.css` shows the label "Blood" on it.

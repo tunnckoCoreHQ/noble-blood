@@ -1,10 +1,10 @@
 # Overview
 
-One crypto API for Blood. Users write against our types, and underneath runs the native `std.crypto`, another package, or our own code. When Blood ships something native, we swap it in and users change nothing.
+One crypto API for Blood. Users write against our types, and underneath runs AWS-LC, or the pure-Blood code: the native `std.crypto`, a copy of another package, or our own.
 
-The rules that make this swap possible are in [[0001-one-api-over-any-implementation]].
+The rules that let us replace an implementation are in [[0001-one-api-over-any-implementation]], and why AWS-LC is the default is in [[0006-aws-lc-by-default]].
 
-Blood is pre-alpha, and nobody audited its cryptography or this library. So every page for users says that nobody should use it in production.
+Blood is pre-alpha, and nobody audited its cryptography or this library, also not the calls of AWS-LC. AWS-LC by itself makes no audited library of this one. So every page for users says that nobody should use it in production.
 
 The README, the docs, `llms.txt`, and the notes of a release open with what noble-blood is. The warning follows, and it ends with the note about the noble libraries. The description of the repo on GitHub and the meta description of the site say only what it is.
 
@@ -15,6 +15,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | Part | What it is |
 | --- | --- |
 | `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
+| `pkg/awslc` | The package `noble_blood.awslc`: the layer `AwsLc`, which runs the algorithms of the other packages with AWS-LC. It is the only one with C code. |
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. Key agreement: X25519, and ECDH over P-256 and secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
@@ -44,16 +45,36 @@ The package `noble_blood.core` lets generic code work with any algorithm. A type
 
 The traits in [[pkg/core/hash.blood]], [[pkg/core/keyed.blood]], [[pkg/core/signer.blood]], [[pkg/core/aead.blood]], [[pkg/core/kem.blood]], and [[pkg/core/key_agreement.blood]] say what an algorithm supplies. Free functions beside them, such as `hash`, `sign`, and `decrypt`, are what a caller uses.
 
-They are two things because the free functions check the lengths, once for every algorithm. As default methods of the trait, an implementation could replace them and lose the check. So `verify` answers false for a wrong length before any implementation sees it.
+They are two things because the free functions check the lengths, once for every algorithm, and then ask the service `Crypto` whether the picked implementation runs the algorithm. The methods of the traits are only the pure-Blood code.
+
+As default methods of the trait, an implementation could replace them and lose the check. So `verify` answers false for a wrong length before any implementation sees it.
 
 An interface for another kind of algorithm comes with the first real algorithm that needs it, so that we do not guess its shape.
 
-Blood shapes the traits in three ways:
+Blood shapes the traits in these ways:
 
 - A trait has no associated types, so generic code cannot name the length of a digest or a signature. The traits write into a slice, and the free functions return a `Vec<u8>`. A package can also have a function for one algorithm that returns an array.
 - A `requires` of a trait cannot call a method of the trait. So the length of an `out` is a rule in the comment, and a wrong one traps in the implementation.
+- A method of a trait cannot ask for a service. So it cannot reach AWS-LC, and the free functions choose, see [[overview#The core#The picked implementation]].
 - A trait cannot extend another one, so the length and the check of a secret key are in `Keyed`, beside `Signer`, `Aead`, `Kem`, and `KeyAgreement`. A `SecretKey` needs only `Keyed`, and code that also makes the key names both. A type parameter with two traits has to name the trait in each call of a method, such as `Keyed.secret_key_len<S>()`.
-- A trait cannot ask that its type owns its data. For Blood, a state from `Hash.start` could be a view of constant data, and it refuses to change one. So each generic function that starts a hash, or calls one that does, has the bound `std.Storable` beside `Hash`, also the functions of a user. Blood decides that bound from the fields, so an implementation of `Hash` writes nothing for it.
+- A trait cannot ask that its type owns its data. For Blood, a state from `Hash.start_pure` could be a view of constant data, and it refuses to change one. So each generic function that starts a hash, or calls one that does, has the bound `std.Storable` beside `Hash`, also the functions of a user. Blood decides that bound from the fields, so an implementation of `Hash` writes nothing for it.
+
+### The picked implementation
+
+The service `Crypto` in [[pkg/core/crypto.blood]] is what a program provides. Its layers are `AwsLc` in `pkg/awslc`, and `PureBlood` beside it. The reasons are in [[0006-aws-lc-by-default]].
+
+- **It gets the name of the algorithm,** and not its type, because an operation of a service cannot be generic. The method `algorithm()` of each trait gives it, and an algorithm of a user has the name `Other`.
+- **It gets the lengths checked and the key as bytes.** In this library, only the free functions call it. But every program can call it directly, so the layer `AwsLc` and its C code check the lengths too, because a wrong one would be an error in memory there.
+- **`PureBlood` holds no code of an algorithm.** It answers `runs` with false, and each other function in it traps, because no caller gets there.
+
+### A running hash
+
+`Hasher` in [[pkg/core/hash.blood]] is a hash for input in parts. It holds the state of the pure-Blood code, or bytes that only the picked implementation can read.
+
+The bytes come from [[pkg/awslc/running_hash.blood]]. They are never a pointer to C, because every caller of the service could then pass a wrong one, and safe code could write anywhere.
+
+- **SHA-2** has its words, the number of bytes, and the rest of a block. The struct of AWS-LC with the words is in its public header.
+- **SHA-3 and Keccak-256** have all of the input. AWS-LC has a running state for them only behind a pointer. A large input in parts costs its size in memory, and the docs say so.
 
 ### Encrypting and decrypting
 
@@ -104,7 +125,7 @@ It draws again only for `InvalidSecretKey`, at most 128 times. A source that giv
 
 The two functions in [[pkg/core/wipe.blood]] do every wipe of the library. `wipe` overwrites a secret that has a name, and `wipe_stack` the part of the stack that the function before it used.
 
-The second one is there because the compiler keeps values on the stack that have no name in the code. The native code wipes its buffers and leaves such values too. It overwrites 64 KB. The deepest call that we measured used 41 KB, in ML-KEM in a build with `--dev`.
+The second one is there because the compiler keeps values on the stack that have no name in the code. The native code wipes its buffers and leaves such values too. It overwrites 64 KB. The deepest call that we measured used 41 KB, in our ML-KEM in a build with `--dev`. In AWS-LC it is 32 KB, in ML-KEM-1024.
 
 **Why not `std.mem.volatile_zero` alone.** LLVM 18, 19, and 20 drop the call of a function that only does such a write, on its own buffer or on a buffer on the stack of its caller. They take it for a function without an effect. This happens in each release build and with each LTO setting. Then the nonce of ECDSA stayed on the stack, which gives the key away. LLVM 21 and newer keep the call. The Clang of Ubuntu 24.04, which CI uses, is version 18.
 
@@ -119,6 +140,46 @@ The file [[pkg/core/error.blood]] has the one error type of the library, and the
 An error of `std.crypto` or of another package never reaches a user, so each package turns it into `noble_blood.core.Error`. A new way to fail is a new case there.
 
 A signature that is not valid is no error: `verify` answers false for it, for a wrong length, and for malformed bytes. So a caller cannot mistake a failure for a valid signature.
+
+## AWS-LC
+
+The package `noble_blood.awslc` runs the algorithms with AWS-LC v5.19.0. The file [[pkg/awslc/shim.c]] calls it, and [[pkg/awslc/awslc.blood]] is the layer over that.
+
+- **The archive is the one of Blood,** from its package `crypto.awslc`, with a prefix on each name. So a program that uses both links one library. [[tools/awslc-archives.sh]] compares them.
+- **The C code is typed by the headers of AWS-LC.** Blood could call AWS-LC without it, but then no compiler would check the arguments.
+- **No state stays in C between two calls,** and nothing there draws random bytes.
+- **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages.
+
+The page [[docs/guide/implementations.md]] has the table of what runs on what, and the first test in [[pkg/awslc/awslc_tests.blood]] is the same table.
+
+### Where the rules differ
+
+AWS-LC takes some input that we refuse. Our rule wins, with a check in [[pkg/awslc/awslc.blood]]. The published vectors with invalid input found each of these cases, or hold it.
+
+| Algorithm | AWS-LC | What we do |
+| --- | --- | --- |
+| Ed25519 | Takes a public key of small or mixed order, and one that is not canonical | A signature that AWS-LC accepts also has to pass `verify` of `std.crypto`, which is strict |
+| ECDSA over secp256k1 | Takes a high `s` | A comparison refuses it before the call |
+| ECDSA | Signs with a random nonce | Our signer stays, see [[0006-aws-lc-by-default#What stays ours, and why]] |
+| Points of SEC 1 | Takes forms with another first byte | The C code takes only `2` and `3` |
+
+The second `verify` of Ed25519 costs its time again. A check of the key alone would be enough, but `std.crypto` has none that is public, and our own would be new code. AWS-LC refuses the rest itself: a zero of X25519, a point beside the curve, and a public key of ML-KEM with a number that is too large.
+
+### X-Wing from its parts
+
+The file [[pkg/awslc/x_wing.blood]] puts ML-KEM-768, X25519, SHAKE256, and SHA3-256 of AWS-LC together. AWS-LC has no X-Wing, but it has every part.
+
+The steps are the ones of [[overview#The post-quantum algorithms#X-Wing]], a second time, because that code cannot reach AWS-LC. The same vectors hold both.
+
+### What the check for timing leaks allows
+
+[[tools/ctgrind.sh]] runs AWS-LC too. The file `tools/ctgrind/awslc.supp` names every function in it where Valgrind reports something, with the reason why that is no secret. We read the source of each.
+
+Most of them are places that AWS-LC itself marks as public, such as whether a key is in range and whether a point is the neutral one. The marks are not in the archive, because it is a normal build.
+
+One report is about a memory address, in the addition of two points of secp256k1. The compiler uses a register again whose value is always zero there. We read the machine code to find that out.
+
+The function `public_status` in [[pkg/awslc/public_status.blood]] is our own mark, for whether X25519 gave zero.
 
 ## The curves
 
@@ -182,9 +243,9 @@ Without that one the wipes of the names are not enough: the search found the key
 
 ### Ed25519
 
-The adapter in [[pkg/curves/ed25519/ed25519.blood]] runs the native `std.crypto`. It adds no check of its own, because the native one is already the strict one that we want.
+The adapter in [[pkg/curves/ed25519/ed25519.blood]] is the pure-Blood code, and runs the native `std.crypto`. It adds no check of its own, because the native one is already the strict one that we want.
 
-The native code does not check a signature that it made, and neither do we. A call of `verify` would miss a nonce that changed before its first use, and that signature gives the key away too. A complete check needs the nonce, which the native code keeps inside.
+The native code does not check a signature that it made, and neither do AWS-LC and we. A call of `verify` would miss a nonce that changed before its first use, and that signature gives the key away too. A complete check needs the nonce, which the native code keeps inside.
 
 The page [[docs/guide/curves.md]] lists what it refuses. That list is a promise and not only a description: an implementation that replaces the native one has to refuse the same, and also accept the same.
 
@@ -198,7 +259,7 @@ A non-canonical public key has no vector that shows its check alone. Every such 
 
 ### secp256k1
 
-ECDSA, Schnorr, and ECDH over secp256k1 are our own code, because `std.crypto` has no such curve. Correct and constant in time comes before fast.
+ECDSA, Schnorr, and ECDH over secp256k1 are our own code in pure Blood, because `std.crypto` has no such curve. Correct and constant in time comes before fast.
 
 The two types of ECDSA in [[pkg/curves/secp256k1/ecdsa.blood]] share every step, and only one hashes the message. Their choices are the ones of noble-secp256k1: the nonce of RFC 6979, a low `s`, and a refused high one. The page [[docs/guide/curves.md]] lists what `verify` refuses.
 
@@ -259,7 +320,7 @@ Random numbers almost never reach the last carries of a reduction. So `secp256k1
 
 ### P-256
 
-ECDSA and ECDH over P-256 are our own code too. Blood has the curve in its package `tls`, but that one asks for the right `.Fs`, and each user of ours would have to grant it.
+ECDSA and ECDH over P-256 are our own code in pure Blood too. Blood has the curve in its package `tls`, but that one asks for the right `.Fs`, and each user of ours would have to grant it.
 
 The numbers and the formulas are in [[pkg/curves/p256/point.blood]]:
 
@@ -302,7 +363,7 @@ A public key that is not canonical, or that is on the twist, is taken, as the RF
 
 ## The ciphers
 
-The package `noble_blood.ciphers` has four ciphers. Three are adapters over the native `std.crypto`, and XChaCha20-Poly1305 adds the one step that is missing there.
+The package `noble_blood.ciphers` has four ciphers in pure Blood. Three are adapters over the native `std.crypto`, and XChaCha20-Poly1305 adds the one step that is missing there.
 
 ### AES-GCM and ChaCha20-Poly1305
 
@@ -336,7 +397,7 @@ The package `noble_blood.pq` has ML-KEM, X-Wing, and SLH-DSA. The arithmetic of 
 
 ### ML-KEM
 
-The adapter in [[pkg/pq/ml_kem.blood]] keeps only `d` and `z` of FIPS 203 as the secret key, and derives the long decapsulation key in each call. That costs one key generation for each decapsulation.
+The adapter in [[pkg/pq/ml_kem.blood]] is the pure-Blood code. AWS-LC takes the same secret key. It keeps only `d` and `z` of FIPS 203 as the secret key, and derives the long decapsulation key in each call. That costs one key generation for each decapsulation.
 
 So no key from outside can have parts that do not fit together, and the check of section 7.3 of FIPS 203 has nothing to find. A key that exists only in the long form cannot be used here.
 
@@ -411,7 +472,9 @@ They still had to go: they hide a real leak from Valgrind, and Clang removes oth
 
 The copy wipes what has a name. The compiler leaves more on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call. The deepest call of ML-KEM used 41 KB, in a build with `--dev`, and 31 KB in a release. SLH-DSA used less than 24 KB with `--dev`.
 
-Without it, the message of an encapsulation was there, which gives the shared secret away. So were noise, `sigma`, and products of the secret vector.
+**A function with a secret makes no error.** It gives false, and its caller makes the error after the wipe. The type of the error has room for two numbers, and `InvalidPublicKey` uses none of them. The compiler fills that room with what a register holds, and in one build that was half of the one-time key of X25519. It then went to the caller inside of the error.
+
+Without the wipe of the stack, the message of an encapsulation was there, which gives the shared secret away. So were noise, `sigma`, and products of the secret vector.
 
 [[development#The search of the memory]] looks for the values that FIPS 203 names, also for a forged ciphertext. The layers inside of the transforms were searched once by hand.
 
@@ -429,7 +492,7 @@ The files of NIST have few vectors for an empty context. All their other ones, 1
 
 ## The hashes
 
-The package `noble_blood.hashes` has the adapters in [[pkg/hashes/sha2.blood]] and [[pkg/hashes/sha3.blood]], which run the native `std.crypto`. HMAC and HKDF are our own code over the interface `Hash`, so they work with a hash of any package.
+The package `noble_blood.hashes` has the adapters in [[pkg/hashes/sha2.blood]] and [[pkg/hashes/sha3.blood]], which run the native `std.crypto`. HMAC and HKDF are our own code over the interface `Hash`, so they work with a hash of any package. All of it is the pure-Blood code.
 
 An adapter checks the length of `out` itself. The native function takes a longer one too and fills only its start, but [[pkg/core/hash.blood]] promises a trap.
 
@@ -447,9 +510,9 @@ Both are in [[pkg/hashes/hmac.blood]] and [[pkg/hashes/hkdf.blood]]. The native 
 
 ### The wipes
 
-`write_hmac` in [[pkg/hashes/hmac.blood]] holds every secret on the way in one buffer for the padded key, which it wipes. The inner digest goes into `out`, and the outer digest then overwrites it.
+`write_pure_hmac` in [[pkg/hashes/hmac.blood]] holds every secret on the way in one buffer for the padded key, which it wipes. The inner digest goes into `out`, and the outer digest then overwrites it.
 
-The hash leaves parts of its input and of its state on the stack, and with them parts of the key. So `hmac`, `verify_hmac`, and `hkdf_expand` run [[overview#The core#The wipes|wipe_stack]] at the end. That takes most of the time of a short HMAC. A plain hash does not, because its input is no secret for the library.
+The hash leaves parts of its input and of its state on the stack, and with them parts of the key. So `pure_hmac`, `verify_hmac`, and `hkdf_expand` run [[overview#The core#The wipes|wipe_stack]] at the end. That takes most of the time of a short HMAC. A plain hash does not, because its input is no secret for the library.
 
 ### The test vectors of the hashes
 

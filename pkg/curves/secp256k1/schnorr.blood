@@ -178,8 +178,8 @@ priv fn bip340_challenge(r: [u8], owner: Point<Secp256k1>, message: [u8]) -> Mod
 
 /// The tagged hash of BIP 340: SHA-256 of the digest of `name`, the same digest again, and `parts`.
 priv fn bip340_hash(name: str, parts: [[u8]], mut out: [u8]) {
-    let prefix = noble_blood.core.hash<noble_blood.hashes.Sha256>(name)
-    let state: noble_blood.hashes.Sha256 = noble_blood.hashes.Sha256.start()
+    let prefix = noble_blood.core.pure_hash<noble_blood.hashes.Sha256>(name)
+    let state: noble_blood.hashes.Sha256 = noble_blood.hashes.Sha256.start_pure()
     state.update(prefix.view_of())
     state.update(prefix.view_of())
     for part in parts { state.update(part) }
