@@ -1,0 +1,358 @@
+/// The tools of the poster: the inks, the clock, shapes that keep their order, blood, and type.
+namespace bloodshot.poster_film
+
+priv const FAT: u8 = 16u8
+priv const MONO: u8 = 17u8
+
+priv const PAPER: ui.Color = ui.Color.srgb(250u8, 240u8, 226u8, 1.0)
+priv const RED: ui.Color = ui.Color.srgb(200u8, 16u8, 38u8, 1.0)
+priv const DEEP: ui.Color = ui.Color.srgb(150u8, 8u8, 26u8, 1.0)
+priv const INK: ui.Color = ui.Color.srgb(24u8, 10u8, 11u8, 1.0)
+
+priv const W: f32 = 960.0
+priv const H: f32 = 540.0
+
+/// 108 beats in a minute.
+priv const BPM: f64 = 108.0
+
+priv fn beat(n: f64) -> u64 { (n * 60.0 / BPM * 1.0e9).to_u64() }
+
+/// Seconds since beat `n`, and below zero before it.
+priv fn since(t: u64, n: f64) -> f32 { (t.to_f64() / 1.0e9 - n * 60.0 / BPM).to_f32() }
+
+priv fn ramp(s: f32, from: f32, length: f32) -> f32 { ui.clamp01((s - from) / length) }
+
+priv fn mix(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+
+/// 0 to 1 with one soft overshoot, like a stamp that lands.
+priv fn land(u: f32) -> f32 {
+    if u <= 0.0 { return 0.0 }
+    if u >= 1.0 { return 1.0 }
+    let c: f32 = 1.9
+    let v = u - 1.0
+    1.0 + (c + 1.0) * v * v * v + c * v * v
+}
+
+priv fn out(u: f32) -> f32 { let v = 1.0 - ui.clamp01(u); 1.0 - v * v * v }
+priv fn into(u: f32) -> f32 { let v = ui.clamp01(u); v * v * v }
+priv fn both(u: f32) -> f32 { bloodshot.ease_at(.CubicInOut, ui.clamp01(u)) }
+
+/// 1 on each beat, and back to 0 before the next one.
+priv fn pulse(t: u64) -> f32 {
+    let b = t.to_f64() / 1.0e9 * BPM / 60.0
+    let part = (b - std.f64.floor(b)).to_f32()
+    std.f32.exp(-6.0 * part)
+}
+
+/// A number from 0 to 1 that is always the same for `n`.
+priv fn chance(n: u64) -> f32 {
+    let x = std.f32.sin(n.to_f32() * 12.9898 + 4.1414) * 43758.547
+    x - std.f32.floor(x)
+}
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt { x, y } }
+
+/// A place, a size, and a turn for a drawing.
+@derive(Copy)
+pub struct Pose { x: f32, y: f32, s: f32 = 1.0, rot: f32 = 0.0, sx: f32 = 1.0, sy: f32 = 1.0 }
+
+pub fn Pose.at(p: Pose, x: f32, y: f32) -> ui.canvas.Pt {
+    let a = x * p.s * p.sx
+    let b = y * p.s * p.sy
+    let c = std.f32.cos(p.rot)
+    let s = std.f32.sin(p.rot)
+    pt(p.x + a * c - b * s, p.y + a * s + b * c)
+}
+
+/// Fills a shape whose whole outline can be seen from `middle`.
+priv fn star(mut stage: bloodshot.Stage, middle: ui.canvas.Pt, points: [ui.canvas.Pt], ink: ui.Color) {
+    let n = points.len
+    let flags = ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA
+    for i in 0..n {
+        let a = points[i]
+        let b = points[(i + 1) % n]
+        stage.tri(ui.engine.tri_solid(middle.x, middle.y, a.x, a.y, b.x, b.y, ink, 1.0, ui.engine.NO_CLIP, flags))
+    }
+}
+
+priv fn box(mut stage: bloodshot.Stage, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    if w <= 0.0 || h <= 0.0 { return }
+    stage.fill_polygon([pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)], ink, 1.0)
+}
+
+priv fn slab(mut stage: bloodshot.Stage, p: Pose, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    stage.fill_polygon([p.at(x, y), p.at(x + w, y), p.at(x + w, y + h), p.at(x, y + h)], ink, 1.0)
+}
+
+priv fn paint(mut stage: bloodshot.Stage, ink: ui.Color) { box(mut stage, 0.0, 0.0, W, H, ink) }
+
+priv fn oval(mut stage: bloodshot.Stage, p: Pose, x: f32, y: f32, rx: f32, ry: f32, ink: ui.Color) {
+    if rx * p.s <= 0.1 { return }
+    let n: u64 = if rx * p.s > 160.0 { 96 } else if rx * p.s > 24.0 { 48 } else { 22 }
+    let points: Vec<ui.canvas.Pt> = Vec.with_capacity(n)
+    for i in 0..n {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        points.push(p.at(x + rx * std.f32.cos(a), y + ry * std.f32.sin(a)))
+    }
+    star(mut stage, p.at(x, y), points[..], ink)
+}
+
+/// A ring, or the part of it between two angles in turns.
+priv fn ring(mut stage: bloodshot.Stage, p: Pose, x: f32, y: f32, rx: f32, ry: f32, thick: f32, from: f32, to: f32, ink: ui.Color) {
+    let n: u64 = 44
+    let old_in = pt(0.0, 0.0)
+    let old_out = pt(0.0, 0.0)
+    for i in 0..(n + 1) {
+        let a = (from + (to - from) * i.to_f32() / n.to_f32()) * std.f32.TAU
+        let c = std.f32.cos(a)
+        let s = std.f32.sin(a)
+        let inner = p.at(x + (rx - thick) * c, y + (ry - thick) * s)
+        let outer = p.at(x + rx * c, y + ry * s)
+        if i > 0 { cell(mut stage, old_in, old_out, outer, inner, ink) }
+        old_in = inner
+        old_out = outer
+    }
+}
+
+/// One cell of a band. Only the sides `b..c` and `d..a` are soft edges of the band.
+priv fn cell(mut stage: bloodshot.Stage, a: ui.canvas.Pt, b: ui.canvas.Pt, c: ui.canvas.Pt, d: ui.canvas.Pt, ink: ui.Color) {
+    let one = ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA
+    let two = ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_BC
+    stage.tri(ui.engine.tri_solid(a.x, a.y, b.x, b.y, c.x, c.y, ink, 1.0, ui.engine.NO_CLIP, one))
+    stage.tri(ui.engine.tri_solid(a.x, a.y, c.x, c.y, d.x, d.y, ink, 1.0, ui.engine.NO_CLIP, two))
+}
+
+/// A drop with its tip at the top. `r` is half of its height, and (0, 0) is the middle.
+priv fn drop(mut stage: bloodshot.Stage, p: Pose, r: f32, ink: ui.Color) {
+    let n: u64 = 56
+    let points: Vec<ui.canvas.Pt> = Vec.with_capacity(n)
+    for i in 0..n {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        let half = std.f32.sin(a * 0.5).abs()
+        points.push(p.at(r * 0.98 * std.f32.sin(a) * half * std.f32.sqrt(half), -r * std.f32.cos(a)))
+    }
+    star(mut stage, p.at(0.0, r * 0.35), points[..], ink)
+}
+
+/// A crown with three points. Its foot is at (0, 0) and it is `w` wide.
+priv fn small_crown(mut stage: bloodshot.Stage, p: Pose, w: f32, ink: ui.Color, band: ui.Color) {
+    let h = w * 0.62
+    let a = w * 0.5
+    stage.fill_polygon([p.at(-a, 0.0), p.at(-a * 1.12, -h * 0.86), p.at(a * 0.1, 0.0)], ink, 1.0)
+    stage.fill_polygon([p.at(a, 0.0), p.at(a * 1.12, -h * 0.86), p.at(-a * 0.1, 0.0)], ink, 1.0)
+    stage.fill_polygon([p.at(-a * 0.62, 0.0), p.at(0.0, -h * 1.08), p.at(a * 0.62, 0.0)], ink, 1.0)
+    slab(mut stage, p, -a, -h * 0.34, w, h * 0.36, ink)
+    oval(mut stage, p, -a * 1.12, -h * 0.9, w * 0.085, w * 0.085, ink)
+    oval(mut stage, p, a * 1.12, -h * 0.9, w * 0.085, w * 0.085, ink)
+    oval(mut stage, p, 0.0, -h * 1.14, w * 0.1, w * 0.1, ink)
+    slab(mut stage, p, -a * 0.86, -h * 0.2, w * 0.86, h * 0.1, band)
+}
+
+@derive(Copy, Eq)
+pub enum Mood { Calm, Monocle, Bored, Queen, Child }
+
+/// A member of the family: a drop with a crown and a dry face. `r` is half of its height.
+priv fn royal(mut stage: bloodshot.Stage, p: Pose, r: f32, mood: Mood, body: ui.Color, face: ui.Color, crown: ui.Color) {
+    drop(mut stage, p, r, body)
+    let tip = p.at(0.0, -r * 0.60)
+    small_crown(mut stage, Pose { x: tip.x, y: tip.y, s: p.s, rot: p.rot, sx: p.sx, sy: p.sy }, r * 0.78, crown, body)
+    let eye = r * 0.10
+    let ex = r * 0.26
+    let ey = r * 0.12
+    if mood == .Bored {
+        // Half closed eyes, and a mouth that has seen enough.
+        for side in [-1.0f32, 1.0f32] {
+            oval(mut stage, p, side * ex, ey + eye * 0.4, eye * 1.25, eye * 1.25, face)
+            slab(mut stage, p, side * ex - eye * 1.7, ey - eye * 1.4, eye * 3.4, eye * 1.7, body)
+            slab(mut stage, p, side * ex - eye * 1.6, ey - eye * 0.1, eye * 3.2, eye * 0.55, face)
+        }
+        slab(mut stage, p, -r * 0.17, r * 0.52, r * 0.34, r * 0.06, face)
+        return
+    }
+    oval(mut stage, p, -ex, ey, eye, eye * 1.25, face)
+    oval(mut stage, p, ex, ey, eye, eye * 1.25, face)
+    match mood {
+        .Monocle => {
+            ring(mut stage, p, ex, ey, r * 0.22, r * 0.22, r * 0.05, 0.0, 1.0, face)
+            moustache(mut stage, p, r, face)
+        }
+        .Calm => { moustache(mut stage, p, r, face) }
+        .Queen => {
+            for side in [-1.0f32, 1.0f32] {
+                for k in 0..3 {
+                    let lash = Pose { x: p.at(side * ex, ey).x, y: p.at(side * ex, ey).y, s: p.s, rot: p.rot + side * (0.35 + k.to_f32() * 0.45) }
+                    slab(mut stage, lash, -r * 0.018, -r * 0.25, r * 0.036, r * 0.13, face)
+                }
+            }
+            oval(mut stage, p, 0.0, r * 0.50, r * 0.12, r * 0.075, face)
+        }
+        .Child => { ring(mut stage, p, 0.0, r * 0.38, r * 0.2, r * 0.17, r * 0.055, 0.04, 0.46, face) }
+        .Bored => {}
+    }
+}
+
+priv fn lip(r: f32, u: f32) -> f32 { r * (0.46 + 0.10 * std.f32.sin(u * 3.0) - 0.17 * u * u) }
+priv fn hair(r: f32, u: f32) -> f32 { r * 0.085 * std.f32.sqrt(1.0 - u) * (0.75 + 0.6 * u) }
+
+priv fn moustache(mut stage: bloodshot.Stage, p: Pose, r: f32, ink: ui.Color) {
+    for side in [-1.0f32, 1.0f32] {
+        let n: u64 = 12
+        for i in 0..n {
+            let a = i.to_f32() / n.to_f32()
+            let b = (i + 1).to_f32() / n.to_f32()
+            let xa = side * a * r * 0.42
+            let xb = side * b * r * 0.42
+            cell(mut stage, p.at(xa, lip(r, a) + hair(r, a)), p.at(xa, lip(r, a) - hair(r, a)), p.at(xb, lip(r, b) - hair(r, b)), p.at(xb, lip(r, b) + hair(r, b)), ink)
+        }
+    }
+}
+
+/// How far the arm `k` of a stain reaches.
+priv fn spill(seed: u64, k: u64) -> f32 { 0.10 + 0.40 * chance(seed * 57 + k * 3) }
+
+/// Blood that hit something. `r` is its size and `seed` its shape.
+priv fn splat(mut stage: bloodshot.Stage, x: f32, y: f32, r: f32, seed: u64, ink: ui.Color) {
+    if r <= 0.5 { return }
+    let n: u64 = 240
+    let points: Vec<ui.canvas.Pt> = Vec.with_capacity(n)
+    for i in 0..n {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        let far: f32 = 0.60 + 0.05 * std.f32.sin(a * 3.0 + seed.to_f32()) + 0.04 * std.f32.sin(a * 5.0 + seed.to_f32() * 2.0)
+        for k in 0..13 {
+            let at = (k.to_f32() + 0.7 * chance(seed * 31 + k)) / 13.0 * std.f32.TAU
+            let d = a - at
+            if d > std.f32.PI { d -= std.f32.TAU }
+            if d < -std.f32.PI { d += std.f32.TAU }
+            let long = spill(seed, k)
+            let wide = 0.060 + 0.03 * chance(seed * 91 + k * 7)
+            far += long * std.f32.exp(-(d / wide) * (d / wide))
+        }
+        points.push(pt(x + r * far * std.f32.cos(a), y + r * far * std.f32.sin(a)))
+    }
+    star(mut stage, pt(x, y), points[..], ink)
+    for k in 0..13 {
+        let at = (k.to_f32() + 0.7 * chance(seed * 31 + k)) / 13.0 * std.f32.TAU
+        let tip = r * (0.55 + spill(seed, k))
+        let size = r * (0.045 + 0.03 * chance(seed * 23 + k))
+        oval(mut stage, Pose { x: x + tip * std.f32.cos(at), y: y + tip * std.f32.sin(at) }, 0.0, 0.0, size, size, ink)
+        let far = r * (1.05 + 0.40 * chance(seed * 13 + k))
+        let dot = r * (0.02 + 0.055 * chance(seed * 17 + k * 5))
+        oval(mut stage, Pose { x: x + far * std.f32.cos(at), y: y + far * std.f32.sin(at) }, 0.0, 0.0, dot, dot, ink)
+    }
+}
+
+/// Fills all below a line that `edge` gives for each x.
+priv fn below(mut stage: bloodshot.Stage, ink: ui.Color, steps: u64, edge: (f32) -> f32) {
+    let dx = W / steps.to_f32()
+    for i in 0..steps {
+        let x = i.to_f32() * dx
+        let a = edge(x)
+        let b = edge(x + dx)
+        if a < H || b < H {
+            cell(mut stage, pt(x, H + 2.0), pt(x, std.num.max<f32>(a, -4.0)), pt(x + dx, std.num.max<f32>(b, -4.0)), pt(x + dx, H + 2.0), ink)
+        }
+    }
+}
+
+/// Fills all above such a line.
+priv fn above(mut stage: bloodshot.Stage, ink: ui.Color, steps: u64, edge: (f32) -> f32) {
+    let dx = W / steps.to_f32()
+    for i in 0..steps {
+        let x = i.to_f32() * dx
+        let a = edge(x)
+        let b = edge(x + dx)
+        if a > 0.0 || b > 0.0 {
+            cell(mut stage, pt(x + dx, -2.0), pt(x + dx, std.num.min<f32>(b, H + 4.0)), pt(x, std.num.min<f32>(a, H + 4.0)), pt(x, -2.0), ink)
+        }
+    }
+}
+
+priv fn swell(x: f32, s: f32) -> f32 {
+    std.f32.sin(x * 0.0165 + s * 6.0) * 15.0 + std.f32.sin(x * 0.031 - s * 8.5) * 7.0
+}
+
+/// How far the blood hangs down at `x` when it runs over the top edge. `u` goes from 0 to 1, and at 1 all is covered.
+priv fn drips(x: f32, u: f32) -> f32 {
+    let deep: f32 = -10.0
+    let n: u64 = 15
+    let pitch = W / n.to_f32()
+    for k in 0..(n + 1) {
+        let at = (k.to_f32() + 0.5 * (chance(k * 7 + 3) - 0.5)) * pitch
+        let half = pitch * (0.36 + 0.22 * chance(k * 11 + 1))
+        let long = u * (H + 60.0) * (0.42 + 0.9 * chance(k * 5 + 2)) + into(u) * H * 0.62
+        let d = ((x - at) / half).abs()
+        if d < 1.0 { deep = std.num.max<f32>(deep, long - half * (1.0 - std.f32.sqrt(1.0 - d * d))) }
+    }
+    std.num.max<f32>(deep, u * 130.0 + into(u) * (H + 40.0) - 12.0)
+}
+
+priv fn bead(y: f32, u: f32) -> f32 { 22.0 + 9.0 * std.f32.sin(y * 0.034 + u * 14.0) + 7.0 * std.f32.sin(y * 0.071 - u * 22.0) }
+
+/// The tool of the house: a squeegee as high as the screen. Behind it all is clean and has the color `clean`.
+/// `u` goes from 0 to 1, and `dir` is 1 to the right and -1 to the left.
+priv fn squeegee(mut stage: bloodshot.Stage, u: f32, dir: f32, clean: ui.Color, wet: ui.Color, tool: ui.Color, grip: ui.Color) {
+    if u <= 0.0 || u >= 1.0 { return }
+    let span = W + 420.0
+    let x = if dir > 0.0 { -60.0 + span * u } else { W + 60.0 - span * u }
+    let behind = if dir > 0.0 { x } else { W - x }
+    if behind > 0.0 {
+        if dir > 0.0 { box(mut stage, 0.0, 0.0, std.num.min<f32>(x, W), H, clean) }
+        else { box(mut stage, std.num.max<f32>(x, 0.0), 0.0, W - std.num.max<f32>(x, 0.0), H, clean) }
+    }
+    // What the blade pushes.
+    let n: u64 = 60
+    let dy = (H + 8.0) / n.to_f32()
+    for i in 0..n {
+        let ya = -4.0 + i.to_f32() * dy
+        cell(mut stage, pt(x, ya), pt(x + dir * bead(ya, u), ya), pt(x + dir * bead(ya + dy, u), ya + dy), pt(x, ya + dy), wet)
+    }
+    let p = Pose { x, y: H * 0.5, sx: dir }
+    slab(mut stage, p, -13.0, -H, 13.0, 2.0 * H, tool)
+    slab(mut stage, p, -40.0, -H * 0.43, 27.0, H * 0.86, grip)
+    slab(mut stage, p, -96.0, -40.0, 58.0, 80.0, grip)
+    slab(mut stage, p, -250.0, -23.0, 170.0, 46.0, tool)
+    oval(mut stage, p, -250.0, 0.0, 34.0, 34.0, grip)
+}
+
+/// Lines of fat type that were shaped one time.
+priv struct Title { lines: Vec<bloodshot.DisplayLine>, size: f32 }
+
+priv fn shape(text: [str], size: f32, face: u8, tracking: f32) -> Vec<bloodshot.DisplayLine> needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    let lines: Vec<bloodshot.DisplayLine> = []
+    for i in 0..text.len {
+        lines.push(bloodshot.DisplayLine.shape(text[i], bloodshot.DisplayFace { slot: face, size_pt: size, tracking_em: tracking })?)
+    }
+    lines
+}
+
+/// The size is the largest one, up to `most`, at which the longest line fits into `room`.
+priv fn title(text: [str], most: f32, room: f32) -> Title needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    let first = shape(text, most, FAT, -0.012)?
+    let widest: f32 = 0.0
+    for i in 0..first.len() { widest = std.num.max<f32>(widest, first[i].width_pt) }
+    if widest <= room { return Title { lines: move first, size: most } }
+    let size = most * room / widest
+    Title { lines: shape(text, size, FAT, -0.012)?, size }
+}
+
+priv fn code_line(text: str, size: f32) -> Title needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    Title { lines: shape([text.clone()], size, MONO, -0.02)?, size }
+}
+
+/// Stamps the line `i`. It starts at second `from`, and is at rest 0.42 s later.
+priv fn stamp(t: Title, mut stage: bloodshot.Stage, i: u64, x: f32, y: f32, align: f32, ink: ui.Color, s: f32, from: f32) {
+    if s < from { return }
+    t.lines[i].draw_with(mut stage, bloodshot.DisplaySpot { x, y, align, ink }) { g, n =>
+        let gap = std.num.min<f32>(0.016, 0.16 / (n + 1).to_f32())
+        let u = ramp(s, from + g.to_f32() * gap, 0.26)
+        let k = land(u)
+        bloodshot.GlyphPose { dy: (1.0 - k) * t.size * 0.62, sx: mix(0.7, 1.0, k), sy: mix(0.25, 1.0, k), alpha: if u > 0.0 { 1.0 } else { 0.0 } }
+    }
+}
+
+/// The offset second ink that a poster has when its screens do not line up.
+priv fn misprint(mut stage: bloodshot.Stage, ink: ui.Color, dx: f32, dy: f32) {
+    stage.layer_effect(bloodshot.gpu.LayerEffect.drop_shadow(bloodshot.gpu.DropShadow {
+        radius_px: 0.0, spread_px: 0.0, dx_px: dx, dy_px: dy, tint: ink
+    }))
+}

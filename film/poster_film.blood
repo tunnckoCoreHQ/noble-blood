@@ -1,0 +1,461 @@
+/// noble-blood, the poster. 24 bars at 108 beats a minute, and every scene ends with a wipe on the beat.
+/// The README beside it says how to build it.
+namespace bloodshot.poster_film
+
+// Where each scene starts, in beats.
+priv const WHAT: f64 = 8.0
+priv const SPEED: f64 = 16.0
+priv const SPEED_TWO: f64 = 24.0
+priv const FAMILY: f64 = 32.0
+priv const TEA: f64 = 40.0
+priv const FORGET: f64 = 48.0
+priv const REFUSED: f64 = 56.0
+priv const PROOF: f64 = 64.0
+priv const PICK: f64 = 72.0
+priv const PICK_PURE: f64 = 78.0
+priv const CLOSE: f64 = 84.0
+priv const END: f64 = 96.0
+
+pub struct Rig {
+    priv runs: Title
+    priv what: Title
+    priv speed: Title
+    priv speed_of: Title
+    priv speed_how: Title
+    priv speed_two: Title
+    priv speed_two_of: Title
+    priv speed_two_how: Title
+    priv family: Title
+    priv tea: Title
+    priv forget: Title
+    priv refused: Title
+    priv count: Title
+    priv right: Title
+    priv pick: Title
+    priv provide_open: Title
+    priv awslc: Title
+    priv pure: Title
+    priv provide_close: Title
+    priv name: Title
+    priv address: Title
+    priv note: Title
+}
+
+priv fn rig() -> Rig needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    let mono: f32 = 53.0
+    Rig {
+        // The holes in the words are where the drops land.
+        runs: title(["Noble blood", "runs red."], 190.0, 850.0)?
+        what: title(["The crypto library", "written in Blood."], 130.0, 850.0)?
+        speed: title(["4.7 GB/s"], 236.0, 852.0)?
+        speed_of: title(["AES-256-GCM"], 100.0, 850.0)?
+        speed_how: title(["one laptop core, with AWS-LC"], 45.0, 660.0)?
+        speed_two: title(["68,000"], 236.0, 852.0)?
+        speed_two_of: title(["signatures a second"], 100.0, 850.0)?
+        speed_two_how: title(["Ed25519, one laptop core, AWS-LC"], 45.0, 660.0)?
+        family: title(["SHA-2 to post-quantum.", "Meet the family."], 110.0, 870.0)?
+        tea: title(["Secrets", "do not stay", "for tea."], 120.0, 512.0)?
+        forget: title(["Forget to", "wipe a key?"], 128.0, 610.0)?
+        refused: title(["It does", "not compile."], 170.0, 850.0)?
+        count: title(["33,996"], 190.0, 520.0)?
+        right: title(["test vectors.", "All correct."], 84.0, 520.0)?
+        pick: title(["Pick your blood type."], 110.0, 850.0)?
+        provide_open: code_line("provide {", mono)?
+        awslc: code_line("noble_blood.awslc.AwsLc", mono)?
+        pure: code_line("noble_blood.core.PureBlood", mono)?
+        provide_close: code_line("}", mono)?
+        name: title(["noble-blood"], 170.0, 850.0)?
+        address: title(["noble-blood.wgw.lol"], 56.0, 850.0)?
+        note: title(["Pre-alpha. Not audited."], 27.0, 850.0)?
+    }
+}
+
+/// Draws the ground and the pictures, then `words` above them with a second ink.
+priv fn words(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, second: ui.Color, draw: (mut bloodshot.Stage) -> ()) {
+    stage.layer_end(v)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+    draw(mut stage)
+    misprint(mut stage, second, 7.0, 7.0)
+    stage.layer_end(v)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+}
+
+/// 0. A drop falls, and its blood fills the four holes of the line.
+priv fn opening(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, 0.0)
+    let hit: f32 = 0.5556
+    paint(mut stage, PAPER)
+    // The place where the first drop lands: the o of "blood".
+    let y = 262.0
+    let line = r.runs.lines[0]
+    let left = W * 0.5 - line.width_pt * 0.5
+    let fall = ramp(s, -0.12, hit + 0.12)
+    let x = left + line.cluster_mid_x(8)
+    if s < hit {
+        let at = mix(-190.0, y - 50.0, fall * fall)
+        drop(mut stage, Pose { x, y: at, sx: 1.0 - 0.18 * fall, sy: 1.0 + 0.42 * fall }, 74.0, RED)
+    } else {
+        splat(mut stage, x, y - 48.0, 215.0 * out(ramp(s, hit, 0.16)), 5, RED)
+    }
+    words(mut stage, v, RED) { mut stage =>
+        stamp(r.runs, mut stage, 0, W * 0.5, y, 0.5, INK, s, hit)
+        stamp(r.runs, mut stage, 1, W * 0.5, y + r.runs.size * 0.98, 0.5, INK, s, hit + 0.12)
+    }
+    let gone = ramp(s, 3.95, 0.49)
+    if gone > 0.0 { splat(mut stage, x, y - 48.0, 215.0 + 2100.0 * into(gone), 5, RED) }
+}
+
+/// 1. What it is.
+priv fn what(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, WHAT)
+    paint(mut stage, RED)
+    let k = land(ramp(s, 0.05, 0.34))
+    let nod = pulse(t)
+    royal(mut stage, Pose { x: W * 0.5, y: 172.0 + (1.0 - k) * 420.0, sx: 1.0 + 0.035 * nod, sy: 1.0 - 0.05 * nod }, 122.0, .Monocle, PAPER, INK, INK)
+    words(mut stage, v, INK) { mut stage =>
+        stamp(r.what, mut stage, 0, W * 0.5, 390.0, 0.5, PAPER, s, 0.0)
+        stamp(r.what, mut stage, 1, W * 0.5, 390.0 + r.what.size * 1.02, 0.5, PAPER, s, 0.14)
+    }
+    squeegee(mut stage, ramp(s, 3.78, 0.86), 1.0, PAPER, DEEP, INK, RED)
+}
+
+/// 2 and 3. A number, and a bar of blood that shoots across.
+priv fn fast(r: Rig, big: Title, of: Title, how: Title, start: f64, dark: bool, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, start)
+    paint(mut stage, if dark { INK } else { PAPER })
+    let tip = mix(-240.0, 800.0, out(ramp(s, 0.0, 0.5)))
+    let y: f32 = 456.0
+    let shake = 2.0 * std.f32.sin(s * 47.0)
+    // Streaks of speed over and under the bar.
+    for i in 0..6 {
+        let run = (s * (1.5 + chance(i * 9 + 2)) + chance(i + 40)) % 1.0
+        let long = 60.0 + 130.0 * chance(i * 5)
+        let row = if i % 2 == 0 { y - 72.0 - 5.0 * i.to_f32() } else { y + 62.0 + 5.0 * i.to_f32() }
+        if s > 0.4 { box(mut stage, mix(W, -200.0, run), row, long, 6.0, RED) }
+    }
+    box(mut stage, -10.0, y - 52.0, tip + 10.0, 104.0, RED)
+    let head = Pose { x: tip, y: y - 8.0 + shake }
+    oval(mut stage, head, 0.0, 0.0, 84.0, 76.0, RED)
+    small_crown(mut stage, Pose { x: tip + 14.0, y: y - 74.0 + shake, rot: 0.13 }, 78.0, if dark { PAPER } else { INK }, RED)
+    for side in [0.0f32, 1.0f32] {
+        oval(mut stage, head, 2.0 + 48.0 * side, -8.0, 9.0, 12.0, PAPER)
+        ring(mut stage, head, 2.0 + 48.0 * side, -8.0, 22.0, 22.0, 5.0, 0.0, 1.0, PAPER)
+    }
+    slab(mut stage, head, 20.0, -10.0, 12.0, 5.0, PAPER)
+    slab(mut stage, head, 14.0, 30.0, 26.0, 6.0, PAPER)
+    words(mut stage, v, if dark { DEEP } else { RED }) { mut stage =>
+        let ink = if dark { PAPER } else { INK }
+        stamp(big, mut stage, 0, 50.0, 202.0, 0.0, ink, s, 0.08)
+        stamp(of, mut stage, 0, 54.0, 304.0, 0.0, ink, s, 0.24)
+    }
+    stamp(how, mut stage, 0, 40.0, y + 14.0, 0.0, PAPER, s, 0.42)
+}
+
+/// 4. The whole family sits for its portrait.
+priv fn family(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, FAMILY)
+    paint(mut stage, RED)
+    let moods: [Mood; 5] = [.Child, .Calm, .Monocle, .Queen, .Bored]
+    let sizes: [f32; 5] = [74.0, 106.0, 128.0, 110.0, 82.0]
+    let places: [f32; 5] = [150.0, 300.0, 480.0, 662.0, 812.0]
+    let b = t.to_f64() / 1.0e9 * BPM / 60.0
+    for i in [0u64, 4, 1, 3, 2] {
+        let k = land(ramp(s, 0.1 + i.to_f32() * 0.07, 0.34))
+        // They nod on the beat, each in its own direction.
+        let sway = (std.f64.sin(b * std.f64.PI).to_f32()) * 0.06 * (if i % 2 == 0 { 1.0 } else { -1.0 })
+        let nod = pulse(t)
+        let foot: f32 = 556.0
+        royal(mut stage, Pose { x: places[i], y: foot - sizes[i] * 0.86 + (1.0 - k) * 330.0, rot: sway, sx: 1.0 + 0.03 * nod, sy: 1.0 - 0.05 * nod }, sizes[i], moods[i], if i % 2 == 0 { PAPER } else { INK }, if i % 2 == 0 { INK } else { PAPER }, if i % 2 == 0 { INK } else { PAPER })
+    }
+    words(mut stage, v, INK) { mut stage =>
+        stamp(r.family, mut stage, 0, W * 0.5, 118.0, 0.5, PAPER, s, 0.0)
+        stamp(r.family, mut stage, 1, W * 0.5, 118.0 + r.family.size * 1.05, 0.5, PAPER, s, 0.16)
+    }
+    let u = ramp(s, 3.9, 0.544)
+    if u > 0.0 { above(mut stage, PAPER, 96) { x => mix(-40.0, H + 40.0, both(u)) + swell(x, s) } }
+}
+
+/// A cup with its saucer. `level` is how full it is.
+priv fn cup(mut stage: bloodshot.Stage, p: Pose, t: u64) {
+    let s = t.to_f32() / 1.0e9
+    oval(mut stage, p, 0.0, 128.0, 190.0, 26.0, INK)
+    oval(mut stage, p, 0.0, 120.0, 172.0, 19.0, PAPER)
+    ring(mut stage, p, 138.0, 6.0, 62.0, 58.0, 20.0, 0.0, 1.0, INK)
+    let n: u64 = 26
+    let old_l = p.at(-140.0, -70.0)
+    let old_r = p.at(140.0, -70.0)
+    for i in 1..(n + 1) {
+        let u = i.to_f32() / n.to_f32()
+        let half = 140.0 * std.f32.sqrt(1.0 - std.f32.pow(u, 2.6) * 0.86)
+        let l = p.at(-half, -70.0 + 190.0 * u)
+        let r = p.at(half, -70.0 + 190.0 * u)
+        cell(mut stage, old_r, old_l, l, r, INK)
+        old_l = l
+        old_r = r
+    }
+    oval(mut stage, p, 0.0, -70.0, 140.0, 30.0, INK)
+    oval(mut stage, p, 0.0, -70.0, 127.0, 22.0, PAPER)
+    oval(mut stage, p, 0.0, -66.0 + 1.5 * std.f32.sin(s * 5.0), 114.0, 16.0, RED)
+}
+
+/// 5. A secret sits in a cup of tea, and does not stay.
+priv fn tea(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, TEA)
+    paint(mut stage, PAPER)
+    let k = land(ramp(s, 0.05, 0.36))
+    let nod = pulse(t)
+    let x: f32 = 742.0
+    let y = 330.0 + (1.0 - k) * 360.0
+    // The guest looks out of the cup, and ducks on the last beats.
+    let duck = into(ramp(s, 3.2, 0.25)) * 190.0
+    royal(mut stage, Pose { x, y: y - 128.0 + duck + 5.0 * nod, rot: 0.03 * std.f32.sin(s * 5.65) }, 112.0, .Calm, RED, PAPER, INK)
+    cup(mut stage, Pose { x, y, sy: 1.0 - 0.02 * nod }, t)
+    words(mut stage, v, RED) { mut stage =>
+        for i in 0..3 { stamp(r.tea, mut stage, i, 54.0, 172.0 + i.to_f32() * r.tea.size * 1.12, 0.0, INK, s, 0.0 + i.to_f32() * 0.11) }
+    }
+    squeegee(mut stage, ramp(s, 3.78, 0.86), -1.0, PAPER, RED, INK, RED)
+}
+
+/// The key to the crown. Its middle is at (0, 0).
+priv fn key(mut stage: bloodshot.Stage, p: Pose, ink: ui.Color, ground: ui.Color) {
+    slab(mut stage, p, -20.0, -40.0, 40.0, 250.0, ink)
+    slab(mut stage, p, 10.0, 126.0, 74.0, 32.0, ink)
+    slab(mut stage, p, 10.0, 178.0, 56.0, 32.0, ink)
+    slab(mut stage, p, -36.0, -34.0, 72.0, 18.0, ink)
+    oval(mut stage, p, 0.0, -102.0, 78.0, 74.0, ink)
+    drop(mut stage, Pose { x: p.at(0.0, -106.0).x, y: p.at(0.0, -106.0).y, rot: p.rot, s: p.s }, 42.0, ground)
+    let top = p.at(0.0, -164.0)
+    small_crown(mut stage, Pose { x: top.x, y: top.y, rot: p.rot, s: p.s }, 92.0, ink, ground)
+}
+
+/// 6. The question. Blood runs over the top edge until it covers all.
+priv fn forget(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, FORGET)
+    paint(mut stage, PAPER)
+    let k = land(ramp(s, 0.05, 0.36))
+    key(mut stage, Pose { x: 800.0, y: 300.0 + (1.0 - k) * 420.0, rot: 0.30 + 0.05 * std.f32.sin(s * 5.65) }, RED, PAPER)
+    words(mut stage, v, RED) { mut stage =>
+        for i in 0..2 { stamp(r.forget, mut stage, i, 54.0, 268.0 + i.to_f32() * r.forget.size * 1.08, 0.0, INK, s, i.to_f32() * 0.12) }
+    }
+    let u = ramp(s, 2.9, 1.5)
+    if u > 0.0 { above(mut stage, RED, 300) { x => drips(x, u * u * 0.999 + 0.001) } }
+}
+
+/// 7. The answer.
+priv fn refused(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, REFUSED)
+    paint(mut stage, RED)
+    let hit = out(ramp(s, 0.0, 0.16))
+    splat(mut stage, 540.0, 262.0, 820.0 * hit, 9, INK)
+    let nod = pulse(t)
+    let k = land(ramp(s, 0.3, 0.3))
+    royal(mut stage, Pose { x: 838.0, y: 446.0 + (1.0 - k) * 300.0, sx: 1.0 + 0.03 * nod, sy: 1.0 - 0.05 * nod }, 92.0, .Bored, PAPER, INK, RED)
+    words(mut stage, v, RED) { mut stage =>
+        let slam = 1.0 + 0.7 * (1.0 - out(ramp(s, 0.0, 0.14)))
+        for i in 0..2 {
+            r.refused.lines[i].draw_with(mut stage, bloodshot.DisplaySpot { x: 54.0, y: 186.0 + i.to_f32() * r.refused.size * 1.02, align: 0.0, ink: PAPER }) { _, _ =>
+                bloodshot.GlyphPose { zoom: slam }
+            }
+        }
+    }
+}
+
+/// How much ink the crown has at a place, for the dots of the print.
+priv fn outline(u: f32) -> f32 {
+    let points: [f32; 9] = [70.0, 215.0, 45.0, 200.0, 0.0, 200.0, 45.0, 215.0, 70.0]
+    let position = ui.clamp01(u) * 8.0
+    let index = std.num.min(std.f32.floor(position).to_u64(), 7)
+    1.0 - (points[index] + (points[index + 1] - points[index]) * (position - index.to_f32())) / 320.0
+}
+
+/// A screen of dots that grow until they cover all.
+priv fn dots(mut v: ui.View<bloodshot.PreviewMsg>, key: str, ink: ui.Color, size: (f32, f32) -> f32) {
+    let pitch: f32 = 24.0
+    for j in 0..24 {
+        for i in 0..42 {
+            let x = (i.to_f32() + (if j % 2 == 0 { 0.0 } else { 0.5 })) * pitch - 6.0
+            let y = j.to_f32() * pitch - 4.0
+            let r = size(x, y)
+            if r > 0.3 {
+                let _ = bloodshot.draw_panel(mut v, "$key$i-$j", ui.Rect.new(x - r, y - r, 2.0 * r, 2.0 * r), bloodshot.PanelSpec { fill: ink, radius: r })
+            }
+        }
+    }
+}
+
+/// 8. The proof. The crown is a print of dots.
+priv fn proof(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, PROOF)
+    paint(mut stage, PAPER)
+    stage.layer_end(v)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+    let pitch: f32 = 15.0
+    let nod = pulse(t)
+    for j in 0..26 {
+        for i in 0..24 {
+            let x = 588.0 + (i.to_f32() + (if j % 2 == 0 { 0.0 } else { 0.5 })) * pitch
+            let y = 98.0 + j.to_f32() * pitch * 0.9
+            let u = (x - 582.0) / 336.0
+            let top = 440.0 - 335.0 * outline(u)
+            if y > top && u >= 0.0 && u <= 1.0 {
+                let k = land(ramp(s, 0.1 + 0.5 * (440.0 - y) / 340.0 + 0.1 * chance(i * 31 + j), 0.25))
+                let size = pitch * (0.24 + 0.30 * ui.clamp01((y - top) / 200.0)) * (1.0 + 0.12 * nod) * k
+                if size > 0.2 {
+                    let _ = bloodshot.draw_panel(mut v, "crown$i-$j", ui.Rect.new(x - size, y - size, 2.0 * size, 2.0 * size), bloodshot.PanelSpec { fill: RED, radius: size })
+                }
+            }
+        }
+    }
+    words(mut stage, v, RED) { mut stage =>
+        stamp(r.count, mut stage, 0, 54.0, 234.0, 0.0, INK, s, 0.0)
+        stamp(r.right, mut stage, 0, 58.0, 336.0, 0.0, INK, s, 0.16)
+        stamp(r.right, mut stage, 1, 58.0, 336.0 + r.right.size * 1.1, 0.0, INK, s, 0.26)
+    }
+    let gone = ramp(s, 4.0, 0.444)
+    if gone > 0.0 { splat(mut stage, 480.0, 270.0, 1900.0 * into(gone), 3, INK) }
+}
+
+/// 9. One line picks what runs underneath.
+priv fn pick(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, PICK)
+    let later = since(t, PICK_PURE)
+    paint(mut stage, INK)
+    let x: f32 = 54.0
+    let y: f32 = 284.0
+    let step: f32 = 94.0
+    // A bar of blood carries the line that you change.
+    box(mut stage, 0.0, y + step - 58.0, W * out(ramp(s, 0.35, 0.35)), 82.0, RED)
+    if later > -0.18 {
+        let u = ramp(later, -0.18, 0.36)
+        box(mut stage, 0.0, y + step - 58.0, W * both(u), 82.0, PAPER)
+    }
+    words(mut stage, v, RED) { mut stage =>
+        stamp(r.pick, mut stage, 0, x, 128.0, 0.0, PAPER, s, 0.0)
+    }
+    stamp(r.provide_open, mut stage, 0, x, y, 0.0, PAPER, s, 0.2)
+    if later < -0.05 { stamp(r.awslc, mut stage, 0, x + 36.0, y + step, 0.0, PAPER, s, 0.4) }
+    stamp(r.pure, mut stage, 0, x + 36.0, y + step, 0.0, RED, later, 0.0)
+    stamp(r.provide_close, mut stage, 0, x, y + 2.0 * step, 0.0, PAPER, s, 0.5)
+    squeegee(mut stage, ramp(s, 5.95, 0.92), 1.0, PAPER, RED, INK, RED)
+}
+
+/// 10. The blood stands up, and is the crown.
+priv fn close(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let s = since(t, CLOSE)
+    paint(mut stage, PAPER)
+    let bars: u64 = 57
+    let wide: f32 = 560.0
+    let foot: f32 = 268.0
+    let bar = wide / bars.to_f32() * 0.70
+    let pitch = (wide - bar) / (bars - 1).to_f32()
+    let nod = pulse(t)
+    for i in 0..bars {
+        let far = ((i.to_f32() - 28.0) / 28.0).abs()
+        let k = land(ramp(s, 0.02 + far * 0.35, 0.4))
+        let left = i.to_f32() * pitch
+        let h = 214.0 * outline((left + bar * 0.5) / wide) * k * (1.0 + 0.03 * nod * std.f32.sin(i.to_f32() * 1.9))
+        box(mut stage, W * 0.5 - wide * 0.5 + left, foot - h, bar, h, RED)
+    }
+    words(mut stage, v, RED) { mut stage =>
+        stamp(r.name, mut stage, 0, W * 0.5, 402.0, 0.5, INK, s, 0.3)
+    }
+    stamp(r.address, mut stage, 0, W * 0.5, 470.0, 0.5, RED, s, 0.6)
+    stamp(r.note, mut stage, 0, W * 0.5, 514.0, 0.5, INK, s, 0.8)
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+            if t < beat(WHAT) { opening(r, t, mut stage, mut v) }
+            else if t < beat(SPEED) { what(r, t, mut stage, mut v) }
+            else if t < beat(SPEED_TWO) {
+                fast(r, r.speed, r.speed_of, r.speed_how, SPEED, false, t, mut stage, mut v)
+                // Five bars shoot across and leave black.
+                for i in 0..5 {
+                    let u = ramp(since(t, SPEED), 3.92 + 0.07 * chance(i * 3 + 1), 0.40)
+                    box(mut stage, 0.0, i.to_f32() * 108.0, W * into(u), 109.0, INK)
+                }
+            }
+            else if t < beat(FAMILY) {
+                fast(r, r.speed_two, r.speed_two_of, r.speed_two_how, SPEED_TWO, true, t, mut stage, mut v)
+                let s = since(t, SPEED_TWO)
+                let u = ramp(s, 3.8, 0.644)
+                if u > 0.0 { below(mut stage, RED, 96) { x => mix(H + 40.0, -40.0, both(u)) + swell(x, s) } }
+            }
+            else if t < beat(TEA) { family(r, t, mut stage, mut v) }
+            else if t < beat(FORGET) { tea(r, t, mut stage, mut v) }
+            else if t < beat(REFUSED) { forget(r, t, mut stage, mut v) }
+            else if t < beat(PROOF) {
+                refused(r, t, mut stage, mut v)
+                let s = since(t, REFUSED)
+                if s > 3.85 {
+                    stage.layer_end(v)
+                    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                    dots(mut v, "wipe", PAPER) { x, _ => 17.5 * out(ramp(s, 3.85 + 0.30 * x / W, 0.28)) }
+                }
+            }
+            else if t < beat(PICK) { proof(r, t, mut stage, mut v) }
+            else if t < beat(CLOSE) { pick(r, t, mut stage, mut v) }
+            else { close(r, t, mut stage, mut v) }
+            stage.layer_end(v)
+            // The tooth of the paper. It changes 6 times a second, as in a film of prints.
+            stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+            stage.image(1u32 + ((sample.frame / 10) % 3).to_u32(), ui.Rect.new(0.0, 0.0, W, H), 1.0)
+            stage.layer_end(v)
+        }
+    }
+}
+
+priv fn film(assets: str, wav: Option<str>) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let fonts: Vec<bloodshot.FontSpec> = []
+    for (slot, path) in [(FAT, "$assets/fonts/Caprasimo-Regular.ttf"), (MONO, "$assets/fonts/SpaceMono-Bold.ttf")] {
+        if !bloodshot.register_font_file(path, slot) { fail bloodshot.Error { kind: .Host, detail: "cannot read the font $path" } }
+        fonts.push(bloodshot.FontSpec { slot, spec: path.clone() })
+    }
+    let seq = bloodshot.Seq.new()
+    let cuts: Vec<u64> = []
+    for (name, at) in [("Open", 0.0f64), ("What", WHAT), ("Speed", SPEED), ("Speed two", SPEED_TWO), ("Family", FAMILY), ("Tea", TEA), ("Forget", FORGET), ("Refused", REFUSED), ("Proof", PROOF), ("Pick", PICK), ("Pure", PICK_PURE), ("Crown", CLOSE)] {
+        seq.seek(beat(at))
+        let _ = seq.beat(name)
+        if at > 0.0 && at != PICK_PURE { cuts.push(beat(at)) }
+    }
+    seq.seek(beat(END))
+    let clips: Vec<bloodshot.AudioClip> = match wav {
+        .Some(path) => [bloodshot.AudioClip.single(path)]
+        .None => []
+    }
+    bloodshot.Scene<Rig> {
+        title: "noble-blood", duration_ns: beat(END), rig: rig()?, spec: bloodshot.CanvasSpec.hd1080p60()
+        tl: seq.compile_timeline()?, audio: move clips, fonts: move fonts, cuts: move cuts
+        images: [
+            bloodshot.ImageSpec { slot: 1u32, path: "$assets/tooth-1.png" }
+            bloodshot.ImageSpec { slot: 2u32, path: "$assets/tooth-2.png" }
+            bloodshot.ImageSpec { slot: 3u32, path: "$assets/tooth-3.png" }
+        ]
+        holds: [bloodshot.Span { start_ns: 0, end_ns: beat(END) }]
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let assets = params.text(bloodshot.TextParam { name: "assets", initial: "assets/poster", max_bytes: 1024, help: "The folder with the fonts, the paper and the track" })?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        let wav: Option<str> = if opts.uses_audio() { .Some("$assets/track.wav") } else { .None }
+        bloodshot.run_scene_cli(film(assets, wav)?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("poster-film: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
