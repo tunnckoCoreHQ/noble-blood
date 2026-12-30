@@ -41,6 +41,7 @@ These pages say how to use them:
 - [Curves](docs/guide/curves.md): what the signatures accept and refuse, and how two sides agree on a secret
 - [Post-quantum](docs/guide/post-quantum.md): how to send a secret to a public key, and how to sign
 - [Hashes](docs/guide/hashes.md): how to use the hashes, HMAC, and HKDF
+- [Speed](docs/guide/speed.md): the numbers for each algorithm, and where noble-blood is slower
 
 ## Test vectors
 
@@ -78,6 +79,26 @@ nix develop -c bash tools/vectors.sh
 ```
 
 CI also checks each change for timing leaks with Valgrind, and searches the memory for secrets that a call leaves behind. The page [Test vectors](docs/guide/vectors.md) says what is left out and why. Right results are no audit.
+
+## Speed
+
+One core of an AMD Ryzen 5 5625U, a laptop processor. The noble libraries are JavaScript in Node, and noble-blood is native code:
+
+| | AWS-LC | Pure Blood | noble (JavaScript) |
+| --- | ---: | ---: | ---: |
+| AES-256-GCM, 1 MB | 4,710 MB/s | 4,079 MB/s | 127 MB/s |
+| SHA-256, 1 MB | 2,094 MB/s | 2,101 MB/s | 214 MB/s |
+| Ed25519, sign | 68,030/s | 57,226/s | 2,074/s |
+| Ed25519, verify | 15,462/s | 30,412/s | 923/s |
+| ECDSA over P-256, sign | 1,856/s | 1,871/s | 2,624/s |
+| ML-KEM-768, encapsulate | 87,168/s | 11,316/s | 13,180/s |
+| ML-DSA-65, sign | 678/s | 680/s | 1,521/s |
+
+The page [Speed](docs/guide/speed.md) has all of them, how they are measured, and why some are slower. This command measures them on your machine:
+
+```sh
+nix develop -c bash bench/run.sh
+```
 
 ## Work on it
 

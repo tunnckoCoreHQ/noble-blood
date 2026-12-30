@@ -1,0 +1,10 @@
+/// A small program whose size, start and memory `bench/run.sh` measures. It is no member of the workspace.
+Package {
+    name: "small_pure"
+    src: "."
+    caps: [.Stdio]
+    deps: [
+        Dep { name: "noble_blood.core", caps: [] },
+        Dep { name: "noble_blood.curves", caps: [] },
+    ]
+}

@@ -29,4 +29,5 @@ noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, sig
 - [Post-quantum](guide/post-quantum.md): X-Wing and ML-KEM, how to agree on a secret, what a forged ciphertext gives, and signatures with ML-DSA and SLH-DSA
 - [Hashes](guide/hashes.md): the hashes, HMAC with its check, and HKDF
 - [Test vectors](guide/vectors.md): the published vectors that noble-blood passes, and how to run them
+- [Speed](guide/speed.md): how fast each algorithm is with AWS-LC and in pure Blood, and how to measure it
 - [Glossary](reference/glossary.md): the terms, one meaning each
