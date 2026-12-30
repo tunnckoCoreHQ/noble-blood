@@ -24,8 +24,7 @@ const checksum = (bytes) => `sha512-${createHash("sha512").update(bytes).digest(
 const pathOf = (pin) => join(cache, Buffer.from(pin.replace("sha512-", ""), "base64").toString("hex"));
 
 // The path of a file in the cache. It is downloaded only when it is not there with the right checksum.
-export async function download(url) {
-  const pin = pins[url];
+export async function download(url, pin = pins[url]) {
   if (!pin && !update) {
     throw new Error(`${url} has no checksum in pins.json, and \`--update\` adds it`);
   }

@@ -182,6 +182,16 @@ A new algorithm gets a case in `call` of `main.blood`, its sources in `sources.m
 
 Then `bash tools/vectors.sh --update` writes `expected.json`, adds the checksums of new URLs to `pins.json`, removes those of URLs that are gone, and prints the rows that the README and the page need. Read the difference of both files before you commit it. The option never writes while a vector fails, and never replaces a checksum that is there.
 
+## The benchmark
+
+The script [[bench/run.sh]] measures the public API in a release build with AWS-LC and in pure Blood, and the noble libraries in Node. The page [[docs/guide/speed.md]] says for users what it measures and how, and has the numbers of one run.
+
+- **It is no check.** A machine of CI has other work at the same time, and a number has no right value to compare with. So nothing runs it, and a person who changes the speed runs it and updates the page.
+- **Both sides make the same calls.** [[bench/calls/main.blood]] and [[bench/calls.mjs]] have the same inputs and the same loop. Each run gives the hash of its first result, and the script stops when two of them differ.
+- **Each case is a process of its own,** so the compiler of Node sees only one algorithm, as in a program that uses one.
+- **The rounds go around all cases,** and the order of the three changes. So a slower minute of the machine meets all of them.
+- **ML-DSA signs a fixed set of messages,** because the number of tries depends on the message. The set is from CCTV, and the script pins its checksum. It is downloaded and not in the repo, because CCTV names no license.
+
 ## Workflows
 
 Seven workflows run on Depot CI. Each lists only its own jobs, and a check is named `<workflow> / <job>`.

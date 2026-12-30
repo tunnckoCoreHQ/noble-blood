@@ -1,0 +1,171 @@
+/// Measures one call of the public API for the script `bench/run.sh`. The arguments are the implementation, the
+/// case, and the milliseconds to warm up and to measure. The input is one message on each line, for ML-DSA.
+///
+/// The output is the nanoseconds of the measurement, the number of calls in it, and the hash of the first result.
+/// The file `calls.mjs` makes the same calls with the noble libraries, and gives the same hash.
+// @lat: [[development#The benchmark]]
+namespace bench_calls
+
+priv fn filled(len: u64, value: u8) -> Vec<u8> { Vec.filled(len, value) }
+
+/// Runs `call` with 0, 1, 2 and so on. It reads the clock only after `step` calls, and `step` grows
+/// until that takes a millisecond. So `step` stays a multiple of `cycle`, the number of different inputs.
+priv fn measure(cycle: u64, warm_up: u64, time: u64, call: u64 -> Vec<u8> fails E) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { E } {
+    let first = call(0)?
+    let step = cycle
+    let warm = std.time.Timer.start()
+    while warm.elapsed_ns() < warm_up * 1000000 {
+        let batch = std.time.Timer.start()
+        run(step, call)?
+        if batch.elapsed_ns() < 1000000 { step = step * 2 }
+    }
+
+    let calls = 0u64
+    let elapsed = 0u64
+    let timer = std.time.Timer.start()
+    while elapsed < time * 1000000 {
+        run(step, call)?
+        calls = calls + step
+        elapsed = timer.elapsed_ns()
+    }
+    let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(first.view_of())
+    "$elapsed $calls ${std.text.to_hex(digest)}"
+}
+
+priv fn run(step: u64, call: u64 -> Vec<u8> fails E) needs { noble_blood.core.Crypto } fails { E } {
+    let i = 0u64
+    while i < step {
+        let result = call(i)?
+        result[0].black_box()
+        i = i + 1
+    }
+}
+
+priv struct Plan { warm_up: u64, time: u64, messages: Vec<Vec<u8>> }
+
+priv fn measure_hash<H: noble_blood.core.Hash + std.Storable>(plan: Plan, len: u64) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let data = filled(len, 1)
+    measure(1, plan.warm_up, plan.time, { _ => noble_blood.core.hash<H>(data.view_of()) })
+}
+
+priv fn measure_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(plan: Plan, len: u64) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = filled(32, 7)
+    let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let data = filled(len, 1)
+    let nonce = filled(12, 2)
+    measure(1, plan.warm_up, plan.time, { _ => noble_blood.core.encrypt(key, nonce.view_of(), [], data.view_of())? })?
+}
+
+/// One byte for true, because a measured call gives bytes.
+priv fn truth(value: bool) -> Vec<u8> { filled(1, if value { 1u8 } else { 0u8 }) }
+
+priv fn measure_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(plan: Plan, what: str, key_byte: u8, count: u64) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = filled(noble_blood.core.Keyed.secret_key_len<S>(), key_byte)
+    let key = noble_blood.core.SecretKey.from_mut<S>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let messages = plan.messages
+    if what == "sign" {
+        return measure(count, plan.warm_up, plan.time, { i => noble_blood.core.sign(key, messages[i % count].view_of())? })?
+    }
+    let public = noble_blood.core.public_key(key)
+    let signature = noble_blood.core.sign(key, messages[0].view_of())?
+    measure(1, plan.warm_up, plan.time, { _ => truth(noble_blood.core.verify<S>(public.view_of(), messages[0].view_of(), signature.view_of())) })
+}
+
+priv fn measure_recovery(plan: Plan) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = filled(32, 7)
+    let key = noble_blood.core.SecretKey.from_mut<noble_blood.curves.Secp256k1EcdsaDigest>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let digest = filled(32, 1)
+    let made = noble_blood.curves.Secp256k1EcdsaDigest.sign_recoverable(key, digest.view_of())?
+    measure(1, plan.warm_up, plan.time, { _ =>
+        match noble_blood.curves.Secp256k1EcdsaDigest.recover_public_key(digest.view_of(), made.signature, made.recovery_number) {
+            .Some(public) => public.to_vec(),
+            .None => truth(false),
+        }
+    })
+}
+
+priv fn measure_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(plan: Plan) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = filled(32, 7)
+    let key = noble_blood.core.SecretKey.from_mut<A>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let other_secret = filled(32, 9)
+    let other = noble_blood.core.SecretKey.from_mut<A>(mut other_secret.view_of_mut())?
+    defer other.wipe()
+    let public = noble_blood.core.agreement_public_key(other)
+    measure(1, plan.warm_up, plan.time, { _ =>
+        let shared = noble_blood.core.agree(key, public.view_of())?
+        defer shared.wipe()
+        shared.expose_bytes().to_vec()
+    })?
+}
+
+priv fn measure_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(plan: Plan, what: str) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = filled(noble_blood.core.Keyed.secret_key_len<K>(), 7)
+    let key = noble_blood.core.SecretKey.from_mut<K>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let public = noble_blood.core.kem_public_key(key)
+    if what == "encapsulate" {
+        return measure(1, plan.warm_up, plan.time, { _ =>
+            let (sent, shared) = noble_blood.core.encapsulate<K>(public.view_of(), { n => filled(n, 9) })?
+            defer shared.wipe()
+            sent
+        })?
+    }
+    let (ciphertext, shared) = noble_blood.core.encapsulate<K>(public.view_of(), { n => filled(n, 9) })?
+    defer shared.wipe()
+    measure(1, plan.warm_up, plan.time, { _ =>
+        let opened = noble_blood.core.decapsulate(key, ciphertext.view_of())?
+        defer opened.wipe()
+        opened.expose_bytes().to_vec()
+    })?
+}
+
+priv fn measure_case(plan: Plan, algorithm: str, what: str) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
+    let len = try { std.num.parse_u64(what)? } catch { _ => 0u64 }
+    match algorithm {
+        "SHA-256" => measure_hash<noble_blood.hashes.Sha256>(plan, len)?,
+        "SHA3-256" => measure_hash<noble_blood.hashes.Sha3_256>(plan, len)?,
+        "HMAC-SHA-256" => {
+            let key = filled(32, 7)
+            let data = filled(len, 1)
+            measure(1, plan.warm_up, plan.time, { _ => noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(key.view_of(), data.view_of()) })
+        },
+        "AES-256-GCM" => measure_cipher<noble_blood.ciphers.Aes256Gcm>(plan, len)?,
+        "ChaCha20-Poly1305" => measure_cipher<noble_blood.ciphers.ChaCha20Poly1305>(plan, len)?,
+        "Ed25519" => measure_signer<noble_blood.curves.Ed25519>(plan, what, 7, 1)?,
+        "ECDSA-P-256" => measure_signer<noble_blood.curves.P256Ecdsa>(plan, what, 7, 1)?,
+        "ECDSA-secp256k1" => measure_signer<noble_blood.curves.Secp256k1Ecdsa>(plan, what, 7, 1)?,
+        "Schnorr" => measure_signer<noble_blood.curves.Secp256k1Schnorr>(plan, what, 7, 1)?,
+        "Recovery" => measure_recovery(plan)?,
+        "X25519" => measure_agreement<noble_blood.curves.X25519>(plan)?,
+        "ML-KEM-768" => measure_kem<noble_blood.pq.MlKem768>(plan, what)?,
+        "X-Wing" => measure_kem<noble_blood.pq.XWing>(plan, what)?,
+        "ML-DSA-65" => measure_signer<noble_blood.pq.MlDsa65>(plan, what, 0, plan.messages.len())?,
+        "SLH-DSA-SHA2-128f" => measure_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128f>>(plan, what, 7, 1)?,
+        _ => fail std.Malformed { at: 0 },
+    }
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, noble_blood.core.Error } {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Clock.Live } {
+        let args = std.os.args()
+        if args.len() != 5 { fail std.Malformed { at: 0 } }
+        let warm_up = try { std.num.parse_u64(args[3])? } catch { _ => fail std.Malformed { at: 3 } }
+        let time = try { std.num.parse_u64(args[4])? } catch { _ => fail std.Malformed { at: 4 } }
+        let messages: Vec<Vec<u8>> = []
+        for line in std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?.trim().lines() {
+            let bytes: [u8] = line
+            messages.push(bytes.to_vec())
+        }
+        let plan = Plan { warm_up, time, messages }
+        let line = match args[0] {
+            "AWS-LC" => provide { noble_blood.awslc.AwsLc } { measure_case(plan, args[1], args[2])? },
+            "pure-Blood" => provide { noble_blood.core.PureBlood } { measure_case(plan, args[1], args[2])? },
+            _ => fail std.Malformed { at: 0 },
+        }
+        std.sys.Stdio.write_out(line)?
+    }
+}

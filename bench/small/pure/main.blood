@@ -1,0 +1,16 @@
+/// Signs a message with Ed25519 and verifies it. Then it waits for the end of its input, so that
+/// `bench/run.mjs` can read its peak memory.
+namespace small_pure
+
+pub fn main() fails { std.sys.IoError, noble_blood.core.Error } {
+    provide { std.sys.SystemStdio, noble_blood.core.PureBlood } {
+        let secret: Vec<u8> = Vec.filled(32, 7u8)
+        let key = noble_blood.core.SecretKey.from_mut<noble_blood.curves.Ed25519>(mut secret.view_of_mut())?
+        defer key.wipe()
+        let public = noble_blood.core.public_key(key)
+        let signature = noble_blood.core.sign(key, "noble blood")?
+        let valid = noble_blood.core.verify<noble_blood.curves.Ed25519>(public.view_of(), "noble blood", signature.view_of())
+        std.sys.Stdio.write_out("$valid")?
+        let _ = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+    }
+}
