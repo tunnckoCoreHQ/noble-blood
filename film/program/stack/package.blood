@@ -1,0 +1,11 @@
+/// A made-up nonce on the stack, for the bytes in the film. It is no member of the workspace of this repo.
+Package {
+    name: "stack"
+    src: "."
+    caps: [.Env, .Stdio]
+    deps: [Dep { name: "noble_blood.core", caps: [] }]
+    ffi: Ffi {
+        symbols: ["stack_*"]
+        linux: Link { c_sources: ["shim.c"], c_flags: ["-O2"] }
+    }
+}

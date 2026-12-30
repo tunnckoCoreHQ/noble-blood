@@ -1,4 +1,4 @@
-/// noble-blood, the film. 40 bars at 100 beats a minute, and every cut is on a beat.
+/// noble-blood, the film. 42 bars at 100 beats a minute, and every cut is on a beat.
 /// `--set tall=true` gives the 1080x1920 cut. The README beside it says how to build it.
 namespace bloodshot.noble_film
 
@@ -31,9 +31,9 @@ priv const PROOF: f64 = 122.0
 priv const PROOF_FULL: f64 = 131.5
 priv const PROOF_RANDOM: f64 = 135.0
 priv const PROOF_TIMING: f64 = 140.0
-priv const CLOSE: f64 = 146.0
-priv const CLOSE_CARD: f64 = 151.0
-priv const END: f64 = 160.0
+priv const CLOSE: f64 = 154.0
+priv const CLOSE_CARD: f64 = 159.0
+priv const END: f64 = 168.0
 
 pub struct Rig {
     priv frame: Frame
@@ -73,21 +73,20 @@ pub fn Rig.digit(r: Rig, mut stage: bloodshot.Stage, c: u8, x: f32, y: f32, ink:
     r.digits[index].draw(mut stage, bloodshot.DisplaySpot { x: x + size * 0.32, y, align: 0.5, ink })
 }
 
-priv fn hex_rows() -> Vec<str> {
-    let digits = "0123456789abcdef"
-    let state: u64 = 2463534242
+/// Real bytes of a stack. `program/stack` left a made-up nonce there, the bytes 64 to 95, and nobody wiped it.
+priv const LEFT: str = "18564f4b47f31fbaf078d21a20e741cf21901629819b62f1eac62ba115dd5c4e78c556639f9f750914d0362dfdf461b277a9d30da1c7da229425e8d1edc6301a05347d878867fef2153d48c96f781aa11db4fb4f84919d633af0407e2b30290f00d0fff7ff7f00000000000000000000f0ecffffff7f00000fe2555555550000e0ecffffff7f000038eeffffff7f0000"
+
+/// The wide cut has rows of 16 bytes from the start, the tall one rows of 8 from byte 24, so both have the nonce in the middle.
+priv fn hex_rows(tall: bool) -> Vec<str> {
+    let across: u64 = if tall { 8 } else { 16 }
+    let from: u64 = if tall { 24 } else { 0 }
     let rows: Vec<str> = []
-    for _ in 0..14 {
+    for y in 0..(if tall { 14u64 } else { 9u64 }) {
         let row = ""
-        for i in 0..16 {
-            state = state ^ (state << 13)
-            state = state ^ (state >> 7)
-            state = state ^ (state << 17)
-            let a = state % 16
-            let b = (state / 16) % 16
-            row.push(digits[a..(a + 1)])
-            row.push(digits[b..(b + 1)])
-            if i < 15 { row.push(" ") }
+        for x in 0..across {
+            let at = (from + y * across + x) * 2
+            row.push(LEFT[at..(at + 2)])
+            if x + 1 < across { row.push(" ") }
         }
         rows.push(move row)
     }
@@ -116,9 +115,9 @@ priv fn rig(tall: bool, track: Option<bloodshot.VideoPlate>, front: Option<blood
         one_api: title(f, ["One API", "for everything."], ["One API", "for", "everything."], 112.0, 88.0)?
         one_line: title(f, ["One line picks what runs underneath."], ["One line picks", "what runs", "underneath."], 45.0, 58.0)?
         random: title(f, ["154,866"], ["154,866"], 100.0, 118.0)?
-        timing: title(f, ["Valgrind checks each change", "for timing leaks."], ["Valgrind checks", "each change for", "timing leaks."], 72.0, 56.0)?
+        timing: title(f, ["Valgrind follows the key."], ["Valgrind", "follows the key."], 66.0, 60.0)?
         name: title(f, ["noble-blood"], ["noble-blood"], 124.0, 80.0)?
-        digits: move digits, bytes: hex_rows()
+        digits: move digits, bytes: hex_rows(tall)
         zeros: ["00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"]
         leaked: scattered(253, 4800), refused: scattered(987, 6000), sparks: scattered(4800, VECTORS)
         runs_once: if tall { Field { x: f.m, y: 370.0, w: 472.0, h: 520.0, cols: 60, rows: 80, gap: 1.0 } }
@@ -156,7 +155,7 @@ impl bloodshot.Painter for Rig {
             }
             stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
                 bloom_threshold: 0.72, bloom_intensity: 0.05, bloom_radius_px: 26.0, vignette: 0.10, grain: 0.010
-            }.with_grain_frame(sample.frame, 5760))
+            }.with_grain_frame(sample.frame, 6048))
         }
     }
 }

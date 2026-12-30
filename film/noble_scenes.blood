@@ -371,7 +371,7 @@ priv fn one_api(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<blood
         let from = last_name(call.kind)
         let label = call.kind[from..call.kind.len]
         code(mut v, mut stage, "s", call.kind[0..from], inner, y + f.pick(58.0, 42.0), size, 1.0, 99)
-        let fit = std.num.min<f32>(big, (f.w - inner - f.pick(40.0, 20.0)) / (label.len.to_f32() * 0.6))
+        let fit = std.num.min<f32>(big, (f.w - inner - f.pick(f.m, 30.0)) / (label.len.to_f32() * 0.6))
         let place = y + f.pick(106.0, 74.0) + (big - fit) * 0.6
         mono(mut v, mut stage, "k$now", label, inner, place + (1.0 - u) * 16.0, fit, WHITE)
         // Where the reel stands: one bar for each call.
@@ -473,21 +473,7 @@ priv fn wall(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodsho
     let f = r.frame
     ground(mut v, f, "bg", DARK)
     if t >= beat(PROOF_TIMING) {
-        show(r.timing, mut stage, f.m - 4.0, f.pick(130.0, 270.0), 0.0, WHITE, since(t, PROOF_TIMING), 0.15)
-        // The bars of the crown go level.
-        let level = bloodshot.ease_at(.CubicInOut, fade(t, PROOF_TIMING + 0.6, 0.8))
-        let pitch = f.w / BARS.to_f32()
-        for i in 0..BARS {
-            let own = outline((i.to_f32() + 0.5) / BARS.to_f32()) * (1.0 - level) + 0.42 * level
-            let high = own * f.pick(150.0, 230.0)
-            panel(mut v, "lv$i", i.to_f32() * pitch, f.h - high, pitch * 0.66, high, RED)
-        }
-        let a = fade(t, PROOF_TIMING + 1.5, 0.12)
-        let p = f.pick(32.0, 21.0)
-        let y = f.pick(290.0, 520.0)
-        let lead = f.pick(44.0, 34.0)
-        mono(mut v, mut stage, "t0", "ok: no branch, no memory address,", f.m, y, p, alpha(WHITE, a))
-        mono(mut v, mut stage, "t1", "and no division depends on a secret", f.m, y + lead, p, alpha(WHITE, a))
+        timing(r, t, mut stage, mut v)
         return
     }
     let random = t >= beat(PROOF_RANDOM)
@@ -545,6 +531,58 @@ priv fn wall(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodsho
         caption(mut v, mut stage, "full", words, right, f.pick(48.0, 250.0), f.pick(26.0, 28.0), TEXT, arrive(t, PROOF + 0.5 + 9.0, 0.5))
     } else if now > 0.0 {
         caption(mut v, mut stage, "label", "${SOURCES[adding].name}|+ ${grouped(SOURCES[adding].count)}", right, f.pick(38.0, 246.0), f.pick(33.0, 34.0), BRIGHT, 1.0)
+    }
+}
+
+/// The check for timing leaks: a marked key, a planted leak that the check has to find, and then our code.
+priv fn timing(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let f = r.frame
+    let ours = t >= beat(PROOF_TIMING + 7.0)
+    show(r.timing, mut stage, f.m - 3.0, f.pick(84.0, 170.0), 0.0, WHITE, since(t, PROOF_TIMING), 0.15)
+
+    // The start of the key that `tools/ctgrind` marks. It is a published one.
+    let p = f.pick(29.0, 29.0)
+    let y = f.pick(122.0, 270.0)
+    let u = arrive(t, PROOF_TIMING + 0.8, 0.4)
+    let marked = arrive(t, PROOF_TIMING + 1.4, 0.4)
+    let bytes = if f.tall { "47 df 31 75 3e 5d b1 db" } else { "47 df 31 75 3e 5d b1 db 1a 04 51 3c 00 03 28 d8" }
+    panel(mut v, "mark", f.m - 8.0, y - 5.0, (bytes.len.to_f32() * p * 0.6 + 16.0) * marked, p * 1.23 + 10.0, RED)
+    mono(mut v, mut stage, "key", bytes, f.m, y, p, alpha(WHITE, u))
+    caption(mut v, mut stage, "marked", "The key is marked as secret.", f.m, y + f.pick(50.0, 56.0), f.pick(25.0, 26.0), PINK, marked)
+
+    // The call: each bar that gets something from the key is marked too.
+    let start = if ours { PROOF_TIMING + 7.2 } else { PROOF_TIMING + 2.4 }
+    let leak: u64 = 36
+    let to = if ours { BARS } else { leak + 1 }
+    let reach = bloodshot.ease_at(.QuadInOut, fade(t, start, if ours { 1.0 } else { 0.8 })) * to.to_f32()
+    let caught = !ours && t >= beat(PROOF_TIMING + 3.8)
+    let kick = if caught { arrive(t, PROOF_TIMING + 3.8, 0.3) } else { 0.0 }
+    let pitch = f.w / BARS.to_f32()
+    let high = f.pick(84.0, 200.0)
+    for i in 0..BARS {
+        let on = i.to_f32() + 0.5 < reach
+        let found = !ours && i == leak
+        let own = high * (if found { 1.0 + 0.5 * kick } else { 1.0 })
+        let ink = if found && caught { WHITE } else if on { BRIGHT } else { CELL }
+        panel(mut v, "lv$i", i.to_f32() * pitch, f.h - own, pitch * 0.66, own, ink)
+    }
+
+    let q = f.pick(33.0, 20.0)
+    let row = f.pick(238.0, 420.0)
+    let big = f.pick(42.0, 40.0)
+    let next = f.pick(62.0, 64.0)
+    if !ours {
+        // A line of `tools/ctgrind`, and what Valgrind says about it.
+        code(mut v, mut stage, "leak", "table[(secret[0].black_box() & 63).to_u64()]", f.m, row, f.pick(30.0, 17.6), arrive(t, PROOF_TIMING + 2.2, 0.4), 99)
+        caption(mut v, mut stage, "plant", "A planted leak: found.", f.m, row + next - 12.0, big, WHITE, kick)
+        mono(mut v, mut stage, "says", "Use of uninitialised value of size 8", f.m, row + next * 2.0 - 8.0, q, alpha(BRIGHT, kick))
+    } else {
+        let done = arrive(t, PROOF_TIMING + 9.0, 0.4)
+        code(mut v, mut stage, "own", "noble_blood.core.sign(key, message)?", f.m, row, f.pick(30.0, 20.0), arrive(t, PROOF_TIMING + 7.0, 0.4), 99)
+        caption(mut v, mut stage, "none", if f.tall { "In our code, it found|no leak." } else { "In our code, it found no leak." }, f.m, row + next - 12.0, big, WHITE, done)
+        mono(mut v, mut stage, "sum", "ERROR SUMMARY: 0 errors from 0 contexts", f.m, row + f.pick(116.0, 180.0), q, alpha(BRIGHT, done))
+        let what = if f.tall { "Checked on x86-64. Allowed places|are on a list, each with its reason." } else { "Checked on x86-64. Allowed places are on a list, each with its reason." }
+        caption(mut v, mut stage, "list", what, f.m, row + f.pick(166.0, 224.0), f.pick(23.0, 23.0), PINK, arrive(t, PROOF_TIMING + 10.0, 0.5))
     }
 }
 

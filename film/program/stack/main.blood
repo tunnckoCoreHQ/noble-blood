@@ -1,0 +1,37 @@
+/// Leaves a made-up nonce on the stack, clears the stack in one of two ways, and prints what is there afterwards.
+namespace stack
+
+extern service Stack {
+    fn nonce(mut out: [u8]) = "stack_nonce";
+    fn work(mut out: [u8]) = "stack_work";
+    fn take() = "stack_take";
+    fn show() = "stack_show";
+}
+
+@inline(never)
+priv fn use_nonce() needs { Stack } {
+    let before = [0u8; 256]
+    let nonce = [0u8; 32]
+    let after = [0u8; 256]
+    Stack.work(mut before)
+    Stack.nonce(mut nonce)
+    Stack.work(mut after)
+}
+
+/// Only such a write, on its own buffer: LLVM before version 21 drops the call.
+@inline(never)
+priv fn clear_stack() {
+    let used: [u8; 4096] = [0; 4096]
+    std.mem.volatile_zero(mut used)
+}
+
+pub fn main() {
+    provide { std.sys.SystemEnv, Stack } {
+        let args = std.os.args()
+        let mode: u8 = if args.len() != 1 { 0 } else if args[0] == "clear" { 1 } else { 2 }
+        if mode == 0 { use_nonce(); Stack.take() }
+        else if mode == 1 { use_nonce(); clear_stack(); Stack.take() }
+        else { use_nonce(); noble_blood.core.wipe_stack(); Stack.take() }
+        Stack.show()
+    }
+}

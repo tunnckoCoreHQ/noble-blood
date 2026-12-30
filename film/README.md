@@ -1,6 +1,6 @@
 # The film
 
-A film of 96 seconds about noble-blood, written in Blood with [Bloodshot](https://github.com/anomalyco/bloodshot). It has a cut in 1920x1080 and one in 1080x1920, both at 60 frames a second.
+A film of 101 seconds about noble-blood, written in Blood with [Bloodshot](https://github.com/anomalyco/bloodshot). It has a cut in 1920x1080 and one in 1080x1920, both at 60 frames a second.
 
 Bloodshot has its own version of Blood, so nothing here belongs to the workspace of this repo.
 
@@ -16,8 +16,8 @@ The music has 100 beats a minute, and every cut is on a beat. The beats are in `
 | 40 | One flipped bit while signing: 253 keys given away, then 0 |
 | 51 | The same call with another type, then all the algorithms |
 | 65 | One line picks AWS-LC or pure Blood, and the bytes stay |
-| 73 | One mark for each of the 33,996 test vectors, the random inputs, and the check for timing leaks |
-| 88 | The crown, the name, the address, and the note |
+| 73 | One mark for each of the 33,996 test vectors, the random inputs, and the check for timing leaks: a marked key, a planted leak, and our code |
+| 92 | The crown, the name, the address, and the note |
 
 ## Make it
 
@@ -50,7 +50,7 @@ Change a number in the film when its source changes.
 | In the film | Source |
 | --- | --- |
 | "rejected linear_not_consumed: linear value `key` must be consumed before scope exit", "error: 1 definition(s) refused", "ok: check" | The output of `blood check` of Blood 0.0.28 for `program/forgot.txt` and `program/sign.blood`. The film leaves out the `[access]` before it, the places, and the hint. |
-| "LLVM 18 to 20 saw no effect, and dropped the call. The nonce stayed on the stack." | `lat.md/overview.md`, "The wipes": the nonce of ECDSA. The bytes in the picture are made up. |
+| "LLVM 18 to 20 saw no effect, and dropped the call. The nonce stayed on the stack." | `lat.md/overview.md`, "The wipes": the nonce of ECDSA. The bytes are the real stack of `program/stack` after it left a made-up nonce there and wiped nothing. They are not from a build where LLVM dropped the call. The zeros after the wipe are drawn. |
 | "Our wipe has an effect that LLVM keeps", `wipe_stack()` 64 KB, `wipe_deep_stack()` 128 KB | `lat.md/overview.md`, "The wipes", and `pkg/core/wipe.blood` |
 | "CI stops a release build after each kind of call, and searches its memory", "We plant two leaks to test the search" | `lat.md/development.md`, "The search of the memory" |
 | "528 searches after calls of 37 kinds, each with both implementations, found only the planted leaks" | The output of `tools/memory.sh` |
@@ -60,8 +60,10 @@ Change a number in the film when its source changes.
 | The output with AWS-LC and with pure Blood | `program/main.blood`, run with each. The lines are cut after 16 bytes. |
 | The 13 sources and 33,996 test vectors, right with both | The first table of the README. The film adds its rows up. |
 | 154,866 random inputs with the same results as the noble libraries | The second table of the README, added up |
-| "Valgrind checks each change for timing leaks" | The README |
-| "ok: no branch, no memory address, and no division depends on a secret" | The output of `tools/ctgrind.sh` |
+| "Valgrind follows the key", "The key is marked as secret", the first bytes of the key | `lat.md/development.md`, "The check for timing leaks", and `run_signer` in `tools/ctgrind/main.blood` |
+| `table[(secret[0].black_box() & 63).to_u64()]`, "A planted leak: found", "Use of uninitialised value of size 8" | `leak_by_address` there, and what Valgrind prints for it. The bars are a drawing. |
+| "In our code, it found no leak", "ERROR SUMMARY: 0 errors from 0 contexts" | What Valgrind prints for `all` with pure Blood and with AWS-LC, in the default build. The ciphers run apart: each decryption gives one error, for whether the tag is right, and the script counts them. |
+| "Checked on x86-64. Allowed places are on a list, each with its reason." | `declassify.supp` and `awslc.supp` in `tools/ctgrind`. The page `lat.md/development.md` says what else the check cannot see. |
 | "Pre-alpha. Not audited. Not for production." | The README |
 
 ## Fonts

@@ -220,7 +220,11 @@ priv fn sounds(mut f: audio.sfx.Track) {
         at += SOURCES[i].steps.to_f64() * 0.5
         f.ticker_tick(beat(at), 0.9 + i.to_f64() * 0.03, 0.4)
     }
-    f.add_harmonic_tick((PROOF_TIMING + 1.5) * 0.6, 880.0, 0.0, -17.0)
+    f.key_tick(beat(PROOF_TIMING + 1.4), -0.2, 0.4)
+    for i in 0..8 { f.ticker_tick(beat(PROOF_TIMING + 2.4) + i * 100_000_000, 0.9 + i.to_f64() * 0.02, 0.2) }
+    f.stamp_thunk(beat(PROOF_TIMING + 3.8), 0.2, 0.7)
+    for i in 0..10 { f.ticker_tick(beat(PROOF_TIMING + 7.2) + i * 100_000_000, 0.9 + i.to_f64() * 0.02, 0.2) }
+    f.add_harmonic_tick((PROOF_TIMING + 9.0) * 0.6, 1174.66, 0.0, -14.0)
 }
 
 priv fn soundtrack() -> audio.Buffer {
