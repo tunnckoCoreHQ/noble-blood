@@ -80,6 +80,18 @@ test "a changed signature, message, or public key of ML-DSA is refused, and so i
     }
 }
 
+test "ML-DSA-44 refuses the numbers of Wycheproof that are exactly at the limit" {
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in ml_dsa_44_wycheproof().split("\n") {
+            let v = line.split(",")
+            assert noble_blood.core.verify<MlDsa44>(std.text.from_hex(v[2])?.view_of(), std.text.from_hex(v[3])?.view_of(), std.text.from_hex(v[4])?.view_of()) == (v[1] == "valid")
+            count = count + 1
+        }
+        assert count == 3
+    }
+}
+
 /// A signature of 0xff everywhere, or with one kind of byte at its end, is malformed in every part.
 fn refuses_malformed<S: noble_blood.core.Keyed + noble_blood.core.Signer>() -> bool needs { noble_blood.core.Crypto } {
     let public_key: Vec<u8> = Vec.filled(noble_blood.core.Signer.public_key_len<S>(), 0xffu8)

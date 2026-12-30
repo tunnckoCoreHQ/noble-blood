@@ -550,7 +550,7 @@ The tests hold the vectors of Wycheproof with forged ciphertexts, one encapsulat
 
 An implementation that replaces this one has to pass everything that [[tools/vectors.sh]] runs for ML-KEM and X-Wing first, also the random input against noble-post-quantum. Two more checks passed once and are not in that script: the hash of Go over 10,000 keys, and Wycheproof's `x25519_test.json` as the second half of X-Wing.
 
-For ML-DSA they hold the hashes of [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/accumulated) over 100 keys and signatures of each set. These checks passed once and are not in the script. An implementation that replaces this one has to pass them too:
+For ML-DSA they hold the hashes of [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/accumulated) over 100 keys and signatures of each set, and three vectors of Wycheproof at the limit of the numbers in a signature. These checks passed once and are not in the script. An implementation that replaces this one has to pass them too:
 
 - The hashes of CCTV over 10,000 keys and signatures of each set, with both implementations.
 - The hash of CCTV over the rounding, the high and low bits, and the hints of all 8,380,417 numbers modulo q.
