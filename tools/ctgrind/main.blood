@@ -261,13 +261,16 @@ priv fn run_refused_x_wing() needs { Marks, noble_blood.core.Crypto } fails { no
     }
 }
 
-/// The controls. Valgrind has to find the leak in each, or it finds nothing at all.
-priv fn leak_by_branch() -> u8 needs { Marks } {
+/// The controls. Valgrind has to find the leak in each, or it finds nothing at all. The report has to name the function, so
+/// each keeps its name in the program. LLVM can calculate a result without a branch, but it cannot do so with a call.
+@inline(never)
+priv fn leak_by_branch() needs { Marks } {
     let secret = [5u8; 1]
     Marks.mark(mut secret)
-    if secret[0].black_box() == 5 { 0 } else { 9 }
+    if secret[0].black_box() == 5 { Marks.unmark(mut secret) }
 }
 
+@inline(never)
 priv fn leak_by_address() -> u8 needs { Marks } {
     let secret = [5u8; 1]
     Marks.mark(mut secret)
@@ -288,7 +291,10 @@ pub fn main() -> u8 {
             return 3
         }
         let args = std.os.args()
-        if args.len() == 1 && args[0] == "branch" { return leak_by_branch() }
+        if args.len() == 1 && args[0] == "branch" {
+            leak_by_branch()
+            return 0
+        }
         if args.len() == 1 && args[0] == "address" { return leak_by_address() }
         if args.len() == 1 && args[0] == "division" { return leak_by_division(9, 4).to_u8() }
         if args.len() != 2 { return 2 }

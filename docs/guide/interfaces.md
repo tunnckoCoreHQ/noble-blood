@@ -60,7 +60,7 @@ The call `from_mut` leaves zeros in the bytes that you gave it, also when it ref
 
 The wipe has limits. A trap ends the program without it. A copy that you make of `key.expose_bytes()` stays in memory.
 
-Your own implementation of an algorithm wipes with the functions of `noble_blood.core`. Do not write your own around `std.mem.volatile_zero`, because LLVM before version 21 can drop the call of such a function:
+Your own implementation of an algorithm wipes with the functions of `noble_blood.core`. Do not write your own around `std.mem.volatile_zero`: with Blood 0.0.26 or older, LLVM 18, 19, and 20 drop the call of such a function, and the secret stays in memory. The functions of `noble_blood.core` do not depend on the fix in Blood 0.0.27:
 
 | Function | What it does |
 | --- | --- |

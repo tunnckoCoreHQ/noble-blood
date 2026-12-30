@@ -26,8 +26,9 @@ const parts = {
 // checks, and other ones in each build. No number comes near the limit, so the attribute changes no result.
 const unchecked = ["fq_add", "fq_sub", "fq_mul", "compress", "decompress", "sample_poly_cbd"]
 
-// The other change: every wipe is the one of `noble_blood.core`, because LLVM before version 21 can drop the
-// call of a function that only does the native one, such as `wipe_vec`.
+// The other change: every wipe is the one of `noble_blood.core`, because its barrier does not depend on the
+// version of Blood. Before 0.0.27, LLVM 18 to 20 drop the call of a function that only does the native one, such as
+// `wipe_vec`.
 const ownWipes = (text: string) => text.replaceAll("std.mem.volatile_zero_slice(", "noble_blood.core.wipe(")
 
 const dir = mkdtempSync(join(tmpdir(), "blood-pq-"))

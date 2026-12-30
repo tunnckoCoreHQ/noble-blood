@@ -220,7 +220,7 @@ priv fn refuse_key<S: noble_blood.core.Keyed>(mut bytes: Vec<u8>) {
     }
 }
 
-/// The controls. The search has to find each of these two leaks, or it finds nothing at all.
+/// The controls. The search has to find each of these three leaks at its place, or it finds nothing at all.
 @inline(never)
 priv fn leave_on_stack() needs { Memory } {
     let bytes = [0u8; 32]
@@ -241,7 +241,7 @@ priv fn leave_on_heap() needs { Memory } {
     let _ = secret("key", 32)
 }
 
-/// A wipe has to remove what the first control leaves. LLVM can drop the call of a wrong one.
+/// A wipe has to remove what the controls on the stack leave. LLVM can drop the call of a wrong one.
 @inline(never)
 priv fn wipe_buffer() needs { Memory } {
     let bytes = [0u8; 32]
@@ -264,11 +264,16 @@ priv fn run(name: str) -> bool needs { Memory, noble_blood.core.Crypto } fails {
     match name {
         "leak on the stack" => {
             leave_on_stack()
-            Memory.stop("a planted leak", "")
+            Memory.stop("leave_on_stack", "")
+        },
+        "leak on the deep stack" => {
+            let _ = leave_deep_on_stack()
+            noble_blood.core.wipe_stack()
+            Memory.stop("leave_deep_on_stack and wipe_stack", "")
         },
         "leak on the heap" => {
             leave_on_heap()
-            Memory.stop("a planted leak", "")
+            Memory.stop("leave_on_heap", "")
         },
         "wipes" => { run_wipes() },
         "SHA-256" => { run_hash<noble_blood.hashes.Sha256>(32)? },
