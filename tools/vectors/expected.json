@@ -250,6 +250,30 @@
         "a secret key in the expanded form, without its seed": 20
       }
     },
+    "ML-DSA-44": {
+      "passed": 29,
+      "failed": 0,
+      "leftOut": {
+        "ML-DSA with a context or a hashed message": 86,
+        "the inner function of FIPS 204, which signs other bytes than the message": 90
+      }
+    },
+    "ML-DSA-65": {
+      "passed": 28,
+      "failed": 0,
+      "leftOut": {
+        "ML-DSA with a context or a hashed message": 87,
+        "the inner function of FIPS 204, which signs other bytes than the message": 90
+      }
+    },
+    "ML-DSA-87": {
+      "passed": 28,
+      "failed": 0,
+      "leftOut": {
+        "ML-DSA with a context or a hashed message": 87,
+        "the inner function of FIPS 204, which signs other bytes than the message": 90
+      }
+    },
     "SLH-DSA-SHA2-128f": {
       "passed": 14,
       "failed": 0,
@@ -510,6 +534,36 @@
       "failed": 0,
       "leftOut": {
         "a secret key in the expanded form, without its seed": 9
+      }
+    },
+    "ML-DSA-44": {
+      "passed": 237,
+      "failed": 0,
+      "leftOut": {
+        "the same input as another vector": 10,
+        "ML-DSA with a context or a hashed message": 11,
+        "a digest of the message in place of the message": 8,
+        "a secret key in the expanded form, without its seed": 73
+      }
+    },
+    "ML-DSA-65": {
+      "passed": 273,
+      "failed": 0,
+      "leftOut": {
+        "the same input as another vector": 14,
+        "ML-DSA with a context or a hashed message": 11,
+        "a digest of the message in place of the message": 17,
+        "a secret key in the expanded form, without its seed": 78
+      }
+    },
+    "ML-DSA-87": {
+      "passed": 294,
+      "failed": 0,
+      "leftOut": {
+        "the same input as another vector": 15,
+        "ML-DSA with a context or a hashed message": 11,
+        "a digest of the message in place of the message": 17,
+        "a secret key in the expanded form, without its seed": 69
       }
     },
     "HMAC-SHA-256": {
@@ -822,6 +876,21 @@
     },
     "SLH-DSA-SHA2-256f": {
       "passed": 50,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ML-DSA-44": {
+      "passed": 1500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ML-DSA-65": {
+      "passed": 1500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ML-DSA-87": {
+      "passed": 1500,
       "failed": 0,
       "leftOut": {}
     },

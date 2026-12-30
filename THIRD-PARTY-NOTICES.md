@@ -34,6 +34,7 @@ The license of this repo is in [LICENSE](LICENSE). These parts come from other p
 - **NIST CAVP**, https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program: test vectors of SHA-2 and SHA-3 in `pkg/hashes/hash_tests.blood`, of public keys in `pkg/curves/p256/vectors_tests.blood`, and of AES-GCM in `pkg/ciphers/aes_gcm_vectors_tests.blood`. A work of the United States government, in the public domain there.
 - **NIST ACVP**, https://github.com/usnistgov/ACVP-Server: test vectors of ML-KEM in `pkg/pq/ml_kem_vectors_tests.blood`, of SLH-DSA in `pkg/pq/slh_dsa_vectors_tests.blood`, and of ECDSA in `pkg/curves/p256/vectors_tests.blood`. A work of the United States government, in the public domain there.
 - **Go**, https://github.com/golang/go: the hash over 100 keys of ML-KEM-768 in `pkg/pq/pq_tests.blood`. Copyright 2009 The Go Authors. BSD 3-Clause License, https://go.dev/LICENSE.
+- **CCTV**, https://github.com/C2SP/CCTV: the hashes over 100 keys and signatures of each set of ML-DSA in `pkg/pq/ml_dsa_tests.blood`. The repository names no license.
 - **draft-connolly-cfrg-xwing-kem-11**, https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-11: its test vectors, in `pkg/pq/x_wing_vectors_tests.blood`. Copyright (c) 2026 IETF Trust and the persons identified as the document authors.
 - **The Keccak team**, https://keccak.team/obsolete/KeccakKAT-3.zip: test vectors of Keccak-256 in `pkg/hashes/hash_tests.blood`. The archive names no license.
 

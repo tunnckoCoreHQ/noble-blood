@@ -19,3 +19,11 @@ pub fn wipe_stack() {
     let used = [0u8; 65536]
     wipe(mut used)
 }
+
+/// [[wipe_stack]] for a function that uses up to 128 KB, which only the key generation of ML-DSA in AWS-LC does.
+// @lat: [[overview#The core#The wipes]]
+@inline(never)
+pub fn wipe_deep_stack() {
+    let used = [0u8; 131072]
+    wipe(mut used)
+}

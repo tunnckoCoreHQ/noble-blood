@@ -33,6 +33,74 @@
    Memcheck:Cond
    fun:mlkem*_gen_matrix
 }
+{
+   ML-DSA draws the public matrix, and throws away what is too large
+   Memcheck:Cond
+   fun:mld_rej_uniform*
+}
+{
+   the same in assembly, which has no name here
+   Memcheck:Cond
+   obj:*
+   fun:mld_rej_uniform*
+}
+{
+   the same in assembly, which looks up in a table which numbers of the public matrix stay
+   Memcheck:Value8
+   obj:*
+   fun:mld_rej_uniform*
+}
+{
+   the same, whether each of four polynomials has all of its numbers
+   Memcheck:Cond
+   fun:mldsa_poly_uniform_4x
+}
+{
+   the same, where the compiler put it into the function that calls it
+   Memcheck:Cond
+   fun:mldsa*_polyvec_matrix_expand_eager
+}
+{
+   the same in assembly
+   Memcheck:Cond
+   obj:*
+   fun:mldsa*_polyvec_matrix_expand_eager
+}
+{
+   the same in assembly, with the table
+   Memcheck:Value8
+   obj:*
+   fun:mldsa*_polyvec_matrix_expand_eager
+}
+# The next ones draw the small secret numbers of ML-DSA from half bytes. FIPS 204 throws away the ones that are too large. Which ones
+# these are says nothing about the ones that stay, and only that decides these branches and the place in the table.
+{
+   whether a half byte is too large, and whether there are enough numbers
+   Memcheck:Cond
+   fun:mld_rej_eta*
+}
+{
+   the same in assembly
+   Memcheck:Cond
+   obj:*
+   fun:mld_rej_eta*
+}
+{
+   the same in assembly, which looks up in a table which half bytes stay
+   Memcheck:Value8
+   obj:*
+   fun:mld_rej_eta*
+}
+{
+   the same, where the compiler put it into the function that calls it
+   Memcheck:Cond
+   fun:mldsa*_poly_uniform_eta_4x
+}
+{
+   the same, where the next number goes
+   Memcheck:Value8
+   fun:mldsa*_poly_uniform_eta_4x
+}
 # The same function compares the ciphertexts. In v5.19.0 it selects with that answer and does not branch.
 {
    section 7.3 of FIPS 203: whether the hash in the secret key is the one of the public key. We made both, so it always is

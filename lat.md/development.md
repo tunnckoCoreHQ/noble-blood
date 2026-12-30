@@ -103,7 +103,7 @@ The other three checks run each algorithm with both implementations in one run. 
 
 The script [[tools/ctgrind.sh]] builds a release and runs it in Valgrind, with the secret key and the randomness marked as undefined memory, and for the ciphers also the message. Valgrind then reports each branch and each memory address that depends on them.
 
-The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness and with the recovery number, and reads two keys that are refused. It also encrypts and decrypts with each cipher, for lengths that take every path of the native code. For each key agreement, two sides with marked keys agree. For each key encapsulation it makes a key, encapsulates, and decapsulates a right ciphertext and forged ones. SLH-DSA signs with three of its fast sets, which have each hash, and only with extra randomness, because without it only a public value takes its place. A new algorithm of our own that handles a secret joins it.
+The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness and with the recovery number, and reads two keys that are refused. It also encrypts and decrypts with each cipher, for lengths that take every path of the native code. For each key agreement, two sides with marked keys agree. For each key encapsulation it makes a key, encapsulates, and decapsulates a right ciphertext and forged ones. SLH-DSA signs with three of its fast sets, which have each hash, and only with extra randomness, because without it only a public value takes its place. ML-DSA signs four messages with each set, so that the signer also throws signatures away. A new algorithm of our own that handles a secret joins it.
 
 - **Two planted leaks must fail,** one by a branch and one by an address. Else Valgrind sees nothing, and a pass means nothing.
 - **AWS-LC and pure Blood.** Everything runs with both. In AWS-LC, [[overview#AWS-LC#What the check for timing leaks allows|a list of functions]] may branch.
@@ -129,14 +129,14 @@ It watches one run on one machine, and it proves nothing about the paths that th
 
 The script [[tools/memory.sh]] builds a release, stops it after each call of the public API, and searches all of its memory for secrets. It is a part of `ci / test`, so a secret that stays blocks a merge, also a move to a new Blood.
 
-Everything runs with AWS-LC and with pure Blood. It covers HMAC and HKDF with each hash, each cipher, also after a failed decryption, each signature algorithm, also after a refused key, each key agreement, also with a refused public key, three fast sets of SLH-DSA, and each key encapsulation, also for a forged ciphertext. It looks for the keys, for the values between the steps that give a key away, and for the message of a cipher.
+Everything runs with AWS-LC and with pure Blood. It covers HMAC and HKDF with each hash, each cipher, also after a failed decryption, each signature algorithm, also after a refused key, each key agreement, also with a refused public key, three fast sets of SLH-DSA, each set of ML-DSA, also for the signatures that the signer throws away, and each key encapsulation, also for a forged ciphertext. It looks for the keys, for the values between the steps that give a key away, and for the message of a cipher.
 
 - **Two programs.** [[tools/memory/calls/main.blood]] makes the calls and computes nothing else with a secret, because that would leave copies of its own. [[tools/memory/search/main.blood]] computes the values, starts the first one, and reads its memory. So the values that it looks for are never in the memory that it searches.
 - **Our packages run as we ship them.** The search needs private functions of three packages, so the script adds the files in `tools/memory/values` to the copy of the packages for the search only.
 - **The values are right.** The search makes the signature or the shared secret from them and compares it with the one of the public API.
 - **It looks for each 8 bytes on their own,** in both byte orders, because the compiler often keeps only a part of a value.
 - **What the program still holds has to be there.** A key that is not wiped yet is at exactly one place on the heap. A second copy is a leak, and no copy means that the search sees nothing.
-- **Two planted leaks must fail,** one on the stack and one on the heap. Two more calls check that `wipe` and `wipe_stack` remove what the first one leaves.
+- **Two planted leaks must fail,** one on the stack and one on the heap. Three more calls check that `wipe`, `wipe_stack`, and `wipe_deep_stack` remove what the first one leaves.
 - **No real secret is near.** The secrets come from their names, the program starts with an empty environment, and the search reads only the program that it started. It writes no dump, and prints the name and the place of a leak, never a value.
 
 A new algorithm with a secret gets a case with the same name in both programs, and its name in the list `CALLS` of the search.
@@ -152,6 +152,7 @@ It sees one build on one machine, at the moment after a call. A value in another
 - For HMAC, the state of the hash after the padded key is computed for SHA-256 only. The powers of the hash key of GCM are not computed.
 - The numbers inside of the native X25519 are not on the list, only the key, its scalar, and the shared secret.
 - The noise of ML-KEM and the layers of its transforms are not on the list, only the random bytes before and the result after.
+- For ML-DSA, the small secret numbers themselves are not on the list, only the random bytes before and the transforms after. Of their products with the challenge, it has the pairs of negative numbers.
 - For SLH-DSA, it has only the start of the hash chains of the key pairs that do not sign.
 - A signature that fails its check is not covered, because no input makes one.
 

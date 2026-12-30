@@ -43,6 +43,7 @@
 #define NB_ML_KEM_SEED 64
 #define NB_ML_KEM_RANDOMNESS 32
 #define NB_ML_KEM_SHARED 32
+#define NB_ML_DSA_SEED 32
 
 static int32_t finish(int32_t status) {
     ERR_clear_error();
@@ -356,4 +357,36 @@ int32_t noble_blood_ml_kem_decapsulate(uint32_t size, const uint8_t *seed, size_
     EVP_PKEY_CTX_free(ctx);
     EVP_PKEY_free(key);
     return finish(ok ? NB_DONE : NB_FAILED);
+}
+
+static int ml_dsa_of(uint32_t size) {
+    switch (size) {
+        case 44: return NID_MLDSA44;
+        case 65: return NID_MLDSA65;
+        case 87: return NID_MLDSA87;
+        default: return NID_undef;
+    }
+}
+
+/* AWS-LC also takes the long secret key of FIPS 204 here, so the length of the seed is checked first. */
+int32_t noble_blood_ml_dsa_public_key(uint32_t size, const uint8_t *seed, size_t seed_len, uint8_t *out, size_t out_len) {
+    if (seed_len != NB_ML_DSA_SEED) return NB_FAILED;
+    EVP_PKEY *key = EVP_PKEY_pqdsa_new_raw_private_key(ml_dsa_of(size), seed, seed_len);
+    size_t written = out_len;
+    int ok = key != NULL && EVP_PKEY_get_raw_public_key(key, out, &written) == 1 && written == out_len;
+    EVP_PKEY_free(key);
+    return finish(ok ? NB_DONE : NB_FAILED);
+}
+
+/* The pure version with an empty context, because nothing sets another one. Everything here is public. */
+int32_t noble_blood_ml_dsa_verify(uint32_t size, const uint8_t *public_key, size_t public_key_len, const uint8_t *message, size_t message_len, const uint8_t *signature, size_t signature_len) {
+    int32_t status = NB_FAILED;
+    EVP_PKEY *key = EVP_PKEY_pqdsa_new_raw_public_key(ml_dsa_of(size), public_key, public_key_len);
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    if (key != NULL && ctx != NULL && EVP_DigestVerifyInit(ctx, NULL, NULL, NULL, key) == 1) {
+        status = EVP_DigestVerify(ctx, signature, signature_len, bytes_or_empty(message, message_len), message_len) == 1 ? NB_DONE : NB_REFUSED;
+    }
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(key);
+    return finish(status);
 }

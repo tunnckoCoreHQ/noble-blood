@@ -1,0 +1,286 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The arithmetic of ML-DSA: numbers modulo q, polynomials, sampling, and packing. The names of FIPS 204 are in the
+/// comments.
+// @lat: [[overview#The post-quantum algorithms#ML-DSA#The arithmetic of ML-DSA]]
+namespace noble_blood.pq
+
+/// `q`. Every number modulo q is below it, so each one has a single form.
+priv const ML_DSA_Q: u32 = 8380417
+
+/// `-1/q` modulo 2^32, for the reduction of Montgomery.
+priv const ML_DSA_Q_INVERSE: u32 = 4236238847
+
+/// `2^64 / 256` modulo q: what the inverse transform multiplies with at its end. The first 2^32 undoes the division in this
+/// multiplication, and the second one the division in the product of two polynomials before it.
+priv const ML_DSA_SCALE: u32 = 41978
+
+/// `t - q` when that is not below zero, for a `t` below 2q.
+@overflow(wrap)
+priv fn ml_dsa_reduce(t: u32) -> u32 {
+    let lowered = t - ML_DSA_Q
+    lowered + (ML_DSA_Q & (0 - (lowered >> 31)))
+}
+
+@overflow(wrap)
+priv fn ml_dsa_add(a: u32, b: u32) -> u32 { ml_dsa_reduce(a + b) }
+
+@overflow(wrap)
+priv fn ml_dsa_sub(a: u32, b: u32) -> u32 { ml_dsa_reduce(a + ML_DSA_Q - b) }
+
+/// `a * b / 2^32` modulo q. The sum is below `q^2 + 2^32 * q`, so its upper half is below 2q.
+@overflow(wrap)
+priv fn ml_dsa_mul(a: u32, b: u32) -> u32 {
+    let product = a.to_u64() * b.to_u64()
+    let factor = product.to_u32() * ML_DSA_Q_INVERSE
+    ml_dsa_reduce(((product + factor.to_u64() * ML_DSA_Q.to_u64()) >> 32).to_u32())
+}
+
+/// 1 when the distance of `a` from zero modulo q is `bound` or more, and else 0.
+@overflow(wrap)
+priv fn ml_dsa_exceeds(a: u32, bound: u32) -> u32 {
+    let is_negative = 0 - ((ML_DSA_Q / 2 - a) >> 31)
+    let distance = a ^ ((a ^ (ML_DSA_Q - a)) & is_negative)
+    (bound - 1 - distance) >> 31
+}
+
+/// `HighBits`: the multiple of `2 * gamma2` that is nearest to `a`, and the last one counts as 0. `LowBits` is what is left.
+///
+/// The multiplication divides by `2 * gamma2` without a division. Its error is below `a / 2^48`, which is too small to
+/// change the result for a number below 2^24.
+@overflow(wrap)
+priv fn ml_dsa_high_bits(p: MlDsaParams, a: u32) -> u32 {
+    let high = ((a + p.gamma2 - 1).to_u64() * p.high_inverse >> 48).to_u32()
+    high & (0 - ((high - p.high_count) >> 31))
+}
+
+/// The powers of 1753 in the order of appendix B, each times 2^32.
+priv fn ml_dsa_zetas() -> [u32; 256] {
+    let out = [0u32; 256]
+    // 2^32 and 1753 * 2^32 modulo q.
+    let power = 4193792u32
+    for exponent in 0u64..256 {
+        let place = 0u64
+        for bit in 0u64..8 { place = (place << 1) | ((exponent >> bit) & 1) }
+        out[place] = power
+        power = ml_dsa_mul(power, 2091667)
+    }
+    out
+}
+
+priv const ML_DSA_ZETAS: [u32; 256] = ml_dsa_zetas()
+
+/// `NTT`, in place.
+@overflow(wrap)
+priv fn ml_dsa_ntt(mut f: [u32; 256]) {
+    let number = 0u64
+    let half = 128u64
+    while half > 0 {
+        let start = 0u64
+        while start < 256 {
+            number = number + 1
+            let zeta = ML_DSA_ZETAS[number]
+            for i in start..start + half {
+                let t = ml_dsa_mul(zeta, f[i + half])
+                f[i + half] = ml_dsa_sub(f[i], t)
+                f[i] = ml_dsa_add(f[i], t)
+            }
+            start = start + 2 * half
+        }
+        half = half >> 1
+    }
+}
+
+/// The inverse of `NTT`, in place, for a sum of products from [[ml_dsa_add_product]].
+@overflow(wrap)
+priv fn ml_dsa_ntt_inverse(mut f: [u32; 256]) {
+    let number = 256u64
+    let half = 1u64
+    while half < 256 {
+        let start = 0u64
+        while start < 256 {
+            number = number - 1
+            let zeta = ML_DSA_ZETAS[number]
+            for i in start..start + half {
+                let t = f[i]
+                f[i] = ml_dsa_add(t, f[i + half])
+                f[i + half] = ml_dsa_mul(zeta, ml_dsa_sub(f[i + half], t))
+            }
+            start = start + 2 * half
+        }
+        half = half << 1
+    }
+    for i in 0u64..256 { f[i] = ml_dsa_mul(f[i], ML_DSA_SCALE) }
+}
+
+/// Adds the product of two transforms, divided by 2^32.
+priv fn ml_dsa_add_product(mut sum: [u32; 256], f: [u32; 256], g: [u32; 256]) {
+    for i in 0u64..256 { sum[i] = ml_dsa_add(sum[i], ml_dsa_mul(f[i], g[i])) }
+}
+
+/// `SimpleBitPack`: the lowest `bits` of each number. `out` has `32 * bits` bytes.
+@overflow(wrap)
+priv fn ml_dsa_pack(f: [u32; 256], bits: u64, mut out: [u8]) {
+    let waiting = 0u64
+    let count = 0u64
+    let at = 0u64
+    for number in f {
+        waiting = waiting | (number.to_u64() << count)
+        count = count + bits
+        while count >= 8 {
+            out[at] = (waiting & 255).to_u8()
+            waiting = waiting >> 8
+            count = count - 8
+            at = at + 1
+        }
+    }
+}
+
+/// `SimpleBitUnpack`. Every number is below `2^bits`.
+@overflow(wrap)
+priv fn ml_dsa_unpack(bytes: [u8], bits: u64, mut f: [u32; 256]) {
+    let waiting = 0u64
+    let count = 0u64
+    let at = 0u64
+    for i in 0u64..256 {
+        while count < bits {
+            waiting = waiting | (bytes[at].to_u64() << count)
+            count = count + 8
+            at = at + 1
+        }
+        f[i] = (waiting & ((1 << bits) - 1)).to_u32()
+        waiting = waiting >> bits
+        count = count - bits
+    }
+}
+
+/// `f[i] = top - f[i]`: the way from a number around zero to the one that `BitPack` writes, and back.
+priv fn ml_dsa_flip(mut f: [u32; 256], top: u32) {
+    for i in 0u64..256 { f[i] = ml_dsa_sub(top, f[i]) }
+}
+
+/// `RejNTTPoly`: one polynomial of the public matrix, for the public `rho`.
+priv fn ml_dsa_sample_matrix(rho: [u8], column: u64, row: u64, mut f: [u32; 256]) {
+    let stream = std.crypto.Shake128.new()
+    stream.update(rho)
+    stream.update([column.to_u8(), row.to_u8()])
+    let block = [0u8; 168]
+    let count = 0u64
+    while count < 256 {
+        stream.squeeze(mut block)
+        for i in 0u64..56 {
+            let number = block[3 * i].to_u32() | (block[3 * i + 1].to_u32() << 8) | ((block[3 * i + 2] & 127).to_u32() << 16)
+            if number < ML_DSA_Q && count < 256 {
+                f[count] = number
+                count = count + 1
+            }
+        }
+    }
+}
+
+/// `RejBoundedPoly`: small secret numbers from -eta to eta. Each half of a byte gives one or is thrown away, and only which
+/// of them are thrown away becomes public.
+// @lat: [[overview#The post-quantum algorithms#ML-DSA#What a signature may show about its loops]]
+priv fn ml_dsa_sample_small(eta: u32, seed: [u8], counter: u64, mut f: [u32; 256]) {
+    let stream = std.crypto.Shake256.new()
+    stream.update(seed)
+    stream.update([counter.to_u8(), 0])
+    let block = [0u8; 136]
+    let count = 0u64
+    while count < 256 {
+        stream.squeeze(mut block)
+        for i in 0u64..272 {
+            let half = ((block[i / 2] >> (4 * (i % 2)).to_u8()) & 15).to_u32()
+            if count < 256 && declassify(ml_dsa_is_small(eta, half)) {
+                f[count] = ml_dsa_small(eta, half)
+                count = count + 1
+            }
+        }
+    }
+    stream.wipe()
+    noble_blood.core.wipe(mut block)
+}
+
+/// 1 when `CoeffFromHalfByte` gives a number and else 0: below 15 for an eta of 2, and below 9 for 4.
+@overflow(wrap)
+priv fn ml_dsa_is_small(eta: u32, half: u32) -> u64 {
+    let limit = if eta == 2 { 15u32 } else { 9 }
+    ((half - limit) >> 31).to_u64()
+}
+
+/// The number of `CoeffFromHalfByte`. For an eta of 2 it is `2 - half % 5`, and the multiplication divides by 5.
+@overflow(wrap)
+priv fn ml_dsa_small(eta: u32, half: u32) -> u32 {
+    let above = if eta == 2 { half - 5 * ((half * 205) >> 10) } else { half }
+    ml_dsa_sub(eta, above)
+}
+
+/// One polynomial of `ExpandMask`: the secret numbers that hide the key in a signature.
+priv fn ml_dsa_sample_mask(p: MlDsaParams, seed: [u8], counter: u64, mut f: [u32; 256]) {
+    let stream = std.crypto.Shake256.new()
+    stream.update(seed)
+    stream.update([(counter & 255).to_u8(), (counter >> 8).to_u8()])
+    let bytes = [0u8; 640]
+    let len = 32 * p.z_bits
+    stream.finish_into_wipe(mut bytes[0..len])
+    ml_dsa_unpack(bytes[0..len], p.z_bits, mut f)
+    ml_dsa_flip(mut f, p.gamma1)
+    noble_blood.core.wipe(mut bytes)
+}
+
+/// `SampleInBall`: a polynomial with `tau` numbers that are 1 or -1, and zeros. The signer calls it for signatures that it
+/// throws away, so it looks at every place, and only which bytes are too large becomes public.
+// @lat: [[overview#The post-quantum algorithms#ML-DSA#What a signature may show about its loops]]
+@overflow(wrap)
+priv fn ml_dsa_sample_challenge(tau: u64, seed: [u8], mut f: [u32; 256]) {
+    let stream = std.crypto.Shake256.new()
+    stream.update(seed)
+    let sign_bytes = [0u8; 8]
+    stream.squeeze(mut sign_bytes)
+    let signs = std.bytes.load_u64_le(sign_bytes, 0)
+
+    for i in 0u64..256 { f[i] = 0 }
+    for last in 256 - tau..256 {
+        let byte = [0u8; 1]
+        stream.squeeze(mut byte)
+        while !declassify(1 - ((last - byte[0].to_u64()) >> 63)) { stream.squeeze(mut byte) }
+
+        let picked = 0u32
+        for i in 0..last + 1 { picked = picked | (f[i] & ml_dsa_same(i, byte[0])) }
+        f[last] = picked
+        let sign = 1 + (ML_DSA_Q - 2) * (signs & 1).to_u32().black_box()
+        for i in 0..last + 1 { f[i] = f[i] ^ ((f[i] ^ sign) & ml_dsa_same(i, byte[0])) }
+        signs = signs >> 1
+        noble_blood.core.wipe(mut byte)
+    }
+    stream.wipe()
+    noble_blood.core.wipe(mut sign_bytes)
+}
+
+/// All bits when the two are equal, and else none. Without `black_box`, the compiler makes a branch of the choice that this masks.
+@overflow(wrap)
+priv fn ml_dsa_same(i: u64, place: u8) -> u32 {
+    let difference = i.to_u32() ^ place.to_u32()
+    (0 - ((difference - 1) >> 31)).black_box()
+}
+
+/// 1 when the two are different, and else 0.
+@overflow(wrap)
+priv fn ml_dsa_differs(a: u32, b: u32) -> u32 { 1 - (((a ^ b) - 1) >> 31) }
+
+/// 1 when `count` is above `limit`, and else 0.
+@overflow(wrap)
+priv fn ml_dsa_above(count: u32, limit: u64) -> u32 { (limit.to_u32() - count) >> 31 }
+
+/// `UseHint`, for public numbers.
+priv fn ml_dsa_use_hint(p: MlDsaParams, hint: u32, a: u32) -> u32 {
+    let high = ml_dsa_high_bits(p, a)
+    if hint == 0 { return high }
+
+    let low = ml_dsa_sub(a, high * (2 * p.gamma2))
+    if low > 0 && low <= ML_DSA_Q / 2 {
+        if high == p.high_count - 1 { 0 } else { high + 1 }
+    } else {
+        if high == 0 { p.high_count - 1 } else { high - 1 }
+    }
+}

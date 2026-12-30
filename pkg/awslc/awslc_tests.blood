@@ -11,7 +11,7 @@ test "AWS-LC runs all that it has, and leaves the rest to the pure-Blood code" {
         for algorithm in [noble_blood.core.Algorithm.Aes128Gcm, .Aes256Gcm, .ChaCha20Poly1305, .XChaCha20Poly1305] {
             assert noble_blood.core.Crypto.runs(.Encrypt, algorithm)
         }
-        for algorithm in [noble_blood.core.Algorithm.Ed25519, .P256Ecdsa, .P256EcdsaDigest, .Secp256k1Ecdsa, .Secp256k1EcdsaDigest] {
+        for algorithm in [noble_blood.core.Algorithm.Ed25519, .P256Ecdsa, .P256EcdsaDigest, .Secp256k1Ecdsa, .Secp256k1EcdsaDigest, .MlDsa44, .MlDsa65, .MlDsa87] {
             assert noble_blood.core.Crypto.runs(.PublicKey, algorithm)
             assert noble_blood.core.Crypto.runs(.Verify, algorithm)
             assert noble_blood.core.Crypto.runs(.Sign, algorithm) == (algorithm == .Ed25519)

@@ -329,10 +329,9 @@ async function* compareKem(name, load, keyLength, randomnessLength) {
 }
 
 // The same as `signerVector`, and then the answers for a random signature, for a changed public key, and for a
-// signature that is too short or too long.
-async function* compareSlhDsa(name, count) {
-  const [, hash, set] = name.match(/^SLH-DSA-(\w+)-(\w+)$/);
-  const signer = (await noble("post-quantum/slh-dsa.js"))[`slh_dsa_${hash.toLowerCase()}_${set}`];
+// signature that is too short or too long. `malform` gives more signatures that are wrong.
+async function* comparePostQuantum(name, load, count, malform = () => []) {
+  const signer = await load();
   const source = random(name);
   const { bytes, below } = source;
   const { seed: seedLength, signRand } = signer.lengths;
@@ -354,9 +353,41 @@ async function* compareSlhDsa(name, count) {
       verify(signature, otherKey, theirs.verify(signature, message, otherKey)),
       verify(signature.subarray(1), publicKey, false),
       verify(Buffer.concat([signature, bytes(1)]), publicKey, false),
+      ...malform(signature, source).map((changed) => verify(changed, publicKey, theirs.verify(changed, message, publicKey))),
     );
     yield vector;
   }
+}
+
+const slhDsaSigner = (name) => async () => {
+  const [, hash, set] = name.match(/^SLH-DSA-(\w+)-(\w+)$/);
+  return (await noble("post-quantum/slh-dsa.js"))[`slh_dsa_${hash.toLowerCase()}_${set}`];
+};
+
+// The end of a signature of ML-DSA has the places of the hints, in order for each of the `k` polynomials, then zeros, and
+// then where the places of each polynomial end. Only one form is valid, so a changed one has to be refused.
+const mlDsaHints = { "ML-DSA-44": [80, 4], "ML-DSA-65": [55, 6], "ML-DSA-87": [75, 8] };
+function malformHints(name) {
+  const [places, k] = mlDsaHints[name];
+  return (signature, { below }) => {
+    const start = signature.length - places - k;
+    const used = signature.at(-1);
+    const change = (edit) => {
+      const changed = Uint8Array.from(signature);
+      edit(changed.subarray(start));
+      return changed;
+    };
+    const place = below(Math.max(used - 1, 1));
+    return [
+      change((hints) => ([hints[place], hints[place + 1]] = [hints[place + 1], hints[place]])),
+      change((hints) => (hints[place + 1] = hints[place])),
+      change((hints) => (hints[places - 1] ^= 1 + below(255))),
+      change((hints) => (hints[places + below(k)] = below(256))),
+      change((hints) => (hints[places + k - 1] = places + 1 + below(255 - places))),
+      change((hints) => (hints[below(places + k)] ^= 1 << below(8))),
+      change((hints) => hints.fill(0)),
+    ];
+  };
 }
 
 const mlKem = (size) => async () => (await noble("post-quantum/ml-kem.js"))[`ml_kem${size}`];
@@ -387,13 +418,21 @@ const slhDsaCounts = {
 const slhDsa = Object.fromEntries(
   Object.entries(slhDsaCounts).map(([set, count]) => [
     `noble-post-quantum: SLH-DSA-${set}`,
-    { ...library("post-quantum"), vectors: () => compareSlhDsa(`SLH-DSA-${set}`, count) },
+    { ...library("post-quantum"), vectors: () => comparePostQuantum(`SLH-DSA-${set}`, slhDsaSigner(`SLH-DSA-${set}`), count) },
   ]),
+);
+
+const mlDsa = Object.fromEntries(
+  Object.keys(mlDsaHints).map((name) => {
+    const load = async () => (await noble("post-quantum/ml-dsa.js"))[`ml_dsa${name.slice(-2)}`];
+    return [`noble-post-quantum: ${name}`, { ...library("post-quantum"), vectors: () => comparePostQuantum(name, load, 1500, malformHints(name)) }];
+  }),
 );
 
 // The key names the job. Jobs of one library share a row of the table.
 export const comparisons = {
   ...slhDsa,
+  ...mlDsa,
   ...inParts("Schnorr", compareSchnorr),
   ...inParts("ECDSA", compareEcdsa),
   ...inParts("ECDSA over P-256", compareP256),

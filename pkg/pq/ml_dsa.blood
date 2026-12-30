@@ -1,0 +1,463 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.pq
+
+/// ML-DSA-44 of FIPS 204, the pure version with an empty context, for a message of any length. The secret key is the seed of 32
+/// bytes. The public key has 1312 bytes and the signature 2420. It takes 32 bytes of extra randomness.
+///
+/// Without extra randomness, the same input always gives the same signature. A new signature leaves only after it was made
+/// a second time and both are equal, else signing fails.
+// @lat: [[overview#The post-quantum algorithms#ML-DSA]]
+@derive(Copy)
+pub struct MlDsa44 {}
+
+/// ML-DSA-65 of FIPS 204. The public key has 1952 bytes and the signature 3309, and all else is as in [[MlDsa44]].
+@derive(Copy)
+pub struct MlDsa65 {}
+
+/// ML-DSA-87 of FIPS 204. The public key has 2592 bytes and the signature 4627, and all else is as in [[MlDsa44]].
+@derive(Copy)
+pub struct MlDsa87 {}
+
+/// The numbers of Table 1 of FIPS 204, and what follows from them.
+priv struct MlDsaParams {
+    /// The rows of the matrix.
+    k: u64,
+    /// The columns of the matrix.
+    l: u64,
+    eta: u32,
+    tau: u64,
+    gamma1: u32,
+    gamma2: u32,
+    omega: u64,
+    /// The bytes of the challenge, `lambda / 4`.
+    challenge_len: u64,
+    /// The bits of a number up to `2 * gamma1`.
+    z_bits: u64,
+    /// The bits of a number of `HighBits`.
+    high_bits: u64,
+    /// The numbers that `HighBits` can give, `(q - 1) / (2 * gamma2)`.
+    high_count: u32,
+    /// `2^48 / (2 * gamma2)`, rounded up.
+    high_inverse: u64,
+}
+
+/// The parameter set of a type.
+priv trait MlDsaSet { fn params() -> MlDsaParams; }
+
+impl MlDsaSet for MlDsa44 { fn params() -> MlDsaParams { MlDsaParams { k: 4, l: 4, eta: 2, tau: 39, gamma1: 131072, gamma2: 95232, omega: 80, challenge_len: 32, z_bits: 18, high_bits: 6, high_count: 44, high_inverse: 1477838210 } } }
+impl MlDsaSet for MlDsa65 { fn params() -> MlDsaParams { MlDsaParams { k: 6, l: 5, eta: 4, tau: 49, gamma1: 524288, gamma2: 261888, omega: 55, challenge_len: 48, z_bits: 20, high_bits: 4, high_count: 16, high_inverse: 537395713 } } }
+impl MlDsaSet for MlDsa87 { fn params() -> MlDsaParams { MlDsaParams { k: 8, l: 7, eta: 2, tau: 60, gamma1: 524288, gamma2: 261888, omega: 75, challenge_len: 64, z_bits: 20, high_bits: 4, high_count: 16, high_inverse: 537395713 } } }
+
+impl noble_blood.core.Keyed for MlDsa44 {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Every 32 bytes are a seed.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Signer for MlDsa44 {
+    fn algorithm() -> noble_blood.core.Algorithm { .MlDsa44 }
+    fn public_key_len() -> u64 { ml_dsa_public_key_len(MlDsa44.params()) }
+    fn signature_len() -> u64 { ml_dsa_signature_len(MlDsa44.params()) }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        ml_dsa_public_key(MlDsa44.params(), key.expose_bytes(), mut out)
+        noble_blood.core.wipe_stack()
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let equal = ml_dsa_sign_twice<MlDsa44>(key.expose_bytes(), message, randomness, mut out)
+        noble_blood.core.wipe_stack()
+        if !equal {
+            fail .SigningFailed
+        }
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        ml_dsa_verify(MlDsa44.params(), public_key, ml_dsa_digest(public_key, message), signature)
+    }
+}
+
+impl noble_blood.core.Keyed for MlDsa65 {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Every 32 bytes are a seed.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Signer for MlDsa65 {
+    fn algorithm() -> noble_blood.core.Algorithm { .MlDsa65 }
+    fn public_key_len() -> u64 { ml_dsa_public_key_len(MlDsa65.params()) }
+    fn signature_len() -> u64 { ml_dsa_signature_len(MlDsa65.params()) }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        ml_dsa_public_key(MlDsa65.params(), key.expose_bytes(), mut out)
+        noble_blood.core.wipe_stack()
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let equal = ml_dsa_sign_twice<MlDsa65>(key.expose_bytes(), message, randomness, mut out)
+        noble_blood.core.wipe_stack()
+        if !equal {
+            fail .SigningFailed
+        }
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        ml_dsa_verify(MlDsa65.params(), public_key, ml_dsa_digest(public_key, message), signature)
+    }
+}
+
+impl noble_blood.core.Keyed for MlDsa87 {
+    fn secret_key_len() -> u64 { 32 }
+
+    /// Every 32 bytes are a seed.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } {}
+}
+
+impl noble_blood.core.Signer for MlDsa87 {
+    fn algorithm() -> noble_blood.core.Algorithm { .MlDsa87 }
+    fn public_key_len() -> u64 { ml_dsa_public_key_len(MlDsa87.params()) }
+    fn signature_len() -> u64 { ml_dsa_signature_len(MlDsa87.params()) }
+    fn randomness_len() -> u64 { 32 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        ml_dsa_public_key(MlDsa87.params(), key.expose_bytes(), mut out)
+        noble_blood.core.wipe_stack()
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let equal = ml_dsa_sign_twice<MlDsa87>(key.expose_bytes(), message, randomness, mut out)
+        noble_blood.core.wipe_stack()
+        if !equal {
+            fail .SigningFailed
+        }
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        ml_dsa_verify(MlDsa87.params(), public_key, ml_dsa_digest(public_key, message), signature)
+    }
+}
+
+/// The bytes of a polynomial of the public key, with 10 bits for each number.
+priv const ML_DSA_T1_LEN: u64 = 320
+
+/// What the pure version puts before the message: a zero for "not hashed", and the length of the context.
+priv const ML_DSA_EMPTY_CONTEXT: [u8; 2] = [0u8; 2]
+
+priv fn ml_dsa_public_key_len(p: MlDsaParams) -> u64 { 32 + ML_DSA_T1_LEN * p.k }
+priv fn ml_dsa_z_len(p: MlDsaParams) -> u64 { 32 * p.z_bits }
+priv fn ml_dsa_signature_len(p: MlDsaParams) -> u64 { p.challenge_len + ml_dsa_z_len(p) * p.l + p.omega + p.k }
+
+/// What signing needs of the secret key of FIPS 204. The three vectors are transforms. The matrix is public, with its rows one
+/// after the other.
+priv struct MlDsaKey {
+    matrix: Vec<[u32; 256]>,
+    /// `K`, which only makes the mask.
+    mask_seed: [u8; 32],
+    s1: Vec<[u32; 256]>,
+    s2: Vec<[u32; 256]>,
+    t0: Vec<[u32; 256]>,
+}
+
+priv fn MlDsaKey.wipe(mut key: MlDsaKey) {
+    noble_blood.core.wipe(mut key.mask_seed)
+    ml_dsa_wipe_vector(mut key.s1)
+    ml_dsa_wipe_vector(mut key.s2)
+    ml_dsa_wipe_vector(mut key.t0)
+}
+
+@inline(never)
+priv fn ml_dsa_public_key(p: MlDsaParams, seed: [u8], mut out: [u8]) {
+    let key = ml_dsa_expand_key(p, seed, mut out)
+    key.wipe()
+}
+
+/// `ML-DSA.KeyGen_internal`. The caller wipes the key.
+@overflow(wrap)
+priv fn ml_dsa_expand_key(p: MlDsaParams, seed: [u8], mut public_key: [u8]) -> MlDsaKey {
+    let stream = std.crypto.Shake256.new()
+    stream.update(seed)
+    stream.update([p.k.to_u8(), p.l.to_u8()])
+    let seeds = [0u8; 128]
+    stream.finish_into_wipe(mut seeds)
+    defer noble_blood.core.wipe(mut seeds)
+    // The first 32 bytes are `rho`, the start of the public key.
+    declassify_bytes(mut seeds[0..32])
+    copy_bytes(mut public_key[0..32], seeds[0..32])
+
+    let key = MlDsaKey {
+        matrix: ml_dsa_expand_matrix(p, seeds[0..32]),
+        mask_seed: [0u8; 32],
+        s1: ml_dsa_vector(p.l),
+        s2: ml_dsa_vector(p.k),
+        t0: ml_dsa_vector(p.k),
+    }
+    copy_bytes(mut key.mask_seed, seeds[96..128])
+    for i in 0..p.l {
+        ml_dsa_sample_small(p.eta, seeds[32..96], i, mut key.s1[i])
+        ml_dsa_ntt(mut key.s1[i])
+    }
+
+    let t = [0u32; 256]
+    for i in 0..p.k {
+        ml_dsa_sample_small(p.eta, seeds[32..96], p.l + i, mut key.s2[i])
+        ml_dsa_row_product(p, key.matrix, i, key.s1, mut t)
+        for j in 0u64..256 {
+            // `Power2Round`: the public key has the upper 10 bits of `t`, rounded.
+            let sum = ml_dsa_add(t[j], key.s2[i][j])
+            t[j] = (sum + 4095) >> 13
+            key.t0[i][j] = ml_dsa_sub(sum, t[j] << 13)
+        }
+        ml_dsa_pack(t, 10, mut public_key[32 + ML_DSA_T1_LEN * i..32 + ML_DSA_T1_LEN * (i + 1)])
+        ml_dsa_ntt(mut key.s2[i])
+        ml_dsa_ntt(mut key.t0[i])
+    }
+    noble_blood.core.wipe(mut t)
+    key
+}
+
+priv fn ml_dsa_vector(len: u64) -> Vec<[u32; 256]> { Vec.filled(len, [0u32; 256]) }
+
+priv fn ml_dsa_wipe_vector(mut vector: Vec<[u32; 256]>) {
+    for i in 0..vector.len() { noble_blood.core.wipe(mut vector[i]) }
+}
+
+/// `ExpandA`.
+priv fn ml_dsa_expand_matrix(p: MlDsaParams, rho: [u8]) -> Vec<[u32; 256]> {
+    let matrix = ml_dsa_vector(p.k * p.l)
+    for row in 0..p.k {
+        for column in 0..p.l { ml_dsa_sample_matrix(rho, column, row, mut matrix[row * p.l + column]) }
+    }
+    matrix
+}
+
+/// One row of the matrix times a vector of transforms. The result is no transform.
+priv fn ml_dsa_row_product(p: MlDsaParams, matrix: Vec<[u32; 256]>, row: u64, vector: Vec<[u32; 256]>, mut out: [u32; 256]) {
+    out = [0u32; 256]
+    for column in 0..p.l { ml_dsa_add_product(mut out, matrix[row * p.l + column], vector[column]) }
+    ml_dsa_ntt_inverse(mut out)
+}
+
+/// Makes the signature two times and gives it out only when both are equal. Each time starts from the seed, with its own
+/// copy of the parameter set. It makes no error itself, for the reason in [[ml_kem_encapsulate]].
+// @lat: [[overview#The post-quantum algorithms#ML-DSA#The signer makes each signature twice]]
+@inline(never)
+priv fn ml_dsa_sign_twice<S: MlDsaSet>(seed: [u8], message: [u8], randomness: [u8], mut out: [u8]) -> bool {
+    let again: Vec<u8> = Vec.filled(out.len(), 0u8)
+    ml_dsa_sign(S.params(), seed, message, randomness, mut out)
+    ml_dsa_sign(S.params(), seed, message, randomness, mut again.view_of_mut())
+    compare_signatures(mut out, mut again)
+}
+
+/// Expands the seed and signs the digest of the message with it.
+@inline(never)
+priv fn ml_dsa_sign(p: MlDsaParams, seed: [u8], message: [u8], randomness: [u8], mut out: [u8]) {
+    let public_key: Vec<u8> = Vec.filled(ml_dsa_public_key_len(p), 0u8)
+    let key = ml_dsa_expand_key(p, seed, mut public_key.view_of_mut())
+    ml_dsa_sign_digest(p, key, ml_dsa_digest(public_key.view_of(), message), randomness, mut out)
+    key.wipe()
+}
+
+/// `ML-DSA.Sign_internal` for an expanded key and `mu`.
+priv fn ml_dsa_sign_digest(p: MlDsaParams, key: MlDsaKey, digest: [u8], randomness: [u8], mut out: [u8]) {
+    let stream = std.crypto.Shake256.new()
+    stream.update(key.mask_seed)
+    // Zeros take the place of `rnd` in the deterministic version.
+    let extra = [0u8; 32]
+    if randomness.len() > 0 { copy_bytes(mut extra, randomness) }
+    stream.update(extra)
+    stream.update(digest)
+    let mask_seed = [0u8; 64]
+    stream.finish_into_wipe(mut mask_seed)
+    noble_blood.core.wipe(mut extra)
+
+    let attempt = 0u64
+    while !ml_dsa_try_sign(p, key, digest, mask_seed, attempt, mut out) { attempt = attempt + 1 }
+    noble_blood.core.wipe(mut mask_seed)
+}
+
+/// `mu`: the digest of the message for one public key.
+priv fn ml_dsa_digest(public_key: [u8], message: [u8]) -> [u8; 64] {
+    let key_digest = [0u8; 64]
+    std.crypto.shake256_into(public_key, mut key_digest)
+    let stream = std.crypto.Shake256.new()
+    stream.update(key_digest)
+    stream.update(ML_DSA_EMPTY_CONTEXT)
+    stream.update(message)
+    let out = [0u8; 64]
+    stream.finish_into_wipe(mut out)
+    out
+}
+
+/// One pass of the loop of `ML-DSA.Sign_internal`. False for a signature that would tell something about the key. The four checks
+/// give one answer, so nobody learns which one failed.
+// @lat: [[overview#The post-quantum algorithms#ML-DSA#What a signature may show about its loops]]
+@overflow(wrap)
+priv fn ml_dsa_try_sign(p: MlDsaParams, key: MlDsaKey, digest: [u8], mask_seed: [u8], attempt: u64, mut out: [u8]) -> bool {
+    // `z` begins as the mask `y`, and `w` as `A * y`.
+    let z = ml_dsa_vector(p.l)
+    defer ml_dsa_wipe_vector(mut z)
+    let transforms = ml_dsa_vector(p.l)
+    defer ml_dsa_wipe_vector(mut transforms)
+    for i in 0..p.l {
+        ml_dsa_sample_mask(p, mask_seed, attempt * p.l + i, mut z[i])
+        transforms[i] = z[i]
+        ml_dsa_ntt(mut transforms[i])
+    }
+    let w = ml_dsa_vector(p.k)
+    defer ml_dsa_wipe_vector(mut w)
+    for i in 0..p.k { ml_dsa_row_product(p, key.matrix, i, transforms, mut w[i]) }
+
+    let seed = [0u8; 64]
+    defer noble_blood.core.wipe(mut seed)
+    ml_dsa_challenge_seed(p, digest, w, mut seed[0..p.challenge_len])
+    let challenge = [0u32; 256]
+    defer noble_blood.core.wipe(mut challenge)
+    ml_dsa_sample_challenge(p.tau, seed[0..p.challenge_len], mut challenge)
+    ml_dsa_ntt(mut challenge)
+
+    let refused = 0u32
+    let product = [0u32; 256]
+    defer noble_blood.core.wipe(mut product)
+    for i in 0..p.l {
+        ml_dsa_product(challenge, key.s1[i], mut product)
+        for j in 0u64..256 {
+            z[i][j] = ml_dsa_add(z[i][j], product[j])
+            refused = refused | ml_dsa_exceeds(z[i][j], p.gamma1 - p.tau.to_u32() * p.eta)
+        }
+    }
+
+    // `w` becomes the hints.
+    let count = 0u32
+    for i in 0..p.k {
+        ml_dsa_product(challenge, key.s2[i], mut product)
+        for j in 0u64..256 { w[i][j] = ml_dsa_sub(w[i][j], product[j]) }
+        ml_dsa_product(challenge, key.t0[i], mut product)
+        for j in 0u64..256 {
+            let high = ml_dsa_high_bits(p, w[i][j])
+            let low = ml_dsa_sub(w[i][j], high * (2 * p.gamma2))
+            refused = refused | ml_dsa_exceeds(low, p.gamma2 - p.tau.to_u32() * p.eta) | ml_dsa_exceeds(product[j], p.gamma2)
+            w[i][j] = ml_dsa_differs(high, ml_dsa_high_bits(p, ml_dsa_add(w[i][j], product[j])))
+            count = count + w[i][j]
+        }
+    }
+    refused = refused | ml_dsa_above(count, p.omega)
+    if declassify(refused.to_u64()) { return false }
+
+    // From here on, everything that goes into `out` is public.
+    copy_bytes(mut out[0..p.challenge_len], seed[0..p.challenge_len])
+    let start = p.challenge_len
+    for i in 0..p.l {
+        ml_dsa_flip(mut z[i], p.gamma1)
+        ml_dsa_pack(z[i], p.z_bits, mut out[start..start + ml_dsa_z_len(p)])
+        start = start + ml_dsa_z_len(p)
+    }
+    ml_dsa_pack_hints(p, w, mut out[start..start + p.omega + p.k])
+    true
+}
+
+/// The hash of `HighBits` of `w`, which the challenge comes from.
+priv fn ml_dsa_challenge_seed(p: MlDsaParams, digest: [u8], w: Vec<[u32; 256]>, mut out: [u8]) {
+    let stream = std.crypto.Shake256.new()
+    stream.update(digest)
+    let bytes = [0u8; 192]
+    let len = 32 * p.high_bits
+    let high = [0u32; 256]
+    for i in 0..p.k {
+        for j in 0u64..256 { high[j] = ml_dsa_high_bits(p, w[i][j]) }
+        ml_dsa_pack(high, p.high_bits, mut bytes[0..len])
+        stream.update(bytes[0..len])
+    }
+    stream.finish_into_wipe(mut out)
+    noble_blood.core.wipe(mut bytes)
+    noble_blood.core.wipe(mut high)
+}
+
+/// The product of two transforms. It is no transform.
+priv fn ml_dsa_product(f: [u32; 256], g: [u32; 256], mut out: [u32; 256]) {
+    for i in 0u64..256 { out[i] = ml_dsa_mul(f[i], g[i]) }
+    ml_dsa_ntt_inverse(mut out)
+}
+
+/// `HintBitPack`. The signature shows the hints, so its caller has accepted the signature.
+priv fn ml_dsa_pack_hints(p: MlDsaParams, hints: Vec<[u32; 256]>, mut out: [u8]) {
+    for i in 0..out.len() { out[i] = 0 }
+    let count = 0u64
+    for i in 0..p.k {
+        for j in 0u64..256 {
+            if declassify(hints[i][j].to_u64()) {
+                out[count] = j.to_u8()
+                count = count + 1
+            }
+        }
+        out[p.omega + i] = count.to_u8()
+    }
+}
+
+/// `HintBitUnpack`. False for bytes that `HintBitPack` never makes: too many hints, hints that do not rise, or another byte than
+/// zero after the last one. Else a signature would have a second form.
+priv fn ml_dsa_unpack_hints(p: MlDsaParams, bytes: [u8], mut hints: Vec<[u32; 256]>) -> bool {
+    let at = 0u64
+    for i in 0..p.k {
+        let start = at
+        let end = bytes[p.omega + i].to_u64()
+        if end < start || end > p.omega { return false }
+        while at < end {
+            if at > start && bytes[at] <= bytes[at - 1] { return false }
+            hints[i][bytes[at].to_u64()] = 1
+            at = at + 1
+        }
+    }
+    for i in at..p.omega {
+        if bytes[i] != 0 { return false }
+    }
+    true
+}
+
+/// `ML-DSA.Verify_internal` for `mu`. Everything here is public. It takes only the right lengths.
+priv fn ml_dsa_verify(p: MlDsaParams, public_key: [u8], digest: [u8], signature: [u8]) -> bool {
+    let z = ml_dsa_vector(p.l)
+    let hints_at = p.challenge_len + ml_dsa_z_len(p) * p.l
+    for i in 0..p.l {
+        let start = p.challenge_len + ml_dsa_z_len(p) * i
+        ml_dsa_unpack(signature[start..start + ml_dsa_z_len(p)], p.z_bits, mut z[i])
+        ml_dsa_flip(mut z[i], p.gamma1)
+        for number in z[i] {
+            if ml_dsa_exceeds(number, p.gamma1 - p.tau.to_u32() * p.eta) == 1 { return false }
+        }
+        ml_dsa_ntt(mut z[i])
+    }
+    let hints = ml_dsa_vector(p.k)
+    if !ml_dsa_unpack_hints(p, signature[hints_at..signature.len()], mut hints) { return false }
+
+    let challenge = [0u32; 256]
+    ml_dsa_sample_challenge(p.tau, signature[0..p.challenge_len], mut challenge)
+    ml_dsa_ntt(mut challenge)
+    // Minus the challenge, because the product is subtracted.
+    ml_dsa_flip(mut challenge, 0)
+
+    let matrix = ml_dsa_expand_matrix(p, public_key[0..32])
+    let bytes: Vec<u8> = digest.to_vec()
+    let packed = [0u8; 192]
+    let len = 32 * p.high_bits
+    let t1 = [0u32; 256]
+    for i in 0..p.k {
+        ml_dsa_unpack(public_key[32 + ML_DSA_T1_LEN * i..32 + ML_DSA_T1_LEN * (i + 1)], 10, mut t1)
+        for j in 0u64..256 { t1[j] = t1[j] << 13 }
+        ml_dsa_ntt(mut t1)
+
+        let w = [0u32; 256]
+        ml_dsa_add_product(mut w, challenge, t1)
+        for column in 0..p.l { ml_dsa_add_product(mut w, matrix[i * p.l + column], z[column]) }
+        ml_dsa_ntt_inverse(mut w)
+        for j in 0u64..256 { w[j] = ml_dsa_use_hint(p, hints[i][j], w[j]) }
+        ml_dsa_pack(w, p.high_bits, mut packed[0..len])
+        for byte in packed[0..len] { bytes.push(byte) }
+    }
+    let seed = [0u8; 64]
+    std.crypto.shake256_into(bytes.view_of(), mut seed[0..p.challenge_len])
+    seed[0..p.challenge_len] == signature[0..p.challenge_len]
+}

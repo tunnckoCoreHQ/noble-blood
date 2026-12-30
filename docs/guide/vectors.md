@@ -30,6 +30,7 @@ It prints the counts for each source and each algorithm. It fails when a result 
 - **A refusal is a pass** when the source says that the input is invalid.
 - **We refuse some inputs that a source accepts or leaves open.** Wycheproof calls an ECDSA signature over secp256k1 with a high `s` valid. It leaves 29 vectors of Ed25519 and 31 of X25519 to the library. The page [Curves](curves.md) says what we refuse, and for these a refusal is a pass too. The function `ecrecover` of Ethereum also takes a high `s`. Then we must refuse it, and give the right address for the low one.
 - **An ECDSA signature over P-256 with another hash than SHA-256** is only verified. RFC 6979 takes the nonce from the hash that signs, and ours is always SHA-256.
+- **A signature of ML-DSA from the signing file of NIST** is only verified. That file has the secret keys in the expanded form, without the seed that ours takes. Wycheproof has the seeds, so there we also make each signature.
 - **A shorter authentication code** is compared with the start of ours. The function `verify_hmac` must refuse it, because it takes only whole codes.
 - **A wrong secret for a forged ciphertext is a pass** when it is the one of the source. The page [Post-quantum](post-quantum.md#a-forged-ciphertext-gives-no-error) says why there is no error.
 
@@ -40,7 +41,7 @@ A script makes random input and gives it to our packages and to the noble librar
 The seeds are fixed, so each run has the same input. One input is one of these:
 
 - **A hash, HMAC, or HKDF:** both sides give the same bytes. The messages for the hashes have every length up to 600 bytes. For HMAC, a code with a changed bit is refused.
-- **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message. For SLH-DSA, also the same answer for random bytes in place of the signature and for a changed public key, and a signature that is too short or too long is refused. Over P-256, both sides also accept the other form of the signature. For that, noble-curves runs with `lowS: false`, which is not its default.
+- **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message. For ML-DSA and SLH-DSA, also the same answer for random bytes in place of the signature and for a changed public key, and a signature that is too short or too long is refused. For ML-DSA, also the same answer for seven signatures with malformed hints, such as two in the wrong order. Over P-256, both sides also accept the other form of the signature. For that, noble-curves runs with `lowS: false`, which is not its default.
 - **A key agreement:** two new key pairs. Both sides give the same public keys and the same shared secret, from each of the two sides. For ECDH they also agree on a changed public key, and on both forms of a public key. For X25519 they also agree on random bytes as the public key.
 - **A recovery:** a new key and message, sometimes with extra randomness. Both sides give the same signature with its number, the same uncompressed public key, and the same recovered public key. They also agree on a signature with a chosen `r` for the numbers 2 and 3, which a signer almost never makes.
 - **A cipher:** both sides give the same ciphertext, and ours decrypts it. With a changed bit, it is refused. The messages have every length up to 600 bytes, and a few have up to 1 MB.
@@ -68,14 +69,18 @@ These vectors are in the files that the command reads, and it does not run them:
 | NIST ACVP | 9,770 | A curve that we do not have |
 | NIST ACVP | 51 | X448 |
 | NIST ACVP | 60 | A secret key in the expanded form, without its seed |
+| NIST ACVP | 260 | ML-DSA with a context or a hashed message |
+| NIST ACVP | 270 | The inner function of FIPS 204, which signs other bytes than the message |
 | NIST ACVP | 755 | SLH-DSA with a context or a hashed message |
 | NIST ACVP | 336 | The inner function of FIPS 205, which signs other bytes than the message |
 | Wycheproof | 76 | A nonce or a tag of a length that we do not have |
 | Wycheproof | 103 | A key of 192 bits |
-| Wycheproof | 5,126 | The same input as another vector |
+| Wycheproof | 5,165 | The same input as another vector |
 | Wycheproof | 2,811 | An invalid signature in malformed DER, or with a number above 32 bytes |
 | Wycheproof | 808 | A public key of another algorithm, or in malformed ASN.1 or JWK |
-| Wycheproof | 27 | A secret key in the expanded form, without its seed |
+| Wycheproof | 247 | A secret key in the expanded form, without its seed |
+| Wycheproof | 33 | ML-DSA with a context or a hashed message |
+| Wycheproof | 42 | A digest of the message in place of the message |
 | Keccak team | 2,240 | A message that ends inside of a byte |
 | Keccak team | 100 | Monte Carlo, a chain of 1,000 hashes |
 | Keccak team | 1 | A message of gigabytes |

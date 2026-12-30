@@ -97,7 +97,7 @@ A number from 0 to 3 that says which public key belongs to an ECDSA signature an
 _Avoid_: Recovery id, `v`, parity
 
 **Parameter set**:
-One of the versions of an algorithm that its specification names, with fixed lengths and a fixed strength, such as SLH-DSA-SHA2-128s.
+One of the versions of an algorithm that its specification names, with fixed lengths and a fixed strength, such as ML-DSA-65 or SLH-DSA-SHA2-128s.
 _Avoid_: Variant, level, mode
 
 **Test vector**:

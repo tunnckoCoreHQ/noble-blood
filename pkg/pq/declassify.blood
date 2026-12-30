@@ -13,3 +13,27 @@ priv fn declassify(bit: u64) -> bool {
     let public = if bit.black_box() == 1 { 1u64.black_box() } else { 0u64.black_box() }
     public == 1
 }
+
+/// Makes the bytes public, one bit at a time through [[declassify]].
+priv fn declassify_bytes(mut bytes: [u8]) {
+    for i in 0..bytes.len() {
+        let public = 0u8
+        for bit in 0u8..8 {
+            if declassify(((bytes[i] >> bit) & 1).to_u64()) { public = public | (1 << bit) }
+        }
+        bytes[i] = public
+    }
+}
+
+/// False for two signatures that differ, and then it leaves zeros in both. A wrong signature can let others forge more of
+/// them, also when it is valid.
+priv fn compare_signatures(mut out: [u8], mut again: [u8]) -> bool requires out.len == again.len {
+    defer noble_blood.core.wipe(mut again)
+    let difference = 0u8
+    for i in 0..out.len() { difference = difference | (out[i] ^ again[i]) }
+    if !declassify(std.crypto.ct_is_zero_u64(difference.to_u64())) {
+        noble_blood.core.wipe(mut out)
+        return false
+    }
+    true
+}

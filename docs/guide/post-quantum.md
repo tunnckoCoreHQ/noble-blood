@@ -1,5 +1,5 @@
 ---
-description: X-Wing and ML-KEM, how two sides agree on a secret, what a forged ciphertext gives, and signatures with SLH-DSA
+description: X-Wing and ML-KEM, how two sides agree on a secret, what a forged ciphertext gives, and signatures with ML-DSA and SLH-DSA
 ---
 
 # Post-quantum
@@ -85,6 +85,7 @@ These errors depend only on bytes that everybody can see:
 
 - **The secret key of ML-KEM is the seed,** `d` and then `z` in the words of FIPS 203. Some libraries store the longer decapsulation key of 1632, 2400, or 3168 bytes. This library does not take it, and the seed cannot be computed from it.
 - **The secret key of X-Wing is the seed of 32 bytes** of the draft.
+- **The secret key of ML-DSA is the seed of 32 bytes,** `xi` in the words of FIPS 204. Some libraries store the longer key of 2560, 4032, or 4896 bytes. This library does not take it, and the seed cannot be computed from it.
 - **The secret key of SLH-DSA is `SK.seed`, `SK.prf`, and `PK.seed`** in the words of FIPS 205. The key of the standard has `PK.root` after them. To use such a key here, take its first three quarters. To get it back, add the second half of the public key.
 - **Public keys, ciphertexts, and signatures** have the bytes of the specification. In X-Wing, the part of ML-KEM-768 comes first, and then the 32 bytes of X25519.
 
@@ -92,21 +93,50 @@ An encapsulation takes 32 random bytes in ML-KEM and 64 in X-Wing. Who knows the
 
 ## Signatures
 
-SLH-DSA of [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) signs with nothing but a hash. When the hash holds, so do the signatures. But the signatures are large, and it takes long to make one.
+There are two algorithms:
+
+- **ML-DSA** of [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) signs and verifies fast, and its signatures have 2 to 5 KB. It rests on a problem over lattices, as ML-KEM does. Take it when nothing speaks against it.
+- **SLH-DSA** of [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) signs with nothing but a hash. When the hash holds, so do the signatures. But the signatures are large, and it takes long to make one.
+
+For signatures over elliptic curves, which are smaller, see [Curves](curves.md). They do not hold against a large quantum computer.
 
 ```rust
 pub fn sign_and_verify(message: [u8]) -> bool needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
-    let key = noble_blood.core.SecretKey.generate<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>>({ n => std.sys.Random.bytes(n)? })?
+    let key = noble_blood.core.SecretKey.generate<noble_blood.pq.MlDsa65>({ n => std.sys.Random.bytes(n)? })?
     defer key.wipe()
 
     let public = noble_blood.core.public_key(key)
-    let randomness = std.sys.Random.bytes(16)?
+    let randomness = std.sys.Random.bytes(32)?
     let signature = noble_blood.core.sign_with_randomness(key, message, randomness.view_of())?
-    noble_blood.core.verify<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128s>>(public.view_of(), message, signature.view_of())
+    noble_blood.core.verify<noble_blood.pq.MlDsa65>(public.view_of(), message, signature.view_of())
 }
 ```
 
-The type `SlhDsa` takes one of twelve parameter sets. The number is the strength in bits, `s` has small signatures, and `f` signs fast. Each has a version with SHA-2 and one with SHAKE256, which have the same lengths:
+The message can have any length. A signature is over the whole message, so do not hash it first.
+
+### ML-DSA
+
+Each of the three parameter sets is a type:
+
+| Type | Secret key | Public key | Signature | Randomness | About as strong as |
+| --- | --- | --- | --- | --- | --- |
+| `MlDsa44` | 32 bytes | 1312 bytes | 2420 bytes | 32 bytes | SHA-256 against a collision |
+| `MlDsa65` | 32 bytes | 1952 bytes | 3309 bytes | 32 bytes | AES-192 |
+| `MlDsa87` | 32 bytes | 2592 bytes | 4627 bytes | 32 bytes | AES-256 |
+
+These are the times in microseconds, on one core of an AMD Ryzen 5 5625U. With [AWS-LC](implementations.md), the public key and `verify` run there. The signer is pure Blood with both:
+
+| Type | Public key, AWS-LC | Verify, AWS-LC | Public key, pure Blood | Verify, pure Blood | Sign |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `MlDsa44` | 21 | 21 | 67 | 74 | 760 |
+| `MlDsa65` | 35 | 35 | 112 | 114 | 1200 |
+| `MlDsa87` | 53 | 54 | 169 | 172 | 1340 |
+
+The time to sign is an average over messages that [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/benchmark) picked for that. The signer tries until a signature tells nothing about the key, four to five times, and some messages need many more. That number of tries can show in the time, and FIPS 204 allows it.
+
+### SLH-DSA
+
+The type `SlhDsa` takes one of twelve parameter sets, such as `SlhDsa<Sha2_128s>`. The number is the strength in bits, `s` has small signatures, and `f` signs fast. Each has a version with SHA-2 and one with SHAKE256, which have the same lengths:
 
 | Parameter set | Secret key | Public key | Signature | Randomness |
 | --- | --- | --- | --- | --- |
@@ -132,29 +162,27 @@ These are the times in milliseconds, on one core of an AMD Ryzen 5 5625U, which 
 - **Take an `f` set** when signing has to be quick.
 - **Take SHA-2** when the processor has instructions for it, because it is faster there.
 
-The message can have any length. A signature is over the whole message, so do not hash it first.
-
 ### Extra randomness
 
-The function `sign` gives the same signature each time. FIPS 205 allows that, and its default is extra randomness, which `sign_with_randomness` takes. It makes errors of the computer and measurements of its power use harder to exploit. Use it when you have a source of random bytes. A bad source does not make the signature weaker than the one of `sign`.
+The function `sign` gives the same signature each time. Both standards allow that, and their default is extra randomness, which `sign_with_randomness` takes. It makes errors of the computer and measurements of its power use harder to exploit. Use it when you have a source of random bytes. A bad source does not make the signature weaker than the one of `sign`.
 
 ### When the computer makes an error
 
-One wrong bit in memory while signing can give a signature that lets others forge more of them, and `verify` can call it valid. So the signer makes each signature twice and compares the two. When they differ, you get `SigningFailed` and no signature. The times above have both.
+One wrong bit in memory while signing can give a signature that tells others the secret key of ML-DSA, or lets them forge more signatures of SLH-DSA. The function `verify` can call such a signature valid. So the signer makes each signature twice and compares the two. When they differ, you get `SigningFailed` and no signature. The times above have both.
 
-It does not find a secret key or a message that was already wrong before the call. It also does not find an error that is the same both times, such as one that stays in the memory of the program, and such a signature can still let others forge.
+It does not find a secret key or a message that was already wrong before the call. It also does not find an error that is the same both times, such as one that stays in the memory of the program, and such a signature can still give the key away or let others forge.
 
 ### What verify refuses
 
-The function `verify` is true only for the exact message, public key, and parameter set. It is false for a wrong length and for every changed bit, and it never fails.
+The function `verify` is true only for the exact message, public key, and parameter set. It is false for a wrong length and for every changed bit, and it never fails. A signature of ML-DSA ends with a list of places, and only one order of that list is valid.
 
 ### What it does not do
 
-- **No context.** FIPS 205 lets a signer add a context of up to 255 bytes. Here it is always empty, so a signature with another one is refused.
-- **No signature of a digest.** The version "HashSLH-DSA" is not here, and its signatures are refused.
+- **No context.** Both standards let a signer add a context of up to 255 bytes. Here it is always empty, so a signature with another one is refused.
+- **No signature of a digest.** The versions "HashML-DSA" and "HashSLH-DSA" are not here, and their signatures are refused.
 
 ## Secrets in memory
 
 The type `SharedSecret` must end in `wipe()` on every path, or the code does not compile, like a [secret key](interfaces.md#secret-keys). The library wipes the keys that it derives, and the stack that it used. Registers are not wiped, and a trap ends the program without a wipe.
 
-Each call needs about 64 KB of stack, and about 130 KB in a build with `--dev`. Signing with SLH-DSA also takes up to 600 KB of the heap and a copy of the message.
+Each call needs about 64 KB of stack, and about 130 KB in a build with `--dev`. The public key of ML-DSA with AWS-LC needs about 130 KB, and twice as much with `--dev`. Signing with ML-DSA also takes about 110 KB of the heap. Signing with SLH-DSA also takes up to 600 KB of the heap and a copy of the message.

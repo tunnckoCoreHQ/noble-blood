@@ -34,7 +34,7 @@ AWS-LC has all three sizes of ML-KEM, and runs them [[0006-aws-lc-by-default|by 
 
 ## When Blood has ML-KEM itself
 
-[A draft for Blood](https://github.com/anomalyco/blood/pull/2605) adds ML-KEM-768 to `std.crypto`, without the other two sizes and without X-Wing. The native code replaces the copy for each size that it has, under these conditions:
+[A draft for Blood](https://github.com/anomalyco/blood/pull/2605) adds ML-KEM-768 to `std.crypto`, without the other two sizes and without X-Wing. It also has ML-DSA-65, and [[0007-our-own-code-for-ml-dsa]] is about that. The native code replaces the copy for each size that it has, under these conditions:
 
 - It makes the key from the seed, and gives a function for the encapsulation that takes the random bytes. Else our API would change.
 - It gives a wrong secret and no error for a forged ciphertext, and it refuses a public key with a number that is not below q.
