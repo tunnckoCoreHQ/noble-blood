@@ -29,14 +29,19 @@ cd ../bloodshot
 mkdir -p assets/noble/plates
 ./target/noble_crown --no-audio --crf 7 -o assets/noble/plates/track-wide.mp4
 ./target/noble_crown --no-audio --crf 7 --set front=true -o assets/noble/plates/front-wide.mp4
+../noble-blood/film/slow.sh assets/noble/plates/track-wide.mp4
 ../noble-blood/film/build.sh . noble_film
 ./target/noble_film --lint --json
 ./target/noble_film --no-verify -o noble-blood.mp4
 ```
 
+`slow.sh` slows the first plate down, and says why.
+
 For the vertical cut, add `--set tall=true` to each of these, and name the plates `track-tall.mp4` and `front-tall.mp4`. Without the plates the film renders with black in their place.
 
 The lint finds no text or shape that is cut off, overlaps, or has too little contrast. It does report letters and marks that appear in one frame, because they are typed or light up on a beat. So the render has `--no-verify`.
+
+Then check the file itself, because only it has the plates: `./scripts/bloodshot qa --video noble-blood.mp4 --check-audio --strict-peak`. More than 3 flashes in a second fail.
 
 ## What it claims, and from where
 

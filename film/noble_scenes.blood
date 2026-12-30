@@ -373,7 +373,7 @@ priv fn one_api(r: Rig, t: u64, mut stage: bloodshot.Stage, mut v: ui.View<blood
         code(mut v, mut stage, "s", call.kind[0..from], inner, y + f.pick(58.0, 42.0), size, 1.0, 99)
         let fit = std.num.min<f32>(big, (f.w - inner - f.pick(40.0, 20.0)) / (label.len.to_f32() * 0.6))
         let place = y + f.pick(106.0, 74.0) + (big - fit) * 0.6
-        mono(mut v, mut stage, "k$now", label, inner, place + (1.0 - u) * 46.0, fit, bloodshot.mix_color(BRIGHT, WHITE, u))
+        mono(mut v, mut stage, "k$now", label, inner, place + (1.0 - u) * 16.0, fit, WHITE)
         // Where the reel stands: one bar for each call.
         let w = (f.w - 2.0 * f.m) / 13.0
         for i in 0..13 {
