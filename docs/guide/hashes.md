@@ -4,7 +4,7 @@ description: The hashes, HMAC with its check, and HKDF
 
 # Hashes
 
-**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library.
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC.
 
 The package `noble_blood.hashes` has hash algorithms, and the functions that work with any of them. Each algorithm is a type for the interface [Hash](interfaces.md#hash) of `noble_blood.core`.
 
@@ -22,12 +22,14 @@ The package `noble_blood.hashes` has hash algorithms, and the functions that wor
 `Keccak256` and `Sha3_256` give different digests for the same input.
 
 ```rust
-pub fn digest(data: [u8]) -> Vec<u8> {
+pub fn digest(data: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } {
     noble_blood.core.hash<noble_blood.hashes.Sha256>(data)
 }
 ```
 
-For many inputs with the same start, `Sha256.fork(state)` and `Sha512.fork(state)` give a second state that has read the same data. So the start is hashed only once. A state that has read a secret stays in memory until you finish it.
+For input in parts, use a [Hasher](interfaces.md#hash).
+
+For many inputs with the same start, `Sha256.fork(state)` and `Sha512.fork(state)` give a second state that has read the same data. So the start is hashed only once. A state that has read a secret stays in memory until you finish it. It comes from `Sha256.start_pure()`, so it always runs in pure Blood, also in a program with [AWS-LC](implementations.md).
 
 A function of your own that works with any hash needs two bounds on its type parameter. The page [Interfaces](interfaces.md#hash) shows one.
 
@@ -43,7 +45,7 @@ HMAC of [RFC 2104](https://www.rfc-editor.org/rfc/rfc2104) gives an authenticati
 | `verify_hmac<H>(key, data, code)` | True only for the right code |
 
 ```rust
-pub fn is_from_partner(key: [u8], message: [u8], code: [u8]) -> bool {
+pub fn is_from_partner(key: [u8], message: [u8], code: [u8]) -> bool needs { noble_blood.core.Crypto } {
     noble_blood.hashes.verify_hmac<noble_blood.hashes.Sha256>(key, message, code)
 }
 ```
@@ -63,7 +65,7 @@ HKDF of [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) derives keys from one
 | `hkdf_expand<H>(key, info, len)` | The second step: `len` bytes from a key of the first step |
 
 ```rust
-pub fn session_key(shared: [u8], salt: [u8]) -> Vec<u8> fails { noble_blood.core.Error } {
+pub fn session_key(shared: [u8], salt: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>(salt, shared, "my-app session", 32)?
 }
 ```

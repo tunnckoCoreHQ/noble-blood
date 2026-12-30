@@ -20,14 +20,26 @@ const dependency = `Dep {
         path: "pkg/hashes"
     }
     caps: []
+}
+Dep {
+    name: "noble_blood.awslc"
+    source: .Git {
+        url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
+        tag: "v${version}"
+        path: "pkg/awslc"
+    }
+    caps: []
+    allow_ffi: true
 }`;
 
-const example = `pub fn code_for(key: [u8], message: [u8]) -> Vec<u8> {
+const example = `pub fn code_for(key: [u8], message: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } {
     noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(key, message)
 }
 
-pub fn is_from_partner(key: [u8], message: [u8], code: [u8]) -> bool {
-    noble_blood.hashes.verify_hmac<noble_blood.hashes.Sha256>(key, message, code)
+pub fn main() needs { std.sys.Stdio } {
+    provide { noble_blood.awslc.AwsLc } {
+        std.sys.Stdio.eprintln(std.text.to_hex(code_for("key", "message")))
+    }
 }`;
 
 const packages = [
@@ -56,10 +68,16 @@ const packages = [
     items: ["X-Wing", "ML-KEM-1024", "ML-KEM-768", "ML-KEM-512", "SLH-DSA with SHA-2", "SLH-DSA with SHAKE"],
   },
   {
+    name: "noble_blood.awslc",
+    href: "/docs/guide/implementations",
+    text: "Run the algorithms of the other packages with AWS-LC. What it does not have stays in pure Blood.",
+    items: ["AwsLc"],
+  },
+  {
     name: "noble_blood.core",
     href: "/docs/guide/interfaces",
     text: "The types that the other packages share. Code that forgets to wipe a secret key does not compile.",
-    items: ["Hash", "Signer", "Aead", "KeyAgreement", "Kem", "Keyed", "SecretKey", "SharedSecret", "Error"],
+    items: ["Hash", "Signer", "Aead", "KeyAgreement", "Kem", "Keyed", "SecretKey", "SharedSecret", "Crypto", "PureBlood", "Error"],
   },
 ];
 
@@ -132,11 +150,12 @@ const bars = Array.from({ length: barCount }, (_, index) => {
     <section class="row">
       <div>
         <h2>Use</h2>
-        <p>Authenticate a message with HMAC, and check the code that a partner sends you.</p>
-        <p>Pick another hash, and the rest of the call stays.</p>
+        <p>One line in <code>main</code> runs everything with AWS-LC, the crypto library of Amazon Web Services.</p>
+        <p>For WebAssembly, or without C code, write <code>noble_blood.core.PureBlood</code> there.</p>
+        <p><a href="/docs/guide/implementations">What runs on what</a></p>
         <p><a href="/docs/guide/hashes">More on HMAC</a></p>
       </div>
-      <CodeBlock lang="rust" title="partner.blood" icons={false} code={example} />
+      <CodeBlock lang="rust" title="app.blood" icons={false} code={example} />
     </section>
 
     <section class="library">

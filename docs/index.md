@@ -6,13 +6,14 @@ sidebar:
 
 # noble-blood
 
-noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange. You write against its types. Underneath runs the native `std.crypto` of Blood, another package, or our own code, and noble-blood picks which one. When that changes, your code does not.
+noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange. You write against its types. Underneath runs [AWS-LC](guide/implementations.md), the crypto library of Amazon Web Services, for all that it has, and pure Blood for the rest. One line in your `main` can switch to pure Blood for everything.
 
-**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. Inspired by the noble libraries, not affiliated with Paul Miller.
+**Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.
 
 ## The packages
 
 - `noble_blood.core` has the interfaces for hashes, signatures, ciphers, key agreement, and key encapsulation, the secret key, and the errors that the other packages share.
+- `noble_blood.awslc` runs the algorithms of the other packages with AWS-LC.
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
 - `noble_blood.curves` has signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. It also has key agreement: X25519, and ECDH over P-256 and secp256k1.
 - `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
@@ -21,6 +22,7 @@ noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, sig
 ## The pages
 
 - [Install](guide/install.md): how to add noble-blood to a Blood project
+- [AWS-LC or pure Blood](guide/implementations.md): what runs on what, and how to pick
 - [Interfaces](guide/interfaces.md): code that works with any algorithm
 - [Ciphers](guide/ciphers.md): AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305, and how to pick a nonce
 - [Curves](guide/curves.md): Ed25519, ECDSA over P-256 and secp256k1, Schnorr, which signatures they refuse, and key agreement with X25519 and ECDH

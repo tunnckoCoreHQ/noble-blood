@@ -4,21 +4,21 @@ namespace noble_blood.hashes
 /// Derives `len` bytes from the secret `input_key` with HKDF of RFC 5869. The caller wipes the result.
 ///
 /// Fails with `OutputTooLong` for more than 255 digests.
-pub fn hkdf<H: noble_blood.core.Hash + std.Storable>(salt: [u8], input_key: [u8], info: [u8], len: u64) -> Vec<u8> fails { noble_blood.core.Error } {
+pub fn hkdf<H: noble_blood.core.Hash + std.Storable>(salt: [u8], input_key: [u8], info: [u8], len: u64) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = hkdf_extract<H>(salt, input_key)
     defer wipe(mut key)
     hkdf_expand<H>(key.view_of(), info, len)?
 }
 
 /// The first step of HKDF: one key of the length of the digest. An empty `salt` is the same as none.
-pub fn hkdf_extract<H: noble_blood.core.Hash + std.Storable>(salt: [u8], input_key: [u8]) -> Vec<u8> {
+pub fn hkdf_extract<H: noble_blood.core.Hash + std.Storable>(salt: [u8], input_key: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } {
     hmac<H>(salt, input_key)
 }
 
 /// The second step of HKDF: `len` bytes from a `key` of [[hkdf_extract]].
 ///
 /// Fails with `WrongLength` for a `key` that is shorter than the digest, which RFC 5869 does not allow.
-pub fn hkdf_expand<H: noble_blood.core.Hash + std.Storable>(key: [u8], info: [u8], len: u64) -> Vec<u8> fails { noble_blood.core.Error } {
+pub fn hkdf_expand<H: noble_blood.core.Hash + std.Storable>(key: [u8], info: [u8], len: u64) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let digest_len = noble_blood.core.Hash.digest_len<H>()
     if key.len() < digest_len {
         fail noble_blood.core.Error.WrongLength { want: digest_len, got: key.len() }
@@ -29,14 +29,19 @@ pub fn hkdf_expand<H: noble_blood.core.Hash + std.Storable>(key: [u8], info: [u8
     }
 
     let out: Vec<u8> = Vec.filled(len, 0u8)
-    write_hkdf<H>(key, info, mut out)
-    noble_blood.core.wipe_stack()
+    let algorithm = noble_blood.core.Hash.algorithm<H>()
+    if noble_blood.core.Crypto.runs(.Hmac, algorithm) {
+        noble_blood.core.Crypto.write_hkdf(algorithm, key, info, mut out.view_of_mut())
+    } else {
+        write_pure_hkdf<H>(key, info, mut out)
+        noble_blood.core.wipe_stack()
+    }
     out
 }
 
 /// The blocks of [[hkdf_expand]], one after the other.
 @inline(never)
-priv fn write_hkdf<H: noble_blood.core.Hash + std.Storable>(key: [u8], info: [u8], mut out: Vec<u8>) {
+priv fn write_pure_hkdf<H: noble_blood.core.Hash + std.Storable>(key: [u8], info: [u8], mut out: Vec<u8>) {
     let digest_len = noble_blood.core.Hash.digest_len<H>()
     let block: Vec<u8> = Vec.filled(digest_len, 0u8)
     defer wipe(mut block)
@@ -45,7 +50,7 @@ priv fn write_hkdf<H: noble_blood.core.Hash + std.Storable>(key: [u8], info: [u8
     while at < out.len() {
         counter = counter + 1
         let previous = if at == 0 { out.view_of()[0..0] } else { out.view_of()[at - digest_len..at] }
-        write_hmac<H>(key, [previous, info, [counter]], mut block.view_of_mut())
+        write_pure_hmac<H>(key, [previous, info, [counter]], mut block.view_of_mut())
 
         let end = std.num.min(at + digest_len, out.len())
         for i in at..end { out[i] = block[i - at] }

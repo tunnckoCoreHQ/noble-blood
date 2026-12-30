@@ -1,0 +1,140 @@
+/// Which code runs for a task. `Marks` is an implementation that runs only what it is asked for by name, and writes a mark that no
+/// pure-Blood code here makes. The fake algorithms are the ones of the other tests.
+namespace noble_blood.core
+
+/// An algorithm of each kind that `Marks` runs. Its pure-Blood code traps, so a call that reaches it fails the test.
+@derive(Copy)
+struct Marked {}
+
+impl Keyed for Marked {
+    fn secret_key_len() -> u64 { 1 }
+    fn check_secret_key(bytes: [u8]) fails { Error } {}
+}
+
+impl Hash for Marked {
+    fn algorithm() -> Algorithm { .Sha256 }
+    fn block_len() -> u64 { 1 }
+    fn digest_len() -> u64 { 1 }
+    fn start_pure() -> Self {
+        assert false
+        Marked {}
+    }
+    fn update(mut state: Self, data: [u8]) { assert false }
+    fn finish_into(move state: Self, mut out: [u8]) { assert false }
+}
+
+impl Signer for Marked {
+    fn algorithm() -> Algorithm { .Ed25519 }
+    fn public_key_len() -> u64 { 1 }
+    fn signature_len() -> u64 { 1 }
+    fn randomness_len() -> u64 { 0 }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) { assert false }
+    fn write_signature(key: SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { Error } { assert false }
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        assert false
+        true
+    }
+}
+
+impl Aead for Marked {
+    fn algorithm() -> Algorithm { .Aes128Gcm }
+    fn nonce_len() -> u64 { 1 }
+    fn tag_len() -> u64 { 1 }
+    fn max_message_len() -> u64 { 1 }
+    fn write_ciphertext(key: SecretKey<Self>, nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) { assert false }
+    fn write_message(key: SecretKey<Self>, nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+        assert false
+        true
+    }
+}
+
+impl Kem for Marked {
+    fn algorithm() -> Algorithm { .MlKem512 }
+    fn public_key_len() -> u64 { 1 }
+    fn ciphertext_len() -> u64 { 1 }
+    fn shared_secret_len() -> u64 { 1 }
+    fn randomness_len() -> u64 { 1 }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) { assert false }
+    fn write_encapsulation(public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { Error } { assert false }
+    fn write_shared_secret(key: SecretKey<Self>, ciphertext: [u8], mut out: [u8]) fails { Error } { assert false }
+}
+
+impl KeyAgreement for Marked {
+    fn algorithm() -> Algorithm { .X25519 }
+    fn public_key_len() -> u64 { 1 }
+    fn shared_secret_len() -> u64 { 1 }
+    fn write_public_key(key: SecretKey<Self>, mut out: [u8]) { assert false }
+    fn write_shared_secret(key: SecretKey<Self>, public_key: [u8], mut out: [u8]) fails { Error } { assert false }
+}
+
+/// The mark is the number of the function.
+layer Marks: Crypto {
+    fn runs(task: Task, algorithm: Algorithm) -> bool { algorithm != .Other }
+    fn write_digest(algorithm: Algorithm, data: [u8], mut out: [u8]) { out[0] = 1 }
+    fn start_hash(algorithm: Algorithm) -> Vec<u8> { [2] }
+    fn update_hash(algorithm: Algorithm, mut state: Vec<u8>, data: [u8]) { state[0] = state[0] + data[0] }
+    fn finish_hash(algorithm: Algorithm, move state: Vec<u8>, mut out: [u8]) { out[0] = state[0] }
+    fn write_hmac(algorithm: Algorithm, key: [u8], data: [u8], mut out: [u8]) { out[0] = 5 }
+    fn write_hkdf(algorithm: Algorithm, key: [u8], info: [u8], mut out: [u8]) { out[0] = 6 }
+    fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]) { out[0] = 7 }
+    fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) { out[0] = 8 }
+    fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool { signature[0] == 9 }
+    fn write_ciphertext(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) { out[0] = 10 }
+    fn write_message(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+        out[0] = 11
+        ciphertext[0] == 1
+    }
+    fn write_encapsulation(algorithm: Algorithm, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { Error } {
+        shared_secret[0] = 12
+        if public_key[0] == 9 { fail .InvalidPublicKey }
+    }
+    fn write_shared_secret(algorithm: Algorithm, secret_key: [u8], received: [u8], mut out: [u8]) { out[0] = 13 }
+}
+
+fn marked_key() -> SecretKey<Marked> fails { Error } {
+    let bytes = [1u8]
+    SecretKey.from_mut<Marked>(mut bytes)?
+}
+
+test "every function runs the picked implementation, and nothing else, when it has the algorithm" {
+    provide { Marks } {
+        assert hash<Marked>([]) == [1]
+        let hasher = Hasher.start<Marked>()
+        hasher.update([3])
+        hasher.update([4])
+        assert Hasher.finish(move hasher) == [9]
+
+        let key = marked_key()?
+        defer key.wipe()
+        assert public_key(key) == [7]
+        assert kem_public_key(key) == [7]
+        assert agreement_public_key(key) == [7]
+        assert sign(key, [])? == [8]
+        assert verify<Marked>([0], [], [9])
+        assert !verify<Marked>([0], [], [8])
+        assert encrypt(key, [0], [], [1])? == [10, 0]
+        assert decrypt(key, [0], [], [1, 1])? == [11]
+        assert (try decrypt(key, [0], [], [2, 1])).err() == .Some(Error.DecryptionFailed)
+
+        let (_, sent) = encapsulate<Marked>([1], { _ => [1] })?
+        assert sent.expose_bytes() == [12]
+        sent.wipe()
+        let received = decapsulate(key, [1])?
+        assert received.expose_bytes() == [13]
+        received.wipe()
+        let agreed = agree(key, [1])?
+        assert agreed.expose_bytes() == [13]
+        agreed.wipe()
+    }
+}
+
+test "an algorithm without a name runs its own code with any implementation" {
+    provide { Marks } {
+        assert Hash.algorithm<Sha256>() == .Other
+        assert hash<Sha256>([1, 2]) == pure_hash<Sha256>([1, 2])
+        let hasher = Hasher.start<Sha256>()
+        hasher.update([1])
+        hasher.update([2])
+        assert Hasher.finish(move hasher) == pure_hash<Sha256>([1, 2])
+    }
+}

@@ -1,38 +1,42 @@
 namespace noble_blood.curves
 
 test "secp256k1 gives the public keys and the signatures of BIP 340, and accepts and refuses its signatures" {
-    let signed = 0u64
-    let valid = 0u64
-    let refused = 0u64
-    for line in secp256k1_bip340().split("\n") {
-        let v = line.split(",")
-        let accepted = secp256k1_accepts<Secp256k1Schnorr>(v[3], v[5], v[6])?
-        if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
-        if accepted { valid = valid + 1 } else { refused = refused + 1 }
+    provide { noble_blood.core.PureBlood } {
+        let signed = 0u64
+        let valid = 0u64
+        let refused = 0u64
+        for line in secp256k1_bip340().split("\n") {
+            let v = line.split(",")
+            let accepted = secp256k1_accepts<Secp256k1Schnorr>(v[3], v[5], v[6])?
+            if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
+            if accepted { valid = valid + 1 } else { refused = refused + 1 }
 
-        if v[2] != "" {
-            let key = secp256k1_key<Secp256k1Schnorr>(v[2])?
-            defer key.wipe()
-            let message = std.text.from_hex(v[5])?
-            let randomness = std.text.from_hex(v[4])?
-            assert std.text.to_hex(noble_blood.core.public_key(key)) == v[3]
-            assert std.text.to_hex(noble_blood.core.sign_with_randomness(key, message.view_of(), randomness.view_of())?) == v[6]
-            signed = signed + 1
+            if v[2] != "" {
+                let key = secp256k1_key<Secp256k1Schnorr>(v[2])?
+                defer key.wipe()
+                let message = std.text.from_hex(v[5])?
+                let randomness = std.text.from_hex(v[4])?
+                assert std.text.to_hex(noble_blood.core.public_key(key)) == v[3]
+                assert std.text.to_hex(noble_blood.core.sign_with_randomness(key, message.view_of(), randomness.view_of())?) == v[6]
+                signed = signed + 1
+            }
         }
+        assert signed == 8
+        assert valid == 9
+        assert refused == 10
     }
-    assert signed == 8
-    assert valid == 9
-    assert refused == 10
 }
 
 test "Schnorr over secp256k1 without randomness signs as with 32 zero bytes, and takes no other length" {
-    let key = secp256k1_key<Secp256k1Schnorr>("0340034003400340034003400340034003400340034003400340034003400340")?
-    defer key.wipe()
-    let plain = noble_blood.core.sign(key, [0x11])?
-    assert std.text.to_hex(plain) == "08a20a0afef64124649232e0693c583ab1b9934ae63b4c3511f3ae1134c6a303ea3173bfea6683bd101fa5aa5dbc1996fe7cacfc5a577d33ec14564cec2bacbf"
+    provide { noble_blood.core.PureBlood } {
+        let key = secp256k1_key<Secp256k1Schnorr>("0340034003400340034003400340034003400340034003400340034003400340")?
+        defer key.wipe()
+        let plain = noble_blood.core.sign(key, [0x11])?
+        assert std.text.to_hex(plain) == "08a20a0afef64124649232e0693c583ab1b9934ae63b4c3511f3ae1134c6a303ea3173bfea6683bd101fa5aa5dbc1996fe7cacfc5a577d33ec14564cec2bacbf"
 
-    let refused = try noble_blood.core.sign_with_randomness(key, [0x11], [0u8; 31])
-    assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
+        let refused = try noble_blood.core.sign_with_randomness(key, [0x11], [0u8; 31])
+        assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
+    }
 }
 
 test "Schnorr over secp256k1 refuses zero and every secret key at or above the order" {
@@ -51,17 +55,19 @@ test "Schnorr over secp256k1 refuses zero and every secret key at or above the o
 
 /// The keys 1 and -1 have points with the same x, so BIP 340 makes the same signature with both.
 test "a secret key of secp256k1 and its negation are the same Schnorr key" {
-    let smallest = secp256k1_key<Secp256k1Schnorr>("0000000000000000000000000000000000000000000000000000000000000001")?
-    defer smallest.wipe()
-    let largest = secp256k1_key<Secp256k1Schnorr>("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140")?
-    defer largest.wipe()
+    provide { noble_blood.core.PureBlood } {
+        let smallest = secp256k1_key<Secp256k1Schnorr>("0000000000000000000000000000000000000000000000000000000000000001")?
+        defer smallest.wipe()
+        let largest = secp256k1_key<Secp256k1Schnorr>("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140")?
+        defer largest.wipe()
 
-    let public = noble_blood.core.public_key(smallest)
-    assert std.text.to_hex(public) == "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
-    assert noble_blood.core.public_key(largest) == public
-    let signature = noble_blood.core.sign(smallest, [1, 2, 3])?
-    assert noble_blood.core.sign(largest, [1, 2, 3])? == signature
-    assert noble_blood.core.verify<Secp256k1Schnorr>(public.view_of(), [1, 2, 3], signature.view_of())
+        let public = noble_blood.core.public_key(smallest)
+        assert std.text.to_hex(public) == "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        assert noble_blood.core.public_key(largest) == public
+        let signature = noble_blood.core.sign(smallest, [1, 2, 3])?
+        assert noble_blood.core.sign(largest, [1, 2, 3])? == signature
+        assert noble_blood.core.verify<Secp256k1Schnorr>(public.view_of(), [1, 2, 3], signature.view_of())
+    }
 }
 
 /// A test cannot plant an error of the computer. The secret key zero, which no [[Secp256k1Schnorr]] key

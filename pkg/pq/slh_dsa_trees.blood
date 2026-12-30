@@ -56,9 +56,9 @@ priv fn slh_hasher(p: SlhParams, public_seed: [u8]) -> SlhHasher {
     copy_bytes(mut block[0..p.n], public_seed)
     let seed = [0u8; 32]
     copy_bytes(mut seed[0..p.n], public_seed)
-    let sha256: noble_blood.hashes.Sha256 = noble_blood.hashes.Sha256.start()
+    let sha256: noble_blood.hashes.Sha256 = noble_blood.hashes.Sha256.start_pure()
     sha256.update(block[0..64])
-    let sha512: noble_blood.hashes.Sha512 = noble_blood.hashes.Sha512.start()
+    let sha512: noble_blood.hashes.Sha512 = noble_blood.hashes.Sha512.start_pure()
     sha512.update(block)
     SlhHasher { p, seed, sha256, sha512 }
 }
@@ -128,9 +128,9 @@ priv fn slh_hash_randomness(p: SlhParams, secret: [u8], extra: [u8], message: [[
         return
     }
     let code = if p.n == 16 {
-        noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(secret, input.view_of())
+        noble_blood.hashes.pure_hmac<noble_blood.hashes.Sha256>(secret, input.view_of())
     } else {
-        noble_blood.hashes.hmac<noble_blood.hashes.Sha512>(secret, input.view_of())
+        noble_blood.hashes.pure_hmac<noble_blood.hashes.Sha512>(secret, input.view_of())
     }
     copy_bytes(mut out, code.view_of()[0..p.n])
     noble_blood.core.wipe(mut code)
@@ -155,7 +155,7 @@ priv fn slh_hash_message(p: SlhParams, randomizer: [u8], public_seed: [u8], publ
 
 /// MGF1 over the digest of all parts, as section 11.2 says.
 priv fn slh_mgf1<H: noble_blood.core.Hash + std.Storable>(randomizer: [u8], public_seed: [u8], public_root: [u8], message: [[u8]], mut out: [u8]) {
-    let state: H = noble_blood.core.Hash.start<H>()
+    let state: H = noble_blood.core.Hash.start_pure<H>()
     for part in [randomizer, public_seed, public_root] { state.update(part) }
     for part in message { state.update(part) }
     let inner: Vec<u8> = Vec.filled(noble_blood.core.Hash.digest_len<H>(), 0u8)
@@ -166,7 +166,7 @@ priv fn slh_mgf1<H: noble_blood.core.Hash + std.Storable>(randomizer: [u8], publ
         let at = i % noble_blood.core.Hash.digest_len<H>()
         if at == 0 {
             let counter = [0u8, 0, 0, (i / noble_blood.core.Hash.digest_len<H>()).to_u8()]
-            let next: H = noble_blood.core.Hash.start<H>()
+            let next: H = noble_blood.core.Hash.start_pure<H>()
             for part in [randomizer, public_seed, inner.view_of(), counter] { next.update(part) }
             next.finish_into(mut block.view_of_mut())
         }

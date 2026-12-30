@@ -13,7 +13,7 @@ priv fn length(text: str) -> u64 fails { std.Malformed } {
     try { std.num.parse_u64(text)? } catch { _ => fail std.Malformed { at: 0 } }
 }
 
-priv fn call_hash<H: noble_blood.core.Hash + std.Storable>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call_hash<H: noble_blood.core.Hash + std.Storable>(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     if v[0] == "hash" { return std.text.to_hex(noble_blood.core.hash<H>(bytes(v[2])?.view_of())) }
     if v[0] == "hmac" { return std.text.to_hex(noble_blood.hashes.hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of())) }
     if v[0] == "verify_hmac" { return "${noble_blood.hashes.verify_hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of())}" }
@@ -21,7 +21,7 @@ priv fn call_hash<H: noble_blood.core.Hash + std.Storable>(v: [str]) -> str fail
     fail std.Malformed { at: 0 }
 }
 
-priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     if v[0] == "verify" { return "${noble_blood.core.verify<S>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of())}" }
 
     let secret = bytes(v[2])?
@@ -34,7 +34,7 @@ priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(v: [str
 }
 
 /// The number of a line has one hex byte. A recovery that gives nothing is `none`.
-priv fn call_recovery(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call_recovery(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     if v[0] == "recover" || v[0] == "ecrecover" {
         let number = bytes(v[4])?
         let .Some(public_key) = noble_blood.curves.Secp256k1EcdsaDigest.recover_public_key(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), number[0]) else { return "none" }
@@ -71,7 +71,7 @@ priv fn recoverable(made: noble_blood.curves.Secp256k1RecoverableSignature) -> s
     "0${made.recovery_number}${std.text.to_hex(made.signature.to_vec())}"
 }
 
-priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let secret = bytes(v[2])?
     let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
     defer key.wipe()
@@ -84,7 +84,7 @@ priv fn call_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(v: [str])
 }
 
 /// The result of an encapsulation is the ciphertext, and after it the shared secret.
-priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     if v[0] == "encapsulate" {
         let randomness = bytes(v[3])?
         let (ciphertext, secret) = noble_blood.core.encapsulate<K>(bytes(v[2])?.view_of(), { _ => randomness.clone() })?
@@ -118,7 +118,7 @@ priv fn call_public_key(v: [str]) -> str fails { std.Malformed } {
     std.text.to_hex(key)
 }
 
-priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(v: [str]) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let bytes_of_key = bytes(v[2])?
     let key = noble_blood.core.SecretKey.from_mut<A>(mut bytes_of_key.view_of_mut())?
     defer key.wipe()
@@ -131,7 +131,7 @@ priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement
     fail std.Malformed { at: 0 }
 }
 
-priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
+priv fn call(line: str) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let v = line.split(" ")
     match v[1] {
         "SHA-256" => call_hash<noble_blood.hashes.Sha256>(v)?,
@@ -178,16 +178,28 @@ priv fn call(line: str) -> str fails { noble_blood.core.Error, std.Malformed } {
     }
 }
 
+/// The argument is the implementation.
 pub fn main() fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.SystemStdio } {
-        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
-        let out = std.bytes.Bytes.new()
-        for line in input.trim().lines() {
-            // A line that this program cannot read is a bug of the script, so it ends the program.
-            let result = try { call(line)? } catch { std.Malformed { at } => fail std.Malformed { at }, e => "!$e" }
-            out.push_str(result)
-            out.push_byte(10)
+    provide { std.sys.SystemEnv, std.sys.SystemStdio } {
+        let args = std.os.args()
+        if args.len() == 1 && args[0] == "AWS-LC" {
+            provide { noble_blood.awslc.AwsLc } { answer()? }
+        } else if args.len() == 1 && args[0] == "pure-Blood" {
+            provide { noble_blood.core.PureBlood } { answer()? }
+        } else {
+            fail std.Malformed { at: 0 }
         }
-        std.sys.Stdio.write_out(out.view_of())?
     }
+}
+
+priv fn answer() needs { std.sys.Stdio, noble_blood.core.Crypto } fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    let out = std.bytes.Bytes.new()
+    for line in input.trim().lines() {
+        // A line that this program cannot read is a bug of the script, so it ends the program.
+        let result = try { call(line)? } catch { std.Malformed { at } => fail std.Malformed { at }, e => "!$e" }
+        out.push_str(result)
+        out.push_byte(10)
+    }
+    std.sys.Stdio.write_out(out.view_of())?
 }

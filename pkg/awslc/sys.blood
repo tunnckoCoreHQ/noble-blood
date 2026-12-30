@@ -1,0 +1,30 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.awslc
+
+/// The functions of `shim.c`, which call AWS-LC. All of them are private, so only this package reaches them, after [[Live]] checked
+/// the algorithm. Each gives 1 when it is done, 0 for an input that everybody can see is wrong, and -1 when AWS-LC fails.
+pub shareable extern service Sys {
+    priv fn digest(hash: u32, data: [u8], mut out: [u8]) -> i32 = "noble_blood_digest"
+    priv fn shake256(data: [u8], mut out: [u8]) -> i32 = "noble_blood_shake256"
+    priv fn sha2_blocks(hash: u32, mut words: [u8], read: u64, data: [u8], mut out: [u8]) -> i32 = "noble_blood_sha2_blocks"
+    priv fn hmac(hash: u32, key: [u8], data: [u8], mut out: [u8]) -> i32 = "noble_blood_hmac"
+    priv fn hkdf_expand(hash: u32, key: [u8], info: [u8], mut out: [u8]) -> i32 = "noble_blood_hkdf_expand"
+
+    priv fn encrypt(cipher: u32, key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) -> i32 = "noble_blood_encrypt"
+    priv fn decrypt(cipher: u32, key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> i32 = "noble_blood_decrypt"
+
+    priv fn ed25519_public_key(secret: [u8], mut out: [u8]) -> i32 = "noble_blood_ed25519_public_key"
+    priv fn ed25519_sign(secret: [u8], message: [u8], mut out: [u8]) -> i32 = "noble_blood_ed25519_sign"
+    priv fn ed25519_verify(public_key: [u8], message: [u8], signature: [u8]) -> i32 = "noble_blood_ed25519_verify"
+
+    priv fn x25519_public_key(secret: [u8], mut out: [u8]) -> i32 = "noble_blood_x25519_public_key"
+    priv fn x25519(secret: [u8], public_key: [u8], mut out: [u8]) -> i32 = "noble_blood_x25519"
+
+    priv fn curve_public_key(curve: u32, secret: [u8], mut out: [u8]) -> i32 = "noble_blood_curve_public_key"
+    priv fn ecdh(curve: u32, secret: [u8], public_key: [u8], mut out: [u8]) -> i32 = "noble_blood_ecdh"
+    priv fn ecdsa_verify(curve: u32, public_key: [u8], digest: [u8], signature: [u8]) -> i32 = "noble_blood_ecdsa_verify"
+
+    priv fn ml_kem_public_key(size: u32, seed: [u8], mut out: [u8]) -> i32 = "noble_blood_ml_kem_public_key"
+    priv fn ml_kem_encapsulate(size: u32, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared: [u8]) -> i32 = "noble_blood_ml_kem_encapsulate"
+    priv fn ml_kem_decapsulate(size: u32, seed: [u8], ciphertext: [u8], mut shared: [u8]) -> i32 = "noble_blood_ml_kem_decapsulate"
+}

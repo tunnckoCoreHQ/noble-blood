@@ -2,6 +2,22 @@
 
 The license of this repo is in [LICENSE](LICENSE). These parts come from other projects.
 
+## Linked into a program that uses noble_blood.awslc
+
+- **AWS-LC v5.19.0**, https://github.com/aws/aws-lc: Blood downloads it as an archive from https://github.com/anomalyco/awslc, version 5.19.0-1, when it builds a program with `noble_blood.awslc`. Nothing of it is in this repo. Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved. Licensed under Apache-2.0 OR ISC. Parts of it come from other projects and have their own licenses:
+  - BoringSSL, Copyright (c) 2014-2026 Google Inc., ISC and Apache-2.0
+  - OpenSSL, Copyright (c) 1998-2011 The OpenSSL Project, and SSLeay, Copyright (c) 1995-1998 Eric Young, Apache-2.0
+  - mlkem-native, mldsa-native, and slhdsa-c, by their authors, Apache-2.0 OR ISC OR MIT
+  - fiat-crypto, Copyright (c) 2015-2020 the fiat-crypto authors, MIT
+  - s2n-bignum, Copyright Amazon.com, Inc. or its affiliates, Apache-2.0 OR ISC OR MIT-0
+  - Jitterentropy, Copyright (C) 2017 - 2025 Stephan Mueller, BSD-3-Clause
+  - Reference code of Keccak and AES, in the public domain or CC0
+
+  Who gives such a program to others also has to give them these licenses. The archive has the full text in `licenses/LICENSE.aws-lc`, and it is at https://github.com/aws/aws-lc/blob/v5.19.0/LICENSE.
+- **Argon2**, https://github.com/P-H-C/phc-winner-argon2, is in the same archive. noble-blood does not link it.
+
+## In this repo
+
 - **blood-nix**, https://github.com/grisetio/blood-nix: the way that `flake.nix` patches Blood and seals its standard library again. Copyright (c) 2026 grisetio. MIT License, below.
 - **blood-pq**, https://github.com/thevilledev/blood-pq: the arithmetic of ML-KEM and the combiner of X-Wing in `pkg/pq/taken.blood`, which `pkg/pq/take.ts` copies. The code around them in `pkg/pq/ml_kem.blood` and `pkg/pq/x_wing.blood` follows it. Copyright (c) 2026 thevilledev. MIT License, below.
 - **Wycheproof**, https://github.com/C2SP/wycheproof: the invalid test vectors in `pkg/core/signer_tests.blood`, the test vectors of Ed25519 in `pkg/curves/ed25519/vectors_tests.blood`, those of ECDSA and ECDH in `pkg/curves/secp256k1/vectors_tests.blood` and `pkg/curves/p256/vectors_tests.blood`, those of X25519 in `pkg/curves/x25519/vectors_tests.blood`, those of AES-GCM in `pkg/ciphers/aes_gcm_vectors_tests.blood`, those of ChaCha20-Poly1305 and XChaCha20-Poly1305 in `pkg/ciphers/chacha20_poly1305_vectors_tests.blood`, a part of those of ML-KEM in `pkg/pq/ml_kem_vectors_tests.blood`, and a part of those of HMAC and HKDF in `pkg/hashes/hmac_tests.blood` and `pkg/hashes/hkdf_tests.blood`. Apache License 2.0, the same text as in [LICENSE](LICENSE).

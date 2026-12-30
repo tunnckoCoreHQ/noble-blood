@@ -5,7 +5,7 @@ fn p256_key<S: noble_blood.core.Keyed>(hex: str) -> noble_blood.core.SecretKey<S
     noble_blood.core.SecretKey.from_mut<S>(mut secret.view_of_mut())?
 }
 
-fn p256_accepts<S: noble_blood.core.Signer>(public_key: str, message: str, signature: str) -> bool fails { std.Malformed } {
+fn p256_accepts<S: noble_blood.core.Signer>(public_key: str, message: str, signature: str) -> bool needs { noble_blood.core.Crypto } fails { std.Malformed } {
     let key = std.text.from_hex(public_key)?
     let text = std.text.from_hex(message)?
     let bytes = std.text.from_hex(signature)?
@@ -23,96 +23,106 @@ fn p256_other_form(signature: str) -> str fails { std.Malformed } {
 /// The nonce comes from HMAC with the hash that signs, and ours is always SHA-256. So only two of the
 /// signatures can be made here, and all can be verified.
 test "P-256 gives the nonces and the signatures of RFC 6979, and accepts the ones with other hashes" {
-    let secret = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
-    let key = p256_key<P256EcdsaDigest>(secret)?
-    defer key.wipe()
-    let public = std.text.to_hex(noble_blood.core.public_key(key))
-    assert public == "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6"
+    provide { noble_blood.core.PureBlood } {
+        let secret = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
+        let key = p256_key<P256EcdsaDigest>(secret)?
+        defer key.wipe()
+        let public = std.text.to_hex(noble_blood.core.public_key(key))
+        assert public == "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6"
 
-    let signed = 0u64
-    let count = 0u64
-    for line in p256_rfc6979().split("\n") {
-        let v = line.split(",")
-        assert p256_accepts<P256EcdsaDigest>(public, v[0], v[3])?
-        count = count + 1
-        if v[1] == "SHA-256" {
-            let digest = std.text.from_hex(v[0])?
-            let (k, valid) = ecdsa_nonce<P256>(std.text.from_hex(secret)?.view_of(), digest.view_of(), [], 0)
-            let nonce = [0u8; 32]
-            modular_write(k, mut nonce, 0)
-            assert valid == 1
-            assert std.text.to_hex(nonce.to_vec()) == v[2]
-            assert std.text.to_hex(noble_blood.core.sign(key, digest.view_of())?) == v[3]
-            signed = signed + 1
+        let signed = 0u64
+        let count = 0u64
+        for line in p256_rfc6979().split("\n") {
+            let v = line.split(",")
+            assert p256_accepts<P256EcdsaDigest>(public, v[0], v[3])?
+            count = count + 1
+            if v[1] == "SHA-256" {
+                let digest = std.text.from_hex(v[0])?
+                let (k, valid) = ecdsa_nonce<P256>(std.text.from_hex(secret)?.view_of(), digest.view_of(), [], 0)
+                let nonce = [0u8; 32]
+                modular_write(k, mut nonce, 0)
+                assert valid == 1
+                assert std.text.to_hex(nonce.to_vec()) == v[2]
+                assert std.text.to_hex(noble_blood.core.sign(key, digest.view_of())?) == v[3]
+                signed = signed + 1
+            }
         }
+        assert count == 10
+        assert signed == 2
     }
-    assert count == 10
-    assert signed == 2
 }
 
 test "P-256 with SHA-256 gives the public keys and the signatures of NIST" {
-    let count = 0u64
-    for line in p256_signatures().split("\n") {
-        let v = line.split(",")
-        let key = p256_key<P256Ecdsa>(v[0])?
-        defer key.wipe()
-        let public = noble_blood.core.public_key(key)
-        let .Some(uncompressed) = p256_uncompressed_public_key(public.view_of()) else { fail std.Malformed { at: 0 } }
-        assert std.text.to_hex(uncompressed.to_vec()) == v[1]
-        assert std.text.to_hex(noble_blood.core.sign(key, std.text.from_hex(v[2])?.view_of())?) == v[3]
-        assert p256_accepts<P256Ecdsa>(std.text.to_hex(public), v[2], v[3])?
-        count = count + 1
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in p256_signatures().split("\n") {
+            let v = line.split(",")
+            let key = p256_key<P256Ecdsa>(v[0])?
+            defer key.wipe()
+            let public = noble_blood.core.public_key(key)
+            let .Some(uncompressed) = p256_uncompressed_public_key(public.view_of()) else { fail std.Malformed { at: 0 } }
+            assert std.text.to_hex(uncompressed.to_vec()) == v[1]
+            assert std.text.to_hex(noble_blood.core.sign(key, std.text.from_hex(v[2])?.view_of())?) == v[3]
+            assert p256_accepts<P256Ecdsa>(std.text.to_hex(public), v[2], v[3])?
+            count = count + 1
+        }
+        assert count == 11
     }
-    assert count == 11
 }
 
 test "P-256 gives the signatures of noble-curves with extra randomness" {
-    let count = 0u64
-    for line in p256_randomized().split("\n") {
-        let v = line.split(",")
-        let key = p256_key<P256EcdsaDigest>(v[0])?
-        defer key.wipe()
-        let signature = noble_blood.core.sign_with_randomness(key, std.text.from_hex(v[1])?.view_of(), std.text.from_hex(v[2])?.view_of())?
-        assert std.text.to_hex(signature) == v[3]
-        count = count + 1
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in p256_randomized().split("\n") {
+            let v = line.split(",")
+            let key = p256_key<P256EcdsaDigest>(v[0])?
+            defer key.wipe()
+            let signature = noble_blood.core.sign_with_randomness(key, std.text.from_hex(v[1])?.view_of(), std.text.from_hex(v[2])?.view_of())?
+            assert std.text.to_hex(signature) == v[3]
+            count = count + 1
+        }
+        assert count == 8
     }
-    assert count == 8
 }
 
 /// The other form is valid too, exactly when the first one is. That is not so over secp256k1.
 test "P-256 accepts and refuses the test vectors of Wycheproof, in both forms of a signature" {
-    let valid = 0u64
-    let refused = 0u64
-    for line in p256_wycheproof().split("\n") {
-        let v = line.split(",")
-        let accepted = p256_accepts<P256Ecdsa>(v[2], v[3], v[4])?
-        if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
-        if accepted {
-            assert p256_accepts<P256Ecdsa>(v[2], v[3], p256_other_form(v[4])?)?
-            valid = valid + 1
-        } else {
-            refused = refused + 1
+    provide { noble_blood.core.PureBlood } {
+        let valid = 0u64
+        let refused = 0u64
+        for line in p256_wycheproof().split("\n") {
+            let v = line.split(",")
+            let accepted = p256_accepts<P256Ecdsa>(v[2], v[3], v[4])?
+            if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
+            if accepted {
+                assert p256_accepts<P256Ecdsa>(v[2], v[3], p256_other_form(v[4])?)?
+                valid = valid + 1
+            } else {
+                refused = refused + 1
+            }
         }
+        assert valid == 173
+        assert refused == 89
     }
-    assert valid == 173
-    assert refused == 89
 }
 
 test "P-256 with a digest refuses any other length" {
-    let key = p256_key<P256EcdsaDigest>("0000000000000000000000000000000000000000000000000000000000000001")?
-    defer key.wipe()
-    let public = noble_blood.core.public_key(key)
-    let signature = noble_blood.core.sign(key, [7u8; 32])?
-    let long = [7u8; 40]
-    for len in 0u64..40 {
-        if len != 32 {
-            let refused = try noble_blood.core.sign(key, long[0..len])
-            assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: len })
-            assert !noble_blood.core.verify<P256EcdsaDigest>(public.view_of(), long[0..len], signature.view_of())
+    provide { noble_blood.core.PureBlood } {
+        let key = p256_key<P256EcdsaDigest>("0000000000000000000000000000000000000000000000000000000000000001")?
+        defer key.wipe()
+        let public = noble_blood.core.public_key(key)
+        let signature = noble_blood.core.sign(key, [7u8; 32])?
+        let long = [7u8; 40]
+        for len in 0u64..40 {
+            if len != 32 {
+                let refused = try noble_blood.core.sign(key, long[0..len])
+                assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: len })
+                assert !noble_blood.core.verify<P256EcdsaDigest>(public.view_of(), long[0..len], signature.view_of())
+            }
         }
+        let refused = try noble_blood.core.sign_with_randomness(key, [7u8; 32], [1u8; 31])
+        assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
     }
-    let refused = try noble_blood.core.sign_with_randomness(key, [7u8; 32], [1u8; 31])
-    assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
 }
 
 fn p256_refuses_key<S: noble_blood.core.Keyed>(hex: str) -> bool fails { std.Malformed } {
@@ -128,31 +138,35 @@ fn p256_refuses_key<S: noble_blood.core.Keyed>(hex: str) -> bool fails { std.Mal
 }
 
 test "P-256 refuses zero and every secret key at or above the order, and gives the public keys at both ends" {
-    for hex in ["0000000000000000000000000000000000000000000000000000000000000000", "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"] {
-        assert p256_refuses_key<P256Ecdsa>(hex)?
-        assert p256_refuses_key<P256EcdsaDigest>(hex)?
-        assert p256_refuses_key<P256Ecdh>(hex)?
-    }
+    provide { noble_blood.core.PureBlood } {
+        for hex in ["0000000000000000000000000000000000000000000000000000000000000000", "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"] {
+            assert p256_refuses_key<P256Ecdsa>(hex)?
+            assert p256_refuses_key<P256EcdsaDigest>(hex)?
+            assert p256_refuses_key<P256Ecdh>(hex)?
+        }
 
-    let smallest = p256_key<P256Ecdsa>("0000000000000000000000000000000000000000000000000000000000000001")?
-    defer smallest.wipe()
-    assert std.text.to_hex(noble_blood.core.public_key(smallest)) == "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"
-    let largest = p256_key<P256Ecdsa>("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550")?
-    defer largest.wipe()
-    assert std.text.to_hex(noble_blood.core.public_key(largest)) == "026b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"
+        let smallest = p256_key<P256Ecdsa>("0000000000000000000000000000000000000000000000000000000000000001")?
+        defer smallest.wipe()
+        assert std.text.to_hex(noble_blood.core.public_key(smallest)) == "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"
+        let largest = p256_key<P256Ecdsa>("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550")?
+        defer largest.wipe()
+        assert std.text.to_hex(noble_blood.core.public_key(largest)) == "026b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"
+    }
 }
 
 /// The first candidate for the nonce of this message is above the order of P-256, which happens one time in
 /// 2^32. noble-curves 2.5.2 gives the same signature.
 test "P-256 signs with the second candidate when RFC 6979 refuses the first one" {
-    let secret = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
-    let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>("wv[vnX")
-    let (_, first) = ecdsa_nonce<P256>(std.text.from_hex(secret)?.view_of(), digest.view_of(), [], 0)
-    let (_, second) = ecdsa_nonce<P256>(std.text.from_hex(secret)?.view_of(), digest.view_of(), [], 1)
-    assert first == 0
-    assert second == 1
+    provide { noble_blood.core.PureBlood } {
+        let secret = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
+        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>("wv[vnX")
+        let (_, first) = ecdsa_nonce<P256>(std.text.from_hex(secret)?.view_of(), digest.view_of(), [], 0)
+        let (_, second) = ecdsa_nonce<P256>(std.text.from_hex(secret)?.view_of(), digest.view_of(), [], 1)
+        assert first == 0
+        assert second == 1
 
-    let key = p256_key<P256Ecdsa>(secret)?
-    defer key.wipe()
-    assert std.text.to_hex(noble_blood.core.sign(key, "wv[vnX")?) == "efd9073b652e76da1b5a019c0e4a2e3fa529b035a6abb91ef67f0ed7a1f212343db4706c9d9f4a4fe13bb5e08ef0fab53a57dbab2061c83a35fa411c68d2ba33"
+        let key = p256_key<P256Ecdsa>(secret)?
+        defer key.wipe()
+        assert std.text.to_hex(noble_blood.core.sign(key, "wv[vnX")?) == "efd9073b652e76da1b5a019c0e4a2e3fa529b035a6abb91ef67f0ed7a1f212343db4706c9d9f4a4fe13bb5e08ef0fab53a57dbab2061c83a35fa411c68d2ba33"
+    }
 }

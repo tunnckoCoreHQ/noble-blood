@@ -1,0 +1,199 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+// @lat: [[overview#AWS-LC]]
+namespace noble_blood.awslc
+
+/// Runs every algorithm that AWS-LC has with AWS-LC, and the others with their pure-Blood code. Pick it one time, in `main`:
+/// `provide { noble_blood.awslc.AwsLc } { .. }`.
+///
+/// AWS-LC is the crypto library of Amazon Web Services. Nobody audited this package, which calls it.
+pub layer AwsLc = { Sys, Live }
+
+/// The part of [[AwsLc]] in Blood. It calls no pure-Blood code of an algorithm, but for one rule of Ed25519.
+///
+/// It traps when AWS-LC fails without a reason in the input, such as without memory. It never goes on with another
+/// implementation.
+pub layer Live: noble_blood.core.Crypto needs { Sys } {
+    fn runs(task: noble_blood.core.Task, algorithm: noble_blood.core.Algorithm) -> bool {
+        match task {
+            // AWS-LC signs only with a random nonce, and ours is the one of RFC 6979.
+            .Sign => algorithm == .Ed25519,
+            // AWS-LC has no HMAC over Keccak-256.
+            .Hmac => hash_number(algorithm) != 0 && algorithm != .Keccak256,
+            _ => algorithm != .Other,
+        }
+    }
+
+    fn write_digest(algorithm: noble_blood.core.Algorithm, data: [u8], mut out: [u8]) {
+        assert Sys.digest(hash_number(algorithm), data, mut out) == DONE
+    }
+
+    fn start_hash(algorithm: noble_blood.core.Algorithm) -> Vec<u8> { running_start(algorithm) }
+
+    fn update_hash(algorithm: noble_blood.core.Algorithm, mut state: Vec<u8>, data: [u8]) { running_update(algorithm, mut state, data) }
+
+    fn finish_hash(algorithm: noble_blood.core.Algorithm, move state: Vec<u8>, mut out: [u8]) { running_finish(algorithm, move state, mut out) }
+
+    fn write_hmac(algorithm: noble_blood.core.Algorithm, key: [u8], data: [u8], mut out: [u8]) {
+        assert Sys.hmac(hash_number(algorithm), key, data, mut out) == DONE
+        noble_blood.core.wipe_stack()
+    }
+
+    fn write_hkdf(algorithm: noble_blood.core.Algorithm, key: [u8], info: [u8], mut out: [u8]) {
+        assert Sys.hkdf_expand(hash_number(algorithm), key, info, mut out) == DONE
+        noble_blood.core.wipe_stack()
+    }
+
+    fn write_public_key(algorithm: noble_blood.core.Algorithm, secret_key: [u8], mut out: [u8]) {
+        let status = match algorithm {
+            .Ed25519 => Sys.ed25519_public_key(secret_key, mut out),
+            .X25519 => Sys.x25519_public_key(secret_key, mut out),
+            .MlKem512 | .MlKem768 | .MlKem1024 => Sys.ml_kem_public_key(ml_kem_size(algorithm), secret_key, mut out),
+            .XWing => x_wing_public_key(secret_key, mut out),
+            _ => Sys.curve_public_key(curve_number(algorithm), secret_key, mut out),
+        }
+        noble_blood.core.wipe_stack()
+        assert status == DONE
+    }
+
+    fn write_signature(algorithm: noble_blood.core.Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        assert algorithm == .Ed25519 && randomness.len() == 0
+        let status = Sys.ed25519_sign(secret_key, message, mut out)
+        noble_blood.core.wipe_stack()
+        assert status == DONE
+    }
+
+    fn check_signature(algorithm: noble_blood.core.Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        match algorithm {
+            .Ed25519 => ed25519_verify(public_key, message, signature),
+            .P256EcdsaDigest | .Secp256k1EcdsaDigest => ecdsa_verify(algorithm, public_key, message, signature),
+            _ => {
+                let digest = [0u8; 32]
+                assert Sys.digest(hash_number(.Sha256), message, mut digest) == DONE
+                ecdsa_verify(algorithm, public_key, digest, signature)
+            },
+        }
+    }
+
+    fn write_ciphertext(algorithm: noble_blood.core.Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) {
+        let status = Sys.encrypt(cipher_number(algorithm), secret_key, nonce, extra_data, message, mut out)
+        noble_blood.core.wipe_stack()
+        assert status == DONE
+    }
+
+    fn write_message(algorithm: noble_blood.core.Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
+        let status = Sys.decrypt(cipher_number(algorithm), secret_key, nonce, extra_data, ciphertext, mut out)
+        noble_blood.core.wipe_stack()
+        assert status != FAILED
+        status == DONE
+    }
+
+    fn write_encapsulation(algorithm: noble_blood.core.Algorithm, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { noble_blood.core.Error } {
+        let status = if algorithm == .XWing {
+            x_wing_encapsulate(public_key, randomness, mut ciphertext, mut shared_secret)
+        } else {
+            Sys.ml_kem_encapsulate(ml_kem_size(algorithm), public_key, randomness, mut ciphertext, mut shared_secret)
+        }
+        noble_blood.core.wipe_stack()
+        assert status != FAILED
+        if status == REFUSED {
+            fail .InvalidPublicKey
+        }
+    }
+
+    fn write_shared_secret(algorithm: noble_blood.core.Algorithm, secret_key: [u8], received: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let status = match algorithm {
+            .X25519 => public_status(Sys.x25519(secret_key, received, mut out)),
+            .MlKem512 | .MlKem768 | .MlKem1024 => Sys.ml_kem_decapsulate(ml_kem_size(algorithm), secret_key, received, mut out),
+            .XWing => x_wing_decapsulate(secret_key, received, mut out),
+            _ => Sys.ecdh(curve_number(algorithm), secret_key, received, mut out),
+        }
+        noble_blood.core.wipe_stack()
+        assert status != FAILED
+        if status == REFUSED {
+            if algorithm == .XWing { fail .InvalidCiphertext }
+            fail .InvalidPublicKey
+        }
+    }
+}
+
+// What the functions of `shim.c` give.
+priv const DONE: i32 = 1
+priv const REFUSED: i32 = 0
+priv const FAILED: i32 = -1
+
+// The names of the algorithms for `shim.c`. It refuses 0, which is no algorithm there.
+
+priv fn hash_number(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .Sha256 => 1,
+        .Sha384 => 2,
+        .Sha512 => 3,
+        .Sha3_224 => 4,
+        .Sha3_256 => 5,
+        .Sha3_384 => 6,
+        .Sha3_512 => 7,
+        .Keccak256 => 8,
+        _ => 0,
+    }
+}
+
+priv fn cipher_number(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .Aes128Gcm => 1,
+        .Aes256Gcm => 2,
+        .ChaCha20Poly1305 => 3,
+        .XChaCha20Poly1305 => 4,
+        _ => 0,
+    }
+}
+
+priv fn curve_number(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .P256Ecdsa | .P256EcdsaDigest | .P256Ecdh => 1,
+        .Secp256k1Ecdsa | .Secp256k1EcdsaDigest | .Secp256k1Ecdh => 2,
+        _ => 0,
+    }
+}
+
+priv fn ml_kem_size(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .MlKem512 => 512,
+        .MlKem768 => 768,
+        .MlKem1024 => 1024,
+        _ => 0,
+    }
+}
+
+/// AWS-LC takes a public key outside the group of prime order, and one that is not canonical. We promise to refuse both, so a
+/// signature that AWS-LC accepts also has to pass the stricter check of Blood. Everything here is public.
+// @lat: [[overview#AWS-LC#Where the rules differ]]
+priv fn ed25519_verify(public_key: [u8], message: [u8], signature: [u8]) -> bool needs { Sys } {
+    if Sys.ed25519_verify(public_key, message, signature) != DONE {
+        return false
+    }
+
+    let key = [0u8; 32]
+    let _ = std.slice.copy_bytes(mut key, public_key)
+    std.crypto.ed25519_verify_bytes(key, message, signature) == .Valid
+}
+
+/// AWS-LC takes a high `s`. Over secp256k1 we refuse it, and over P-256 we take it too.
+// @lat: [[overview#AWS-LC#Where the rules differ]]
+priv fn ecdsa_verify(algorithm: noble_blood.core.Algorithm, public_key: [u8], digest: [u8], signature: [u8]) -> bool needs { Sys } {
+    if digest.len() != 32 || (curve_number(algorithm) == 2 && secp256k1_is_high(signature[32..64])) {
+        return false
+    }
+    Sys.ecdsa_verify(curve_number(algorithm), public_key, digest, signature) == DONE
+}
+
+/// Whether the public number is above half of the order of secp256k1, which is from SEC 2, section 2.4.1.
+priv fn secp256k1_is_high(s: [u8]) -> bool {
+    let half: [u64; 4] = [0x7fff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff, 0x5d57_6e73_57a4_501d, 0xdfe9_2f46_681b_20a0]
+    for i in 0u64..4 {
+        let part = std.bytes.load_u64_be(s, 8 * i)
+        if part != half[i] {
+            return part > half[i]
+        }
+    }
+    false
+}

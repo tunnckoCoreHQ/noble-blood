@@ -4,7 +4,7 @@ import { codeThemes, colors, ogPalette } from "./theme.ts";
 
 const description = "A crypto library for Blood: hashes, signatures, encryption, key derivation, and post-quantum key exchange.";
 const warning =
-  "Do not use it in production: Blood is a pre-alpha language, and nobody audited its cryptography or this library. Inspired by the noble libraries, not affiliated with Paul Miller.";
+  "Do not use it in production: Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.";
 
 export default defineConfig({
   title: "noble-blood",

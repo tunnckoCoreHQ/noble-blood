@@ -2,13 +2,13 @@
 
 This repo is part of the tunnckoCoreHQ T3 Code project, the `~/github/tunnckoCoreHQ` folder. Agents launch from that folder, which loads the org skills from the `skills` repo and the root `AGENTS.md`. This repo has no skills folder of its own.
 
-One crypto API for Blood, over its native crypto, other packages, and our own code. Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited.
+One crypto API for Blood, over AWS-LC, and over pure Blood where AWS-LC has no algorithm or a program wants no C code. Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited.
 
 ## Read first
 
 - The page `lat.md/lat.md` lists the pages of the knowledge base. Read it, then the page that covers your change.
 - The glossary `GLOSSARY.md` owns the terms. Use them as written. It is a link to `docs/reference/glossary.md`.
-- The folder `lat.md/adr/` holds the decisions. Read the ADR before you change what it decided. Read `0001-one-api-over-any-implementation.md` before you add an algorithm.
+- The folder `lat.md/adr/` holds the decisions. Read the ADR before you change what it decided. Read `0001-one-api-over-any-implementation.md` and `0006-aws-lc-by-default.md` before you add an algorithm.
 
 ## Checks
 
@@ -19,7 +19,9 @@ nix develop            # Blood and Clang, in any shell without them
 blood pkg fetch        # once in a new checkout
 blood check
 blood lint
-blood test
+blood test                # with pure Blood
+bash tools/test-awslc.sh  # the same tests with AWS-LC
+bash tools/awslc-archives.sh
 bash tools/ctgrind.sh  # a change to code that handles a secret
 bash tools/memory.sh   # a change to code that handles a secret
 bash tools/vectors.sh  # a change to an algorithm, or to its test vectors
@@ -43,6 +45,8 @@ pnpm build
 - A pull request that adds an algorithm adds its sources of test vectors to `tools/vectors`, and its row to the table in the README. The page `lat.md/development.md` says how.
 - Never name an algorithm in the README, `docs`, or `site` before its code is on `master`. Never call this library safe, audited, or ready for production.
 - A package in `pkg/<name>` has the name and the namespace `noble_blood.<name>`. Never use only `noble`, which reads as a library of Paul Miller. It starts with the version of `pkg/core`, and with `caps: []` unless it needs more.
+- An algorithm that AWS-LC has runs with AWS-LC and in pure Blood. Both pass the same tests, and give the same bytes and the same refusals. Where AWS-LC differs, our rule wins. Never let one take the place of the other in silence.
+- In `pkg`, C code is only in `pkg/awslc`. No other package there gets `ffi` or `allow_ffi`.
 - Read `blood guide` before you write Blood. Blood is pre-alpha: look up a signature with `blood map --sig`, do not recall it.
 - `check` and `test` share the store of the checkout, and the later one can cancel the earlier one. To run them at the same time, give one of them its own: `blood --slot check check`.
 - Before you remove a worktree, run `bash tools/free-store.sh` in it, because its stores are in `~/.cache` and stay. Never delete another part of `~/.cache`.

@@ -1,0 +1,76 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The state of a hash for input in parts, as bytes of Blood. A pointer to a state of C would let safe code pass a wrong one.
+///
+/// For SHA-2 the state is its eight words, the number of bytes that they have read, and the rest that fills no block yet.
+/// AWS-LC has no public state for SHA-3 and Keccak-256, so theirs is all of the input.
+// @lat: [[overview#The core#A running hash]]
+namespace noble_blood.awslc
+
+/// The length of the words of SHA-2, or 0 for a hash without a state.
+priv fn sha2_words_len(algorithm: noble_blood.core.Algorithm) -> u64 {
+    match algorithm {
+        .Sha256 => 32,
+        .Sha384 | .Sha512 => 64,
+        _ => 0,
+    }
+}
+
+priv fn running_start(algorithm: noble_blood.core.Algorithm) -> Vec<u8> {
+    let words = sha2_words_len(algorithm)
+    // `shim.c` puts the first words of the hash in when nothing was read yet.
+    Vec.filled(if words == 0 { 0 } else { words + 8 }, 0u8)
+}
+
+priv fn running_update(algorithm: noble_blood.core.Algorithm, mut state: Vec<u8>, data: [u8]) needs { Sys } {
+    let words = sha2_words_len(algorithm)
+    if words == 0 {
+        std.Vec.push_bytes(mut state, data)
+        return
+    }
+
+    let block = 2 * words
+    let rest = state.len() - words - 8
+    let left = data
+    if rest > 0 {
+        let taken = std.num.min(block - rest, left.len())
+        std.Vec.push_bytes(mut state, left[0..taken])
+        left = left[taken..left.len()]
+        if rest + taken < block {
+            return
+        }
+        let full = state.view_of()[words + 8..words + 8 + block].to_vec()
+        sha2_read(algorithm, mut state, full.view_of())
+    }
+
+    let whole = left.len() - left.len() % block
+    if whole > 0 { sha2_read(algorithm, mut state, left[0..whole]) }
+    std.Vec.push_bytes(mut state, left[whole..left.len()])
+}
+
+/// Reads whole blocks, and leaves no rest in the state.
+priv fn sha2_read(algorithm: noble_blood.core.Algorithm, mut state: Vec<u8>, blocks: [u8]) needs { Sys } {
+    let words = sha2_words_len(algorithm)
+    let read = std.bytes.load_u64_le(state.view_of(), words)
+    let none: [u8; 0] = []
+    assert Sys.sha2_blocks(hash_number(algorithm), mut state.slice_mut(0, words), read, blocks, mut none) == DONE
+    let count = state.slice_mut(words, words + 8)
+    std.bytes.store_u64_le_slice(mut count, 0, read + blocks.len())
+    state.truncate(words + 8)
+}
+
+/// Wipes the state too, because the one of the pure-Blood code does.
+priv fn running_finish(algorithm: noble_blood.core.Algorithm, move state: Vec<u8>, mut out: [u8]) needs { Sys } {
+    // Without an `out`, `sha2_blocks` writes no digest.
+    assert out.len() > 0
+    let words = sha2_words_len(algorithm)
+    if words == 0 {
+        assert Sys.digest(hash_number(algorithm), state.view_of(), mut out) == DONE
+    } else {
+        let read = std.bytes.load_u64_le(state.view_of(), words)
+        let rest = state.view_of()[words + 8..state.len()].to_vec()
+        assert Sys.sha2_blocks(hash_number(algorithm), mut state.slice_mut(0, words), read, rest.view_of(), mut out) == DONE
+        noble_blood.core.wipe(mut rest.view_of_mut())
+    }
+    noble_blood.core.wipe(mut state.view_of_mut())
+}

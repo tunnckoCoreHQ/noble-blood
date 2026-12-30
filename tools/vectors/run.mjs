@@ -1,9 +1,10 @@
-// Runs every published test vector and the comparison with the noble libraries. `tools/vectors.sh` starts it.
+// Runs every published test vector and the comparison with the noble libraries. Each one runs with AWS-LC and with
+// the pure-Blood code. `tools/vectors.sh` starts it.
 //
 //   run.mjs <program>            all, with the checks of the counts and of the tables in the documents
 //   run.mjs <program> --update   the same, and writes `expected.json` and `pins.json`
 //   run.mjs <program> <job>      one source or one comparison, as JSON. The first form starts these.
-import { execFile, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -17,12 +18,30 @@ import { sources } from "./sources.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const expectedPath = join(here, "expected.json");
 const jobs = { ...sources, ...comparisons };
+// What the program takes as its argument.
+const implementations = ["AWS-LC", "pure-Blood"];
 
 function judgeVector(vector, results) {
   if (vector.judge && !vector.judge(results)) {
     return false;
   }
   return vector.calls.every(([, want], i) => (typeof want === "function" ? want(results[i]) : want === results[i]));
+}
+
+// One line of the result for each line of the input.
+function callProgram(program, implementation, input) {
+  return new Promise((done, fail) => {
+    const child = execFile(program, [implementation], { encoding: "utf8", maxBuffer: 2 ** 30 }, (error, stdout, stderr) => {
+      const results = stdout.split("\n");
+      if (error || results.length !== input.split("\n").length + 1) {
+        fail(new Error(`the program with ${implementation} ended after ${results.length - 1} calls: ${error?.message ?? ""} ${stderr}`));
+      } else {
+        done(results);
+      }
+    });
+    child.stdin.on("error", () => {}); // The status of the program says more.
+    child.stdin.end(input);
+  });
 }
 
 async function runJob(program, name) {
@@ -51,21 +70,24 @@ async function runJob(program, name) {
   }
 
   const input = vectors.flatMap(({ calls }) => calls.map(([call]) => call)).join("\n");
-  const { status, stdout, stderr } = spawnSync(program, { input, encoding: "utf8", maxBuffer: 2 ** 30 });
-  const results = stdout.split("\n");
-  if (status !== 0 || results.length !== input.split("\n").length + 1) {
-    throw new Error(`the program ended with the status ${status} after ${results.length - 1} calls: ${stderr}`);
-  }
+  const results = await Promise.all(implementations.map((implementation) => callProgram(program, implementation, input)));
 
+  // A vector passes only when every implementation gives the right result.
   let at = 0;
   for (const vector of vectors) {
-    const own = results.slice(at, at + vector.calls.length);
+    const wrong = implementations.filter((implementation, i) => {
+      const own = results[i].slice(at, at + vector.calls.length);
+      if (judgeVector(vector, own)) {
+        return false;
+      }
+      failures.push(vector.calls.map(([call, want], j) => `${implementation}: ${call.slice(0, 300)}\n  wants ${want}\n  gives ${own[j]}`.slice(0, 900)).join("\n"));
+      return true;
+    });
     at += vector.calls.length;
-    if (judgeVector(vector, own)) {
+    if (wrong.length === 0) {
       count(vector.algorithm).passed++;
     } else {
       count(vector.algorithm).failed++;
-      failures.push(vector.calls.map(([call, want], i) => `${call.slice(0, 300)}\n  wants ${want}\n  gives ${own[i]}`.slice(0, 900)).join("\n"));
     }
   }
   return { counts, failures: failures.slice(0, 3), used };

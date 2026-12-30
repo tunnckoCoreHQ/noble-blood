@@ -13,8 +13,16 @@ A named cryptographic function with a public specification.
 _Avoid_: Cipher suite, scheme
 
 **Implementation**:
-The code that runs an algorithm underneath the API: the native `std.crypto` of Blood, another package, or our own code.
+The code that runs an algorithm underneath the API. There are two: AWS-LC with the pure-Blood code for the rest, and only the pure-Blood code.
 _Avoid_: Backend, provider, engine
+
+**AWS-LC**:
+The crypto library of Amazon Web Services, in C and assembly. The package `noble_blood.awslc` calls it.
+_Avoid_: awslc, LibCrypto, BoringSSL
+
+**Pure-Blood code**:
+The code of an algorithm without C: the native `std.crypto` of Blood, and our own code in Blood.
+_Avoid_: Fallback, software implementation
 
 **Interface**:
 A trait of `noble_blood.core` that says what every algorithm of one kind supplies, such as `Hash`, `Signer`, `Aead`, `Kem`, and `KeyAgreement`.

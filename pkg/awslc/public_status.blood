@@ -1,0 +1,15 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.awslc
+
+/// What X25519 of `shim.c` gave, for a branch. It says whether the shared secret is zero. The public key of the other side
+/// alone decides that, and the caller gets the answer as an error.
+///
+/// Every arm gives a constant that the compiler cannot see through, so the result no longer depends on a secret for
+/// Valgrind. The check for timing leaks allows a branch in this function and in no other one of this package.
+// @lat: [[overview#AWS-LC#What the check for timing leaks allows]]
+@inline(never)
+priv fn public_status(status: i32) -> i32 {
+    if status.black_box() == DONE { return DONE.black_box() }
+    if status.black_box() == REFUSED { return REFUSED.black_box() }
+    FAILED.black_box()
+}

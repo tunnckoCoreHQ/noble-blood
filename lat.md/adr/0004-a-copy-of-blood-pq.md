@@ -28,6 +28,10 @@ CI does not run it, because it needs the network and another repo. Run `check` i
 
 The license of blood-pq is in the header of the copy, and in `THIRD-PARTY-NOTICES.md`.
 
+## Beside AWS-LC
+
+AWS-LC has all three sizes of ML-KEM, and runs them [[0006-aws-lc-by-default|by default]]. The copy is the pure-Blood code, which a target without AWS-LC needs. So it stays.
+
 ## When Blood has ML-KEM itself
 
 [A draft for Blood](https://github.com/anomalyco/blood/pull/2605) adds ML-KEM-768 to `std.crypto`, without the other two sizes and without X-Wing. The native code replaces the copy for each size that it has, under these conditions:

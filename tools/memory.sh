@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 # values, so the packages in the other one are the ones that we ship.
 for program in calls search; do
   mkdir -p "$work/$program/pkg"
-  cp -r "$root/pkg/core" "$root/pkg/hashes" "$root/pkg/curves" "$root/pkg/ciphers" "$root/pkg/pq" "$root/tools/memory/$program" "$work/$program/pkg/"
+  cp -r "$root"/pkg/* "$root/tools/memory/$program" "$work/$program/pkg/"
   cp "$root/tools/memory/shim.c" "$work/$program/pkg/$program/"
   cp "$root/workspace.blood" "$root/package.lock" "$work/$program/"
   find "$work/$program/pkg" -name '*_tests.blood' -delete

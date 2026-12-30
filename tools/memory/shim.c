@@ -125,7 +125,7 @@ static uint32_t search(pid_t pid, const char *call, const char *after, const cha
     static uint64_t place[MAX_VALUES];
     static uint8_t buffer[(1 << 20) + 8];
     uint32_t leaks = 0;
-    int planted = !strncmp(call, "leak on", 7);
+    int planted = strstr(call, "leak on") != NULL;
     char path[64], line[512];
     memset(place, 0, sizeof(place));
     snprintf(path, sizeof(path), "/proc/%d/mem", pid);

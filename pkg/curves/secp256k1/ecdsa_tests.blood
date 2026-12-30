@@ -6,7 +6,7 @@ fn secp256k1_key<S: noble_blood.core.Keyed>(hex: str) -> noble_blood.core.Secret
     noble_blood.core.SecretKey.from_mut<S>(mut secret.view_of_mut())?
 }
 
-fn secp256k1_accepts<S: noble_blood.core.Signer>(public_key: str, message: str, signature: str) -> bool fails { std.Malformed } {
+fn secp256k1_accepts<S: noble_blood.core.Signer>(public_key: str, message: str, signature: str) -> bool needs { noble_blood.core.Crypto } fails { std.Malformed } {
     let key = std.text.from_hex(public_key)?
     let text = std.text.from_hex(message)?
     let bytes = std.text.from_hex(signature)?
@@ -14,165 +14,185 @@ fn secp256k1_accepts<S: noble_blood.core.Signer>(public_key: str, message: str, 
 }
 
 test "secp256k1 gives the nonces of RFC 6979, also after refused ones" {
-    let count = 0u64
-    for line in secp256k1_rfc6979().split("\n") {
-        let v = line.split(",")
-        let message = std.text.from_hex(v[0])?
-        let secret = std.text.from_hex(v[1])?
-        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message.view_of())
-        let (z, _) = modular_from_bytes<Order<Secp256k1>>(digest.view_of())
-        let reduced = [0u8; 32]
-        modular_write(z, mut reduced, 0)
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in secp256k1_rfc6979().split("\n") {
+            let v = line.split(",")
+            let message = std.text.from_hex(v[0])?
+            let secret = std.text.from_hex(v[1])?
+            let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message.view_of())
+            let (z, _) = modular_from_bytes<Order<Secp256k1>>(digest.view_of())
+            let reduced = [0u8; 32]
+            modular_write(z, mut reduced, 0)
 
-        let state = rfc6979_start(secret.view_of(), reduced, [])
-        for i in 0u64..16 {
-            let candidate = [0u8; 32]
-            rfc6979_next(mut state, mut candidate)
-            if i == 0 { assert std.text.to_hex(candidate.to_vec()) == v[2] }
-            if i == 1 { assert std.text.to_hex(candidate.to_vec()) == v[3] }
-            if i == 15 { assert std.text.to_hex(candidate.to_vec()) == v[4] }
+            let state = rfc6979_start(secret.view_of(), reduced, [])
+            for i in 0u64..16 {
+                let candidate = [0u8; 32]
+                rfc6979_next(mut state, mut candidate)
+                if i == 0 { assert std.text.to_hex(candidate.to_vec()) == v[2] }
+                if i == 1 { assert std.text.to_hex(candidate.to_vec()) == v[3] }
+                if i == 15 { assert std.text.to_hex(candidate.to_vec()) == v[4] }
+            }
+
+            rfc6979_wipe(mut state)
+            assert state.key == [0u8; 32]
+            assert state.value == [0u8; 32]
+            count = count + 1
         }
-
-        rfc6979_wipe(mut state)
-        assert state.key == [0u8; 32]
-        assert state.value == [0u8; 32]
-        count = count + 1
+        assert count == 10
     }
-    assert count == 10
 }
 
 test "secp256k1 gives the signatures of noble-secp256k1, and accepts them" {
-    let count = 0u64
-    for line in secp256k1_signatures().split("\n") {
-        let v = line.split(",")
-        let key = secp256k1_key<Secp256k1EcdsaDigest>(v[0])?
-        defer key.wipe()
-        let digest = std.text.from_hex(v[1])?
-        let signature = noble_blood.core.sign(key, digest.view_of())?
-        assert std.text.to_hex(signature) == v[2]
-        assert noble_blood.core.verify<Secp256k1EcdsaDigest>(noble_blood.core.public_key(key).view_of(), digest.view_of(), signature.view_of())
-        count = count + 1
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in secp256k1_signatures().split("\n") {
+            let v = line.split(",")
+            let key = secp256k1_key<Secp256k1EcdsaDigest>(v[0])?
+            defer key.wipe()
+            let digest = std.text.from_hex(v[1])?
+            let signature = noble_blood.core.sign(key, digest.view_of())?
+            assert std.text.to_hex(signature) == v[2]
+            assert noble_blood.core.verify<Secp256k1EcdsaDigest>(noble_blood.core.public_key(key).view_of(), digest.view_of(), signature.view_of())
+            count = count + 1
+        }
+        assert count == 19
     }
-    assert count == 19
 }
 
 test "secp256k1 gives the signatures of noble-secp256k1 with extra randomness" {
-    let count = 0u64
-    for line in secp256k1_randomized().split("\n") {
-        let v = line.split(",")
-        let key = secp256k1_key<Secp256k1EcdsaDigest>(v[0])?
-        defer key.wipe()
-        let digest = std.text.from_hex(v[1])?
-        let randomness = std.text.from_hex(v[2])?
-        let signature = noble_blood.core.sign_with_randomness(key, digest.view_of(), randomness.view_of())?
-        assert std.text.to_hex(signature) == v[3]
-        count = count + 1
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in secp256k1_randomized().split("\n") {
+            let v = line.split(",")
+            let key = secp256k1_key<Secp256k1EcdsaDigest>(v[0])?
+            defer key.wipe()
+            let digest = std.text.from_hex(v[1])?
+            let randomness = std.text.from_hex(v[2])?
+            let signature = noble_blood.core.sign_with_randomness(key, digest.view_of(), randomness.view_of())?
+            assert std.text.to_hex(signature) == v[3]
+            count = count + 1
+        }
+        assert count == 25
     }
-    assert count == 25
 }
 
 test "secp256k1 with SHA-256 signs the digest of the message" {
-    let hex = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
-    let message: [u8] = [0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65]
-    let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
-    let hashing = secp256k1_key<Secp256k1Ecdsa>(hex)?
-    defer hashing.wipe()
-    let plain = secp256k1_key<Secp256k1EcdsaDigest>(hex)?
-    defer plain.wipe()
+    provide { noble_blood.core.PureBlood } {
+        let hex = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
+        let message: [u8] = [0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65]
+        let digest = noble_blood.core.hash<noble_blood.hashes.Sha256>(message)
+        let hashing = secp256k1_key<Secp256k1Ecdsa>(hex)?
+        defer hashing.wipe()
+        let plain = secp256k1_key<Secp256k1EcdsaDigest>(hex)?
+        defer plain.wipe()
 
-    let public = noble_blood.core.public_key(hashing)
-    assert public == noble_blood.core.public_key(plain)
-    let signature = noble_blood.core.sign(hashing, message)?
-    assert signature == noble_blood.core.sign(plain, digest.view_of())?
-    assert noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), message, signature.view_of())
-    assert !noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), digest.view_of(), signature.view_of())
+        let public = noble_blood.core.public_key(hashing)
+        assert public == noble_blood.core.public_key(plain)
+        let signature = noble_blood.core.sign(hashing, message)?
+        assert signature == noble_blood.core.sign(plain, digest.view_of())?
+        assert noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), message, signature.view_of())
+        assert !noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), digest.view_of(), signature.view_of())
+    }
 }
 
 test "secp256k1 with a digest refuses any other length" {
-    let key = secp256k1_key<Secp256k1EcdsaDigest>("0000000000000000000000000000000000000000000000000000000000000001")?
-    defer key.wipe()
-    let public = noble_blood.core.public_key(key)
-    let signature = noble_blood.core.sign(key, [7u8; 32])?
-    let long = [7u8; 40]
-    for len in 0u64..40 {
-        if len != 32 {
-            let refused = try noble_blood.core.sign(key, long[0..len])
-            assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: len })
-            assert !noble_blood.core.verify<Secp256k1EcdsaDigest>(public.view_of(), long[0..len], signature.view_of())
+    provide { noble_blood.core.PureBlood } {
+        let key = secp256k1_key<Secp256k1EcdsaDigest>("0000000000000000000000000000000000000000000000000000000000000001")?
+        defer key.wipe()
+        let public = noble_blood.core.public_key(key)
+        let signature = noble_blood.core.sign(key, [7u8; 32])?
+        let long = [7u8; 40]
+        for len in 0u64..40 {
+            if len != 32 {
+                let refused = try noble_blood.core.sign(key, long[0..len])
+                assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: len })
+                assert !noble_blood.core.verify<Secp256k1EcdsaDigest>(public.view_of(), long[0..len], signature.view_of())
+            }
         }
+        let refused = try noble_blood.core.sign_with_randomness(key, [7u8; 32], [1u8; 31])
+        assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
     }
-    let refused = try noble_blood.core.sign_with_randomness(key, [7u8; 32], [1u8; 31])
-    assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
 }
 
 /// The names of these limits are the ones of noble-secp256k1 in `privates.json`.
 test "secp256k1 refuses zero and every secret key at or above the order" {
-    for hex in ["0000000000000000000000000000000000000000000000000000000000000000", "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141", "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364142", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"] {
-        let secret = std.text.from_hex(hex)?
-        let made = try noble_blood.core.SecretKey.from_mut<Secp256k1Ecdsa>(mut secret.view_of_mut())
-        match move made {
-            .Ok(key) => {
-                key.wipe()
-                std.r#test.fail_msg("the secret key $hex was accepted")
-            },
-            .Err(e) => { assert e == noble_blood.core.Error.InvalidSecretKey },
+    provide { noble_blood.core.PureBlood } {
+        for hex in ["0000000000000000000000000000000000000000000000000000000000000000", "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141", "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364142", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"] {
+            let secret = std.text.from_hex(hex)?
+            let made = try noble_blood.core.SecretKey.from_mut<Secp256k1Ecdsa>(mut secret.view_of_mut())
+            match move made {
+                .Ok(key) => {
+                    key.wipe()
+                    std.r#test.fail_msg("the secret key $hex was accepted")
+                },
+                .Err(e) => { assert e == noble_blood.core.Error.InvalidSecretKey },
+            }
         }
-    }
 
-    let smallest = secp256k1_key<Secp256k1Ecdsa>("0000000000000000000000000000000000000000000000000000000000000001")?
-    defer smallest.wipe()
-    assert std.text.to_hex(noble_blood.core.public_key(smallest)) == "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
-    let largest = secp256k1_key<Secp256k1Ecdsa>("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140")?
-    defer largest.wipe()
-    assert std.text.to_hex(noble_blood.core.public_key(largest)) == "0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        let smallest = secp256k1_key<Secp256k1Ecdsa>("0000000000000000000000000000000000000000000000000000000000000001")?
+        defer smallest.wipe()
+        assert std.text.to_hex(noble_blood.core.public_key(smallest)) == "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        let largest = secp256k1_key<Secp256k1Ecdsa>("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140")?
+        defer largest.wipe()
+        assert std.text.to_hex(noble_blood.core.public_key(largest)) == "0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    }
 }
 
 test "secp256k1 refuses the malformed keys, the numbers out of range, and the high s of noble-secp256k1" {
-    let count = 0u64
-    for line in secp256k1_refused().split("\n") {
-        let v = line.split(",")
-        if secp256k1_accepts<Secp256k1EcdsaDigest>(v[0], v[1], v[2])? { std.r#test.fail_msg("accepted $line") }
-        count = count + 1
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in secp256k1_refused().split("\n") {
+            let v = line.split(",")
+            if secp256k1_accepts<Secp256k1EcdsaDigest>(v[0], v[1], v[2])? { std.r#test.fail_msg("accepted $line") }
+            count = count + 1
+        }
+        assert count == 14
     }
-    assert count == 14
 }
 
 /// ECDSA itself takes a high `s`, so Wycheproof calls these signatures valid. We refuse them.
 test "secp256k1 accepts the valid test vectors of Wycheproof, and refuses the invalid and the high ones" {
-    let valid = 0u64
-    let refused = 0u64
-    for line in secp256k1_wycheproof().split("\n") {
-        let v = line.split(",")
-        let accepted = secp256k1_accepts<Secp256k1Ecdsa>(v[2], v[3], v[4])?
-        if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
-        if accepted { valid = valid + 1 } else { refused = refused + 1 }
+    provide { noble_blood.core.PureBlood } {
+        let valid = 0u64
+        let refused = 0u64
+        for line in secp256k1_wycheproof().split("\n") {
+            let v = line.split(",")
+            let accepted = secp256k1_accepts<Secp256k1Ecdsa>(v[2], v[3], v[4])?
+            if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
+            if accepted { valid = valid + 1 } else { refused = refused + 1 }
+        }
+        assert valid == 95
+        assert refused == 157
     }
-    assert valid == 95
-    assert refused == 157
 }
 
 test "secp256k1 accepts and refuses the test vectors of Wycheproof for Bitcoin" {
-    let valid = 0u64
-    let refused = 0u64
-    for line in secp256k1_wycheproof_bitcoin().split("\n") {
-        let v = line.split(",")
-        let accepted = secp256k1_accepts<Secp256k1Ecdsa>(v[2], v[3], v[4])?
-        if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
-        if accepted { valid = valid + 1 } else { refused = refused + 1 }
+    provide { noble_blood.core.PureBlood } {
+        let valid = 0u64
+        let refused = 0u64
+        for line in secp256k1_wycheproof_bitcoin().split("\n") {
+            let v = line.split(",")
+            let accepted = secp256k1_accepts<Secp256k1Ecdsa>(v[2], v[3], v[4])?
+            if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
+            if accepted { valid = valid + 1 } else { refused = refused + 1 }
+        }
+        assert valid == 162
+        assert refused == 70
     }
-    assert valid == 162
-    assert refused == 70
 }
 
 test "a new secp256k1 key signs, and only its own public key verifies the signature" {
-    provide { std.sys.Random.Fixed } {
-        let key = noble_blood.core.SecretKey.generate<Secp256k1Ecdsa>({ n => std.sys.Random.bytes(n)? })?
-        defer key.wipe()
-        let public = noble_blood.core.public_key(key)
-        let signature = noble_blood.core.sign(key, [1, 2, 3])?
+    provide { noble_blood.core.PureBlood } {
+        provide { std.sys.Random.Fixed } {
+            let key = noble_blood.core.SecretKey.generate<Secp256k1Ecdsa>({ n => std.sys.Random.bytes(n)? })?
+            defer key.wipe()
+            let public = noble_blood.core.public_key(key)
+            let signature = noble_blood.core.sign(key, [1, 2, 3])?
 
-        assert noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), [1, 2, 3], signature.view_of())
-        assert !noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), [1, 2, 4], signature.view_of())
-        assert !secp256k1_accepts<Secp256k1Ecdsa>("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798", "010203", std.text.to_hex(signature))?
+            assert noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), [1, 2, 3], signature.view_of())
+            assert !noble_blood.core.verify<Secp256k1Ecdsa>(public.view_of(), [1, 2, 4], signature.view_of())
+            assert !secp256k1_accepts<Secp256k1Ecdsa>("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798", "010203", std.text.to_hex(signature))?
+        }
     }
 }

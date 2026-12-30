@@ -58,6 +58,16 @@ Anything else fails the job, and the issue names the files. So a move that needs
 
 This limits what a bad release can write, and does not prove that the code is right. The compiler of that release builds every project anyway. The rights of a package still bound its code, and the pull request runs every check again.
 
+### The version of AWS-LC
+
+The archives in [[pkg/awslc/package.blood]] are the ones of the package `crypto.awslc` of the pinned Blood. [[tools/awslc-archives.sh]] compares them in `ci / check`, so a move to a Blood with another AWS-LC fails.
+
+A person then makes that move, because the reasons in `tools/ctgrind/awslc.supp` and in [[0006-aws-lc-by-default]] are about one version:
+
+1. Run `bash tools/awslc-archives.sh --update`, and compare the headers and the table of [[docs/guide/implementations.md]] with the new version.
+2. Read the source of each function in `awslc.supp` again, and run [[tools/ctgrind.sh]], [[tools/memory.sh]], and [[tools/vectors.sh]].
+3. Change the version in `THIRD-PARTY-NOTICES.md` and [[overview#AWS-LC]].
+
 ### The disk of a checkout
 
 Blood keeps the packages and the build store of every checkout in `~/.cache/blood/v1`, and nothing in the repo. `git worktree remove` does not delete the store.
@@ -79,6 +89,16 @@ NixOS cannot run the released binary, and a patched one refuses the released sta
 
 It takes about a minute for each version, and Nix keeps the result for every checkout. CI uses the released binary as it is.
 
+Blood compiles the C code of a fetched package only with headers from folders that it knows. The compiler of nixpkgs has them elsewhere, so the package `crypto.awslc` of Blood does not link there either. The flake makes a folder with a compiler and links to these headers, and sets `BLOOD_CC` to it.
+
+## The tests with both implementations
+
+A test of a package provides `PureBlood`, so `blood test` runs only that. The script [[tools/test-awslc.sh]] runs the same tests with AWS-LC, in a copy where it changes this one line. Both are in `ci / test`.
+
+Blood lets a test provide a layer with C code only when its package has `ffi`, also with `allow_ffi` in `test_deps`. With `ffi` in `pkg/hashes`, each user of pure Blood would have to allow C code. So the script adds it only in the copy.
+
+The other three checks run each algorithm with both implementations in one run. `blood test` also runs the tests in `pkg/awslc`, which hold what no vector shows.
+
 ## The check for timing leaks
 
 The script [[tools/ctgrind.sh]] builds a release and runs it in Valgrind, with the secret key and the randomness marked as undefined memory, and for the ciphers also the message. Valgrind then reports each branch and each memory address that depends on them.
@@ -86,9 +106,10 @@ The script [[tools/ctgrind.sh]] builds a release and runs it in Valgrind, with t
 The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness and with the recovery number, and reads two keys that are refused. It also encrypts and decrypts with each cipher, for lengths that take every path of the native code. For each key agreement, two sides with marked keys agree. For each key encapsulation it makes a key, encapsulates, and decapsulates a right ciphertext and forged ones. SLH-DSA signs with three of its fast sets, which have each hash, and only with extra randomness, because without it only a public value takes its place. A new algorithm of our own that handles a secret joins it.
 
 - **Two planted leaks must fail,** one by a branch and one by an address. Else Valgrind sees nothing, and a pass means nothing.
-- **Two functions may branch,** and `tools/ctgrind/declassify.supp` lists them. [[overview#The curves#The shared code of the curves#Where a secret meets a branch|declassify]] exists in `pkg/curves` and in `pkg/pq`, and its result is a constant for Valgrind. The other one [[overview#The post-quantum algorithms#Where a value becomes public|draws the public matrix of ML-KEM]]. So the packages run as we ship them.
-- **One branch for each decryption.** It depends on whether the tag is right, and it is in the native code, which has no `declassify`. To suppress that whole function would hide other leaks in it, so the script counts: each decryption gives one error, in the native function that opens the ciphertext. One more fails, and so does one in another function.
-- **No division.** Valgrind does not report one, so the script looks for the instruction in our packages and in `std.crypto`. It has to find a planted one.
+- **AWS-LC and pure Blood.** Everything runs with both. In AWS-LC, [[overview#AWS-LC#What the check for timing leaks allows|a list of functions]] may branch.
+- **Two functions of ours may branch,** and `tools/ctgrind/declassify.supp` lists them. [[overview#The curves#The shared code of the curves#Where a secret meets a branch|declassify]] exists in `pkg/curves` and in `pkg/pq`, and its result is a constant for Valgrind. The other one [[overview#The post-quantum algorithms#Where a value becomes public|draws the public matrix of ML-KEM]]. So the packages run as we ship them.
+- **One branch for each decryption.** It depends on whether the tag is right, and it is in the native code or in AWS-LC, which have no `declassify`. To suppress that whole function would hide other leaks in it, so the script counts: each decryption gives one error, in the function that opens the ciphertext. One more fails, and so does one in another function.
+- **No division.** Valgrind does not report one, so the script looks for the instruction everywhere but in the runtime of Blood. AWS-LC divides in eight functions, by lengths and by public numbers of a curve, and the script names them. It has to find a planted one.
 - **Two processors.** It checks the default build and the one for `BLOOD_CPU=generic`.
 
 It is a part of `ci / test`, so a leak blocks a merge, also a move to a new Blood.
@@ -99,7 +120,8 @@ It watches one run on one machine, and it proves nothing about the paths that th
 
 - It runs on x86-64 only. Code for ARM is not checked.
 - Another version of Clang can make other code. CI and the flake have different ones.
-- Valgrind does not have the SHA instructions of newer processors, so SHA-256 runs in its version without them.
+- Valgrind does not have the SHA instructions of newer processors, so SHA-256 runs in its version without them. It has no AVX-512 either. AWS-LC picks its code by the processor while it runs, so its versions for newer processors are not checked, such as the ones for AES-GCM and SHA-3.
+- An entry in `awslc.supp` hides every branch of its function. A new leak there would show only as a memory address or a division.
 - AES runs with the instructions of the processor, so the native version for a processor without them is not checked.
 - A build with `--dev` is not checked.
 
@@ -107,7 +129,7 @@ It watches one run on one machine, and it proves nothing about the paths that th
 
 The script [[tools/memory.sh]] builds a release, stops it after each call of the public API, and searches all of its memory for secrets. It is a part of `ci / test`, so a secret that stays blocks a merge, also a move to a new Blood.
 
-It covers HMAC and HKDF with each hash, each cipher, also after a failed decryption, each signature algorithm, also after a refused key, each key agreement, also with a refused public key, three fast sets of SLH-DSA, and each key encapsulation, also for a forged ciphertext. It looks for the keys, for the values between the steps that give a key away, and for the message of a cipher.
+Everything runs with AWS-LC and with pure Blood. It covers HMAC and HKDF with each hash, each cipher, also after a failed decryption, each signature algorithm, also after a refused key, each key agreement, also with a refused public key, three fast sets of SLH-DSA, and each key encapsulation, also for a forged ciphertext. It looks for the keys, for the values between the steps that give a key away, and for the message of a cipher.
 
 - **Two programs.** [[tools/memory/calls/main.blood]] makes the calls and computes nothing else with a secret, because that would leave copies of its own. [[tools/memory/search/main.blood]] computes the values, starts the first one, and reads its memory. So the values that it looks for are never in the memory that it searches.
 - **Our packages run as we ship them.** The search needs private functions of three packages, so the script adds the files in `tools/memory/values` to the copy of the packages for the search only.
@@ -125,6 +147,7 @@ It sees one build on one machine, at the moment after a call. A value in another
 
 - It runs on Linux with x86-64 only, in the default build. Another version of LLVM can make other code: CI has 18, and the flake a newer one.
 - Registers are not searched, and nothing wipes them.
+- The values are the ones of our own code and of the specifications. AWS-LC computes some of them in another form, such as points in other coordinates and the state of ML-KEM. Such a value stays unseen. So for AWS-LC, the search shows that no key, no message, no shared secret, and no value of the specification stays, and not more.
 - A piece that is shorter than 8 bytes is not found.
 - For HMAC, the state of the hash after the padded key is computed for SHA-256 only. The powers of the hash key of GCM are not computed.
 - The numbers inside of the native X25519 are not on the list, only the key, its scalar, and the shared secret.
@@ -134,10 +157,11 @@ It sees one build on one machine, at the moment after a call. A value in another
 
 ## The published test vectors
 
-The script [[tools/vectors.sh]] runs the complete published files against the public API in a release build, and compares random input with the noble libraries. The tests of the packages hold only a part of these files.
+The script [[tools/vectors.sh]] runs the complete published files against the public API in a release build, with AWS-LC and with pure Blood, and compares random input with the noble libraries. The tests of the packages hold only a part of these files.
 
 The table in the README has its counts. The page [[docs/guide/vectors.md]] says for users what it runs, what it leaves out, and why.
 
+- **A vector counts one time,** and only when both implementations are right.
 - **The program knows no result.** [[tools/vectors/main.blood]] gets one call on each line and answers it. The scripts beside it are in JavaScript and judge the answers, so a mistake in our code cannot hide itself.
 - **Each count is pinned.** The file `tools/vectors/expected.json` has them, and a run fails on any other. It also fails when the README or the page has other rows.
 - **Each file is pinned** by its checksum in `tools/vectors/pins.json`. The noble libraries come from npm by the checksum of the registry, without an install step, so nothing of them runs before the comparison.

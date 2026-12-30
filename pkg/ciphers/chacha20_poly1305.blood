@@ -25,6 +25,7 @@ impl noble_blood.core.Keyed for ChaCha20Poly1305 {
 }
 
 impl noble_blood.core.Aead for ChaCha20Poly1305 {
+    fn algorithm() -> noble_blood.core.Algorithm { .ChaCha20Poly1305 }
     fn nonce_len() -> u64 { 12 }
     fn tag_len() -> u64 { 16 }
     fn max_message_len() -> u64 { std.crypto.CHACHA20_POLY1305_MAX_LEN }
@@ -49,6 +50,7 @@ impl noble_blood.core.Keyed for XChaCha20Poly1305 {
 }
 
 impl noble_blood.core.Aead for XChaCha20Poly1305 {
+    fn algorithm() -> noble_blood.core.Algorithm { .XChaCha20Poly1305 }
     fn nonce_len() -> u64 { 24 }
     fn tag_len() -> u64 { 16 }
     fn max_message_len() -> u64 { std.crypto.CHACHA20_POLY1305_MAX_LEN }

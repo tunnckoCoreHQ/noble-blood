@@ -21,6 +21,7 @@ impl noble_blood.core.Keyed for Aes128Gcm {
 }
 
 impl noble_blood.core.Aead for Aes128Gcm {
+    fn algorithm() -> noble_blood.core.Algorithm { .Aes128Gcm }
     fn nonce_len() -> u64 { 12 }
     fn tag_len() -> u64 { 16 }
     fn max_message_len() -> u64 { std.crypto.AES_GCM_MAX_LEN }
@@ -45,6 +46,7 @@ impl noble_blood.core.Keyed for Aes256Gcm {
 }
 
 impl noble_blood.core.Aead for Aes256Gcm {
+    fn algorithm() -> noble_blood.core.Algorithm { .Aes256Gcm }
     fn nonce_len() -> u64 { 12 }
     fn tag_len() -> u64 { 16 }
     fn max_message_len() -> u64 { std.crypto.AES_GCM_MAX_LEN }

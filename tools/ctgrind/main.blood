@@ -11,7 +11,7 @@ extern service Marks {
 
 /// Everything that a signature algorithm does with a secret key, with the key and the randomness marked as secret. The vector is
 /// the first one with extra randomness of noble-secp256k1.
-priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(message: [u8], expected: str) needs { Marks } fails { noble_blood.core.Error, std.Malformed } {
+priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(message: [u8], expected: str) needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let secret = std.text.from_hex("47df31753e5db1db1a04513c000328d81007cbc9af6d328ae6b6acae02343c69")?
     let randomness = std.text.from_hex("6e723d3fd94ed5d2b6bdd4f123364b0f3ca52af829988a63f8afe91d29db1c33")?
     Marks.mark(mut secret.view_of_mut())
@@ -46,7 +46,7 @@ priv fn run_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(message:
 }
 
 /// Signs with the recovery number too, with the same marks and the same vector as in [[run_signer]].
-priv fn run_recoverable(digest: [u8]) needs { Marks } fails { noble_blood.core.Error, std.Malformed } {
+priv fn run_recoverable(digest: [u8]) needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let secret = std.text.from_hex("47df31753e5db1db1a04513c000328d81007cbc9af6d328ae6b6acae02343c69")?
     let randomness = std.text.from_hex("6e723d3fd94ed5d2b6bdd4f123364b0f3ca52af829988a63f8afe91d29db1c33")?
     let copy = std.text.from_hex("47df31753e5db1db1a04513c000328d81007cbc9af6d328ae6b6acae02343c69")?
@@ -67,7 +67,7 @@ priv fn run_recoverable(digest: [u8]) needs { Marks } fails { noble_blood.core.E
     assert recovers(key, message_digest.view_of(), noble_blood.curves.Secp256k1Ecdsa.sign_recoverable_with_randomness(hashing, message, randomness.view_of())?)
 }
 
-priv fn recovers(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1EcdsaDigest>, digest: [u8], made: noble_blood.curves.Secp256k1RecoverableSignature) -> bool needs { Marks } {
+priv fn recovers(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1EcdsaDigest>, digest: [u8], made: noble_blood.curves.Secp256k1RecoverableSignature) -> bool needs { Marks, noble_blood.core.Crypto } {
     // The caller publishes these three.
     let public = noble_blood.core.public_key(key)
     Marks.unmark(mut public.view_of_mut())
@@ -82,7 +82,7 @@ priv fn recovers(key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1Ecd
 
 /// Everything that an algorithm does with a secret key that can be any bytes, with the key and the randomness
 /// marked as secret.
-priv fn run_generated_key<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Marks } fails { noble_blood.core.Error } {
+priv fn run_generated_key<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = noble_blood.core.SecretKey.generate<S>({ n => drawn(n) })?
     defer key.wipe()
     let randomness = drawn(noble_blood.core.Signer.randomness_len<S>())
@@ -98,7 +98,7 @@ priv fn run_generated_key<S: noble_blood.core.Keyed + noble_blood.core.Signer>()
 /// Everything that a cipher does with a secret key, with the key and the message marked as secret. The
 /// lengths take each path of the native code: one block, a few, and many. Returns the number of
 /// decryptions, because each of them has to branch once, on whether the tag is right.
-priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() -> u64 needs { Marks } fails { noble_blood.core.Error } {
+priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() -> u64 needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let decryptions = 0u64
     let secret: Vec<u8> = Vec.filled(noble_blood.core.Keyed.secret_key_len<C>(), 0x42u8)
     Marks.mark(mut secret.view_of_mut())
@@ -125,13 +125,13 @@ priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() -> u64 n
     decryptions
 }
 
-priv fn run_ciphers() -> u64 needs { Marks } fails { noble_blood.core.Error } {
+priv fn run_ciphers() -> u64 needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let gcm = run_cipher<noble_blood.ciphers.Aes128Gcm>()? + run_cipher<noble_blood.ciphers.Aes256Gcm>()?
     let chacha = run_cipher<noble_blood.ciphers.ChaCha20Poly1305>()? + run_cipher<noble_blood.ciphers.XChaCha20Poly1305>()?
     gcm + chacha
 }
 
-priv fn run_all() needs { Marks } fails { noble_blood.core.Error, std.Malformed } {
+priv fn run_all() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let digest = std.text.from_hex("235c1d402d5f36619d93b7bf82da697e17a6597af1386dfa2d3e5303603040d4")?
     run_signer<noble_blood.curves.Secp256k1EcdsaDigest>(digest.view_of(), "02b4deb8a1d02cce12277468dbd3417fcfbe2d947f84dbc6db13518e617cd071168d5e4d60b7d388f00f1bd12da0e2a65ed5a25c6ba69b4226ee0e7cc3dbfab5")?
     run_signer<noble_blood.curves.Secp256k1Ecdsa>([1, 2, 3], "")?
@@ -169,7 +169,7 @@ priv fn public_copy(secret: noble_blood.core.SharedSecret) -> Vec<u8> needs { Ma
 
 /// Everything that a key encapsulation does with a secret, with the secret key and the randomness marked. A forged
 /// ciphertext has to take the same way as a right one.
-priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Marks } fails { noble_blood.core.Error } {
+priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = noble_blood.core.SecretKey.generate<K>({ n => drawn(n) })?
     defer key.wipe()
     let public = noble_blood.core.kem_public_key(key)
@@ -193,7 +193,7 @@ priv fn run_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Mark
 }
 
 /// Two sides that agree, with both secret keys marked.
-priv fn run_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>() needs { Marks } fails { noble_blood.core.Error } {
+priv fn run_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let ours = noble_blood.core.SecretKey.generate<A>({ n => drawn(n) })?
     defer ours.wipe()
     let theirs = noble_blood.core.SecretKey.generate<A>({ n =>
@@ -217,7 +217,7 @@ priv fn run_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement>
 }
 
 /// X25519 refuses a public key that gives zero, after it has used the secret key.
-priv fn run_refused_x25519() needs { Marks } fails { noble_blood.core.Error } {
+priv fn run_refused_x25519() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = noble_blood.core.SecretKey.generate<noble_blood.curves.X25519>({ n => drawn(n) })?
     defer key.wipe()
     let refused = try noble_blood.core.agree(key, [0u8; 32])
@@ -231,7 +231,7 @@ priv fn run_refused_x25519() needs { Marks } fails { noble_blood.core.Error } {
 }
 
 /// X-Wing refuses a public point that gives zero, after it has used the secret key.
-priv fn run_refused_x_wing() needs { Marks } fails { noble_blood.core.Error } {
+priv fn run_refused_x_wing() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let key = noble_blood.core.SecretKey.generate<noble_blood.pq.XWing>({ n => drawn(n) })?
     defer key.wipe()
     let refused = try noble_blood.core.decapsulate(key, [0u8; 1120])
@@ -274,16 +274,27 @@ pub fn main() -> u8 {
         if args.len() == 1 && args[0] == "branch" { return leak_by_branch() }
         if args.len() == 1 && args[0] == "address" { return leak_by_address() }
         if args.len() == 1 && args[0] == "division" { return leak_by_division(9, 4).to_u8() }
-        if args.len() == 1 && args[0] == "ciphers" {
-            let decryptions: Option<u64> = try run_ciphers()
-            let .Some(count) = decryptions else { return 4 }
-            std.sys.Stdio.eprintln("$count decryptions ran")
-            return 0
+        if args.len() != 2 { return 2 }
+        if args[1] == "AWS-LC" {
+            provide { noble_blood.awslc.AwsLc } { return run(args[0]) }
         }
-        if args.len() != 1 || args[0] != "all" { return 2 }
-        let ran: Option<()> = try run_all()
-        if ran.is_none() { return 4 }
-        std.sys.Stdio.eprintln("every function of the signatures, the key agreements, and the key encapsulations ran")
-        0
+        if args[1] == "pure-Blood" {
+            provide { noble_blood.core.PureBlood } { return run(args[0]) }
+        }
+        2
     }
+}
+
+priv fn run(what: str) -> u8 needs { Marks, noble_blood.core.Crypto, std.sys.Stdio } {
+    if what == "ciphers" {
+        let decryptions: Option<u64> = try run_ciphers()
+        let .Some(count) = decryptions else { return 4 }
+        std.sys.Stdio.eprintln("$count decryptions ran")
+        return 0
+    }
+    if what != "all" { return 2 }
+    let ran: Option<()> = try run_all()
+    if ran.is_none() { return 4 }
+    std.sys.Stdio.eprintln("every function of the signatures, the key agreements, and the key encapsulations ran")
+    0
 }

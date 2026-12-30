@@ -18,6 +18,7 @@ impl noble_blood.core.Keyed for Ed25519 {
 }
 
 impl noble_blood.core.Signer for Ed25519 {
+    fn algorithm() -> noble_blood.core.Algorithm { .Ed25519 }
     fn public_key_len() -> u64 { 32 }
     fn signature_len() -> u64 { 64 }
     fn randomness_len() -> u64 { 0 }

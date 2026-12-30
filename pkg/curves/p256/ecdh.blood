@@ -17,6 +17,7 @@ impl noble_blood.core.Keyed for P256Ecdh {
 }
 
 impl noble_blood.core.KeyAgreement for P256Ecdh {
+    fn algorithm() -> noble_blood.core.Algorithm { .P256Ecdh }
     fn public_key_len() -> u64 { 33 }
     fn shared_secret_len() -> u64 { 32 }
 

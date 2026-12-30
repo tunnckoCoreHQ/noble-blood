@@ -4,8 +4,13 @@ namespace noble_blood.core
 /// What a cipher supplies that encrypts a message and authenticates it. The type that implements it
 /// names the algorithm and holds nothing. Callers use [[encrypt]] and [[decrypt]], which check every
 /// length first, so an implementation gets only the lengths that it asked for.
+///
+/// The methods here are only the pure-Blood code. The functions run it when the picked implementation does not run the
+/// algorithm.
 // @lat: [[overview#The core#Encrypting and decrypting]]
 pub trait Aead {
+    /// The name for an implementation outside of this type.
+    fn algorithm() -> Algorithm { .Other }
     fn nonce_len() -> u64;
     fn tag_len() -> u64;
     /// The most bytes that one message can have.
@@ -23,28 +28,37 @@ pub trait Aead {
 ///
 /// Never use a nonce twice with one key. A second message under the same nonce shows an attacker how
 /// both messages differ, and lets the attacker forge messages.
-pub fn encrypt<C: Aead>(key: SecretKey<C>, nonce: [u8], extra_data: [u8], message: [u8]) -> Vec<u8> fails { Error } {
+pub fn encrypt<C: Aead>(key: SecretKey<C>, nonce: [u8], extra_data: [u8], message: [u8]) -> Vec<u8> needs { Crypto } fails { Error } {
     check_length(nonce, C.nonce_len())?
     if message.len() > C.max_message_len() {
         fail .MessageTooLong { max: C.max_message_len(), got: message.len() }
     }
 
     let out: Vec<u8> = Vec.filled(message.len() + C.tag_len(), 0u8)
-    C.write_ciphertext(key, nonce, extra_data, message, mut out.view_of_mut())
+    if Crypto.runs(.Encrypt, C.algorithm()) {
+        Crypto.write_ciphertext(C.algorithm(), key.expose_bytes(), nonce, extra_data, message, mut out.view_of_mut())
+    } else {
+        C.write_ciphertext(key, nonce, extra_data, message, mut out.view_of_mut())
+    }
     out
 }
 
 /// The message of a `ciphertext` from [[encrypt]], with the same key, nonce, and extra data. When any of
 /// them is wrong, it fails with `DecryptionFailed`, which says nothing about the reason. Only a nonce of
 /// a wrong length has an error of its own, because no decryption starts with it.
-pub fn decrypt<C: Aead>(key: SecretKey<C>, nonce: [u8], extra_data: [u8], ciphertext: [u8]) -> Vec<u8> fails { Error } {
+pub fn decrypt<C: Aead>(key: SecretKey<C>, nonce: [u8], extra_data: [u8], ciphertext: [u8]) -> Vec<u8> needs { Crypto } fails { Error } {
     check_length(nonce, C.nonce_len())?
     if ciphertext.len() < C.tag_len() || ciphertext.len() - C.tag_len() > C.max_message_len() {
         fail .DecryptionFailed
     }
 
     let out: Vec<u8> = Vec.filled(ciphertext.len() - C.tag_len(), 0u8)
-    if !C.write_message(key, nonce, extra_data, ciphertext, mut out.view_of_mut()) {
+    let opened = if Crypto.runs(.Encrypt, C.algorithm()) {
+        Crypto.write_message(C.algorithm(), key.expose_bytes(), nonce, extra_data, ciphertext, mut out.view_of_mut())
+    } else {
+        C.write_message(key, nonce, extra_data, ciphertext, mut out.view_of_mut())
+    }
+    if !opened {
         // The implementation can be somebody else's, and leave a part of the message here.
         let rest = out.view_of_mut()
         wipe(mut rest)

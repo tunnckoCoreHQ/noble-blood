@@ -83,8 +83,11 @@ impl<P: SlhSet> noble_blood.core.Signer for SlhDsa<P> {
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        defer noble_blood.core.wipe_stack()
-        slh_sign_twice<P>(key.expose_bytes(), [SLH_EMPTY_CONTEXT, message], randomness, mut out)?
+        let equal = slh_sign_twice<P>(key.expose_bytes(), [SLH_EMPTY_CONTEXT, message], randomness, mut out)
+        noble_blood.core.wipe_stack()
+        if !equal {
+            fail .SigningFailed
+        }
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -106,26 +109,28 @@ priv fn slh_public_key(p: SlhParams, key: [u8], mut out: [u8]) {
 }
 
 /// Makes the signature two times and gives it out only when both are equal. Each time has its own copy of the
-/// parameter set, because a wrong number there would make both signatures wrong in the same way.
+/// parameter set, because a wrong number there would make both signatures wrong in the same way. It makes no error itself, for
+/// the reason in [[ml_kem_encapsulate]].
 // @lat: [[overview#The post-quantum algorithms#SLH-DSA#The signer makes each signature twice]]
 @inline(never)
-priv fn slh_sign_twice<P: SlhSet>(key: [u8], message: [[u8]], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+priv fn slh_sign_twice<P: SlhSet>(key: [u8], message: [[u8]], randomness: [u8], mut out: [u8]) -> bool {
     let again: Vec<u8> = Vec.filled(out.len(), 0u8)
     slh_sign(P.params(), key, message, randomness, mut out)
     slh_sign(P.params(), key, message, randomness, mut again.view_of_mut())
-    slh_compare(mut out, mut again)?
+    slh_compare(mut out, mut again)
 }
 
-/// Refuses two signatures that differ, and leaves zeros in both. A wrong signature can let others forge more of
+/// False for two signatures that differ, and then it leaves zeros in both. A wrong signature can let others forge more of
 /// them, also when it is valid.
-priv fn slh_compare(mut out: [u8], mut again: [u8]) fails { noble_blood.core.Error } requires out.len == again.len {
+priv fn slh_compare(mut out: [u8], mut again: [u8]) -> bool requires out.len == again.len {
     defer noble_blood.core.wipe(mut again)
     let difference = 0u8
     for i in 0..out.len() { difference = difference | (out[i] ^ again[i]) }
     if !declassify(std.crypto.ct_is_zero_u64(difference.to_u64())) {
         noble_blood.core.wipe(mut out)
-        fail .SigningFailed
+        return false
     }
+    true
 }
 
 /// Algorithm 19 of FIPS 205. The message is in parts.

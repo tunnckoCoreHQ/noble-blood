@@ -38,7 +38,7 @@ fn fake_kem_key() -> SecretKey<FakeKem> fails { Error } {
 }
 
 /// What an encapsulation gives, as bytes or as its error, from a source that gives `drawn` each time.
-fn sent_to(public_key: [u8], drawn: [u8]) -> Result<(Vec<u8>, Vec<u8>), Error> {
+fn sent_to(public_key: [u8], drawn: [u8]) -> Result<(Vec<u8>, Vec<u8>), Error> needs { Crypto } {
     try {
         let (ciphertext, secret) = encapsulate<FakeKem>(public_key, { _ => drawn.to_vec() })?
         defer secret.wipe()
@@ -46,7 +46,7 @@ fn sent_to(public_key: [u8], drawn: [u8]) -> Result<(Vec<u8>, Vec<u8>), Error> {
     }
 }
 
-fn received_from(ciphertext: [u8]) -> Result<Vec<u8>, Error> {
+fn received_from(ciphertext: [u8]) -> Result<Vec<u8>, Error> needs { Crypto } {
     try {
         let key = fake_kem_key()?
         defer key.wipe()
@@ -57,49 +57,59 @@ fn received_from(ciphertext: [u8]) -> Result<Vec<u8>, Error> {
 }
 
 test "an encapsulation gives the ciphertext and the secret, and a decapsulation the secret" {
-    let key = fake_kem_key()?
-    defer key.wipe()
-    assert kem_public_key(key) == [0, 8]
-    assert sent_to([1, 2], [3, 0, 0, 0, 0]).ok() == .Some(([1u8, 0, 0].to_vec(), [3u8, 0, 0, 0].to_vec()))
-    assert received_from([1, 0, 3]).ok() == .Some([3u8, 0, 0, 0].to_vec())
+    provide { PureBlood } {
+        let key = fake_kem_key()?
+        defer key.wipe()
+        assert kem_public_key(key) == [0, 8]
+        assert sent_to([1, 2], [3, 0, 0, 0, 0]).ok() == .Some(([1u8, 0, 0].to_vec(), [3u8, 0, 0, 0].to_vec()))
+        assert received_from([1, 0, 3]).ok() == .Some([3u8, 0, 0, 0].to_vec())
+    }
 }
 
 test "an encapsulation asks its source one time, for the length of the algorithm" {
-    let asked: Vec<u64> = Vec.new()
-    let (_, secret) = encapsulate<FakeKem>([1, 2], { n =>
-        asked.push(n)
-        Vec.filled(n, 0u8)
-    })?
-    secret.wipe()
-    assert asked == [5]
+    provide { PureBlood } {
+        let asked: Vec<u64> = Vec.new()
+        let (_, secret) = encapsulate<FakeKem>([1, 2], { n =>
+            asked.push(n)
+            Vec.filled(n, 0u8)
+        })?
+        secret.wipe()
+        assert asked == [5]
+    }
 }
 
 test "a wrong length is refused before the implementation sees it" {
-    let short: [[u8]] = [[], [1], [1, 2, 3]]
-    for public_key in short {
-        assert sent_to(public_key, [0, 0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 2, got: public_key.len() })
+    provide { PureBlood } {
+        let short: [[u8]] = [[], [1], [1, 2, 3]]
+        for public_key in short {
+            assert sent_to(public_key, [0, 0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 2, got: public_key.len() })
+        }
+        assert sent_to([1, 2], [0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 5, got: 4 })
+        assert sent_to([1, 2], [0, 0, 0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 5, got: 6 })
+        assert received_from([1, 2]).err() == .Some(Error.WrongLength { want: 3, got: 2 })
+        assert received_from([1, 2, 3, 4]).err() == .Some(Error.WrongLength { want: 3, got: 4 })
     }
-    assert sent_to([1, 2], [0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 5, got: 4 })
-    assert sent_to([1, 2], [0, 0, 0, 0, 0, 0]).err() == .Some(Error.WrongLength { want: 5, got: 6 })
-    assert received_from([1, 2]).err() == .Some(Error.WrongLength { want: 3, got: 2 })
-    assert received_from([1, 2, 3, 4]).err() == .Some(Error.WrongLength { want: 3, got: 4 })
 }
 
 test "an error of the implementation goes to the caller" {
-    assert sent_to([9, 2], [3, 0, 0, 0, 0]).err() == .Some(Error.InvalidPublicKey)
-    assert received_from([9, 0, 3]).err() == .Some(Error.InvalidCiphertext)
+    provide { PureBlood } {
+        assert sent_to([9, 2], [3, 0, 0, 0, 0]).err() == .Some(Error.InvalidPublicKey)
+        assert received_from([9, 0, 3]).err() == .Some(Error.InvalidCiphertext)
+    }
 }
 
 test "a failure of the source goes to the caller, and no secret is made" {
-    let failed = try {
-        let (_, secret) = encapsulate<FakeKem>([1, 2], { _ => fail NoSource {} })?
-        secret.wipe()
-        false
-    } catch {
-        NoSource {} => true,
-        Error.WrongLength { .. } | Error.InvalidSecretKey | Error.SigningFailed | Error.OutputTooLong { .. } | Error.MessageTooLong { .. } | Error.DecryptionFailed | Error.InvalidPublicKey | Error.InvalidCiphertext => false,
+    provide { PureBlood } {
+        let failed = try {
+            let (_, secret) = encapsulate<FakeKem>([1, 2], { _ => fail NoSource {} })?
+            secret.wipe()
+            false
+        } catch {
+            NoSource {} => true,
+            Error.WrongLength { .. } | Error.InvalidSecretKey | Error.SigningFailed | Error.OutputTooLong { .. } | Error.MessageTooLong { .. } | Error.DecryptionFailed | Error.InvalidPublicKey | Error.InvalidCiphertext => false,
+        }
+        assert failed
     }
-    assert failed
 }
 
 test "the bytes of a secret are zero after it is taken, also when the implementation failed" {

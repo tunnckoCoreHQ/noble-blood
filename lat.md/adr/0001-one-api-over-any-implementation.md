@@ -1,6 +1,8 @@
 # One API over any implementation
 
-An algorithm can run on the native `std.crypto`, on another package, or on our own code, and a user cannot tell which. Four rules keep it so, and every package follows them.
+An algorithm can run on AWS-LC, on the native `std.crypto`, on another package, or on our own code, and the API, the bytes, and the refusals are the same.
+
+Four rules keep it so, and every package follows them. The last one changed: the program now picks between two implementations.
 
 The reason is Blood itself. It is pre-alpha, and its `std.crypto` grows and changes with each release. A project that calls it directly changes its code each time.
 
@@ -24,8 +26,8 @@ The invalid vectors matter most, because two implementations that agree on every
 
 The vectors come from the specification or from a public collection, and the test names its source. A vector that our own code made proves nothing about our own code.
 
-## We pick the implementation
+## Who picks the implementation
 
-Each algorithm has one implementation at a time, and we choose it. The API has no option, no layer, and no setting for it.
+The program picks AWS-LC or pure Blood for everything, in one place. [[0006-aws-lc-by-default]] decided that, and replaced the rule that we pick and that the API has no option.
 
-A choice would make every implementation public, and each user would have to judge cryptography to make it. The cost is that a user who needs a certain implementation has to call it directly.
+What we still pick is what runs behind each of the two, one algorithm at a time. A user cannot choose it for a single algorithm, because each user would then have to judge cryptography.

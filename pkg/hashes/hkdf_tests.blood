@@ -2,7 +2,7 @@ namespace noble_blood.hashes
 
 struct HkdfVector { id: u64, input_key: str, salt: str, info: str, out: str }
 
-fn check_hkdf<H: noble_blood.core.Hash + std.Storable>(vectors: [HkdfVector]) needs { std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
+fn check_hkdf<H: noble_blood.core.Hash + std.Storable>(vectors: [HkdfVector]) needs { noble_blood.core.Crypto, std.r#test.Asserts } fails { std.Malformed, noble_blood.core.Error } {
     for v in vectors {
         let want = hex(v.out)?
         let out = hkdf<H>(hex(v.salt)?.view_of(), hex(v.input_key)?.view_of(), hex(v.info)?.view_of(), want.len())?
@@ -14,65 +14,73 @@ fn check_hkdf<H: noble_blood.core.Hash + std.Storable>(vectors: [HkdfVector]) ne
 
 // From RFC 5869, appendix A, which is subject to BCP 78. The cases 4 to 7 use SHA-1.
 test "HKDF-SHA-256 gives the keys of RFC 5869" {
-    assert hkdf_extract<Sha256>(hex("000102030405060708090a0b0c")?.view_of(), hex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")?.view_of()) == hex("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")?
-    assert hkdf_extract<Sha256>(hex("606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf")?.view_of(), hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f")?.view_of()) == hex("06a6b88c5853361a06104c9ceb35b45cef760014904671014a193f40c15fc244")?
-    assert hkdf_extract<Sha256>(hex("")?.view_of(), hex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")?.view_of()) == hex("19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04")?
-    check_hkdf<Sha256>([
-        HkdfVector { id: 1, input_key: "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", salt: "000102030405060708090a0b0c", info: "f0f1f2f3f4f5f6f7f8f9", out: "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865" },
-        HkdfVector { id: 2, input_key: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f", salt: "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf", info: "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff", out: "b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71cc30c58179ec3e87c14c01d5c1f3434f1d87" },
-        HkdfVector { id: 3, input_key: "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", salt: "", info: "", out: "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8" },
-    ])?
+    provide { noble_blood.core.PureBlood } {
+        assert hkdf_extract<Sha256>(hex("000102030405060708090a0b0c")?.view_of(), hex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")?.view_of()) == hex("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")?
+        assert hkdf_extract<Sha256>(hex("606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf")?.view_of(), hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f")?.view_of()) == hex("06a6b88c5853361a06104c9ceb35b45cef760014904671014a193f40c15fc244")?
+        assert hkdf_extract<Sha256>(hex("")?.view_of(), hex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")?.view_of()) == hex("19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04")?
+        check_hkdf<Sha256>([
+            HkdfVector { id: 1, input_key: "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", salt: "000102030405060708090a0b0c", info: "f0f1f2f3f4f5f6f7f8f9", out: "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865" },
+            HkdfVector { id: 2, input_key: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f", salt: "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf", info: "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff", out: "b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71cc30c58179ec3e87c14c01d5c1f3434f1d87" },
+            HkdfVector { id: 3, input_key: "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", salt: "", info: "", out: "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8" },
+        ])?
+    }
 }
 
 // From `testvectors_v1/hkdf_*_test.json` of https://github.com/C2SP/wycheproof, with its test ids. Apache 2.0.
 
 test "HKDF gives the keys of Wycheproof" {
-    check_hkdf<Sha256>([
-        HkdfVector { id: 4, input_key: "24aeff2645e3e0f5494a9a102778c43a", salt: "", info: "", out: "d4cca5e416c3d9eb58bd562e922691daff76aa4d" },
-        HkdfVector { id: 15, input_key: "7a00817689a3d79001825a864c69c120", salt: "08bc01c053a6406c7c4a667c9b9b3894", info: "967ccd75395be6e96a67759f070487c9e2107791", out: "75f86fe05c43964bafd75bbfda18333abac649b8607e953826c2bad8d594621d9615521b2f4d56f63a185dd0670af7163fa96ea2dec620516158946ee83071b9" },
-        HkdfVector { id: 26, input_key: "d04f44faa4542b34f958d8a863801f2c", salt: "", info: "ff6b5b655cbf2421a66d2f28408395a2ce57264f76bd60befd51cbfd9474faa47a97a9aa0f0e4338635633023cb36da12a3051f1f369355b687304e74c5218b315", out: "aa235b487116b1c1e2f68c9a557b396a318ea2aa29c0e6a122645918ba693598e40e5b7c73c92f832530db888d4c53fbf73aff67d129a24263134335c9757da6ff7f386c77f830d1bac3409fb3b834be" },
-        HkdfVector { id: 72, input_key: "279d9c928e719274379be30bd6feee738f8c53049e99390004b3d9a8745738b8", salt: "9a8080efd34f9d82ae74d750672d2f6d0b055a3af78a4e40888e93466f1641dd", info: "efaf2275a9a729c0", out: "d88cec7b19c6332151244accc7adf1009667abb0dacb358d740ca2101bddc610473bf322674fc50e37650a576e81785002b35fd1be18eca5ebf8ac0bae4f416bf1f00411d8f63d84aa4a2859aa574540e6f24a94acd51bb4b11275602144578b2671df502b2fef6ee21e7a47cc0152e7f24608953287661d10392c6e2dac6351" },
-        HkdfVector { id: 78, input_key: "3ee1fc0d8fac49d494c4a1b8cf6bf290a4a2c19a27c3ab1914d0d21c841577e0", salt: "888815e19321fa618f0ce9800b7c2f6d289ed32c23d9816cc8bb36966bbe413e24db80612bd48c8fd8e791732aed62288c3bf97d7c881b8d80dd48fa31b6f5d0cb", info: "4dc991623624fadef207587e42776cf3e0fdf4e5", out: "52a1d834f372578ccc7b57e9149f4c45f98ff754dbdec0bb3a8f931bd14e4bb1" },
-        HkdfVector { id: 79, input_key: "3ee1fc0d8fac49d494c4a1b8cf6bf290a4a2c19a27c3ab1914d0d21c841577e0", salt: "508c49c8298f899aa4f3a956dfe08a58f24944d8366d280f51d11e81136e4ecc", info: "4dc991623624fadef207587e42776cf3e0fdf4e5", out: "52a1d834f372578ccc7b57e9149f4c45f98ff754dbdec0bb3a8f931bd14e4bb1" },
-    ])?
-    check_hkdf<Sha384>([
-        HkdfVector { id: 1, input_key: "24aeff2645e3e0f5494a9a102778c43a", salt: "", info: "", out: "4b7045423d9156424b0b85d95a7d602fba3924b1" },
-        HkdfVector { id: 12, input_key: "7a00817689a3d79001825a864c69c120", salt: "08bc01c053a6406c7c4a667c9b9b3894", info: "967ccd75395be6e96a67759f070487c9e2107791", out: "bd02e16b6024f2c3b752d1c1d3047583697731915fbbb34418f479b0c9bf84a86bd8e715eca198da8f9b39b25a1229c311853f862340cdefe46ddf41dcf256d9" },
-        HkdfVector { id: 23, input_key: "d04f44faa4542b34f958d8a863801f2c", salt: "", info: "ff6b5b655cbf2421a66d2f28408395a2ce57264f76bd60befd51cbfd9474faa47a97a9aa0f0e4338635633023cb36da12a3051f1f369355b687304e74c5218b315", out: "77565d63e3ca67928bb69a3ac37b19014f77a48a0faae7310730b5186f31498e9797120eab415d26d0084662174cd1d589f0c6d8226ce9870ebdd19b84838e047bb5613eb530a3ebd50be02b2e984a74" },
-        HkdfVector { id: 72, input_key: "76e9c1f541dfa15faf8409d291e47418a8639829ddc7d4ee500f885e8e1404c152fc28ceb59b7d0bff276b552dbdde36", salt: "fb2e11af97a64cf620d727ca79d64afbcde3d145456c1b1f4f67d7ef3eeab059f67c8ecf56e1082f1e2122826ae23d70", info: "80337d09f9acd738", out: "b060f9351e478bf07029b817a2b6ab4602638dd264dcd1c56a5b7067a345792d11d1448f69f379c2dd5d5dd33c6f2eb5a585bd8ca78a9274121c604da936e16ba815c31a6205d2035d699381e928337afbe3f78339904ab42d8eaa5f382d33c02e5ac924307a76be29b736a37a5aa359ce09fa61c13b409558e4584c507626418031808b49d21d989d0c0755adbac6259b155b06ce3b8d9ffd0d7babf161a116d1ff4b5bcb934454e197c27574e31365b39cfca600f93aa8c66642b3f3f26145" },
-        HkdfVector { id: 75, input_key: "b77c1b4a865339d78c8e3ed7454ac6823b678d81126ce613c9e82ffab9e38ea88328d9eab8e88b409c1cedba7a74e8d7", salt: "1ce459b88ed2529c24ade0334476e89f869de08e7814604027a9aa1cbbed99b5691898ea46c8ca8f51ab970d6bffb6983a8158b0b82bdbcb98e3014e41d6e625c7", info: "6a5253cb802bf83c3b3941aabc08d524beedf003", out: "7d3f1a70a9190cd64613f5eb9d18b6f050b4113cba21a99b68c0af395dd7601e" },
-        HkdfVector { id: 76, input_key: "b77c1b4a865339d78c8e3ed7454ac6823b678d81126ce613c9e82ffab9e38ea88328d9eab8e88b409c1cedba7a74e8d7", salt: "8d3d37becca0ee5e808b3c9835888d39c2ae96ede1dceb4bf6fe7f0d18b9a3a8230231ce28e493b86593e31ddd580523", info: "6a5253cb802bf83c3b3941aabc08d524beedf003", out: "6af966e35062d24d11fe89ab36f2fd6c226f7a665bcea83ddb59c21ff348f239" },
-    ])?
-    check_hkdf<Sha512>([
-        HkdfVector { id: 1, input_key: "24aeff2645e3e0f5494a9a102778c43a", salt: "", info: "", out: "dd2599840b09699c6200b5cba79002b3aa75c61b" },
-        HkdfVector { id: 12, input_key: "7a00817689a3d79001825a864c69c120", salt: "08bc01c053a6406c7c4a667c9b9b3894", info: "967ccd75395be6e96a67759f070487c9e2107791", out: "aed987bcc5ed33c4feec7b28aa9fe1c16b1181e00ff42c63cf692ec19242f6d4628604b3382db0806d5e61518f83fc651e6f3bd0a9d1322926a76869b98b75d6" },
-        HkdfVector { id: 23, input_key: "d04f44faa4542b34f958d8a863801f2c", salt: "", info: "ff6b5b655cbf2421a66d2f28408395a2ce57264f76bd60befd51cbfd9474faa47a97a9aa0f0e4338635633023cb36da12a3051f1f369355b687304e74c5218b315", out: "76ebb3133cbf07afb653393bea4e4ecdab9d8e8fcc5e79e67d5346312ce9e46e937b3393170b811e25f7621923f74e519b604ae2b9884fe2d7202782ee9e20100f95341d8b6ff1f39db23bab7b7edcd6" },
-        HkdfVector { id: 72, input_key: "908959c6b518c7cc6fdf24ee7d1c05327a1fdacd08b1d66cf7ad554cdeb724e0445a3741ca47d58f5e67a7514f4834107d710bbdb6a8c1e2d37349ffdad7dd2a", salt: "d22c064b2b3a63abe1b4348fa38b9f5ad44167a2588a2b1af8fa862f95a11da7a5847a0db68d80815734f8260ed29a9226c678d0a60f7aa3cc39a0f9e9a02513", info: "cefa421c2bac0569", out: "621851c73876e92e257113bcb8e8ddc810f6985910304c5b481ebd50d600a03c1f1a7720d7256aabcd74661559c629571a48cf7647acf50e800d8069814a00ab01c34725bffa515377b9bf26cc3074128e2dc0baa1d765459b92ce5851bff217895c9fa39b708743b0e6be5a80af85eea19f7861dc46e77c1dad0ec89cb7c66b42b7b6eaf7cc02d9711e70284dabbf908636ca4cee1148d094519ea8830e0c7a4bf55bb5756a556bea239f200d4faa5c2991e8e9306c65b3811ceeb881474bc84fec0a9fffa8da7733a51dda2e95c04a3d88ebc5c429b2c700e5a1bad5739f897c671d45e026595e13c3f71abbe37e79befcbe1ea18cfe3b2e33c387a8489659" },
-        HkdfVector { id: 75, input_key: "ddba77f227f237c791c07ee7e1ce9d933ecad3614212cc98d4f12afc90a3b21f4c7c3b4c54f44ad7d1e8ce45cd36aad5cb0bbf84e90cb054a1e7dc558690c5fa", salt: "bd37d35e915d6a3431e8ab0fe1f1a3d129d9b6dfcdcb627ae7eb6d15068145cff05fa37e6bca0721e9ae696281759f6f1f6784db7c8d30c4b75342ec6d6a1cc2af", info: "6b478027231379b6bbed6c61732aad5636b5aab2", out: "54b3b9a5d7f1713194b8e0621d8d33c6f2034b5005d47bbc90e5883d6af9bc42" },
-        HkdfVector { id: 76, input_key: "ddba77f227f237c791c07ee7e1ce9d933ecad3614212cc98d4f12afc90a3b21f4c7c3b4c54f44ad7d1e8ce45cd36aad5cb0bbf84e90cb054a1e7dc558690c5fa", salt: "3b9a27801be4b5d7ae71500e2d0cc887bd1291129859f10278de575843d914dbf11a985fd4fd3ed039117b53fce0674955e9699c22ee3d3c7db05d429201f352", info: "6b478027231379b6bbed6c61732aad5636b5aab2", out: "c33219807c46e518225d0b37c02eab9032f701f79116ee1d7a4f5472b57c610c" },
-    ])?
+    provide { noble_blood.core.PureBlood } {
+        check_hkdf<Sha256>([
+            HkdfVector { id: 4, input_key: "24aeff2645e3e0f5494a9a102778c43a", salt: "", info: "", out: "d4cca5e416c3d9eb58bd562e922691daff76aa4d" },
+            HkdfVector { id: 15, input_key: "7a00817689a3d79001825a864c69c120", salt: "08bc01c053a6406c7c4a667c9b9b3894", info: "967ccd75395be6e96a67759f070487c9e2107791", out: "75f86fe05c43964bafd75bbfda18333abac649b8607e953826c2bad8d594621d9615521b2f4d56f63a185dd0670af7163fa96ea2dec620516158946ee83071b9" },
+            HkdfVector { id: 26, input_key: "d04f44faa4542b34f958d8a863801f2c", salt: "", info: "ff6b5b655cbf2421a66d2f28408395a2ce57264f76bd60befd51cbfd9474faa47a97a9aa0f0e4338635633023cb36da12a3051f1f369355b687304e74c5218b315", out: "aa235b487116b1c1e2f68c9a557b396a318ea2aa29c0e6a122645918ba693598e40e5b7c73c92f832530db888d4c53fbf73aff67d129a24263134335c9757da6ff7f386c77f830d1bac3409fb3b834be" },
+            HkdfVector { id: 72, input_key: "279d9c928e719274379be30bd6feee738f8c53049e99390004b3d9a8745738b8", salt: "9a8080efd34f9d82ae74d750672d2f6d0b055a3af78a4e40888e93466f1641dd", info: "efaf2275a9a729c0", out: "d88cec7b19c6332151244accc7adf1009667abb0dacb358d740ca2101bddc610473bf322674fc50e37650a576e81785002b35fd1be18eca5ebf8ac0bae4f416bf1f00411d8f63d84aa4a2859aa574540e6f24a94acd51bb4b11275602144578b2671df502b2fef6ee21e7a47cc0152e7f24608953287661d10392c6e2dac6351" },
+            HkdfVector { id: 78, input_key: "3ee1fc0d8fac49d494c4a1b8cf6bf290a4a2c19a27c3ab1914d0d21c841577e0", salt: "888815e19321fa618f0ce9800b7c2f6d289ed32c23d9816cc8bb36966bbe413e24db80612bd48c8fd8e791732aed62288c3bf97d7c881b8d80dd48fa31b6f5d0cb", info: "4dc991623624fadef207587e42776cf3e0fdf4e5", out: "52a1d834f372578ccc7b57e9149f4c45f98ff754dbdec0bb3a8f931bd14e4bb1" },
+            HkdfVector { id: 79, input_key: "3ee1fc0d8fac49d494c4a1b8cf6bf290a4a2c19a27c3ab1914d0d21c841577e0", salt: "508c49c8298f899aa4f3a956dfe08a58f24944d8366d280f51d11e81136e4ecc", info: "4dc991623624fadef207587e42776cf3e0fdf4e5", out: "52a1d834f372578ccc7b57e9149f4c45f98ff754dbdec0bb3a8f931bd14e4bb1" },
+        ])?
+        check_hkdf<Sha384>([
+            HkdfVector { id: 1, input_key: "24aeff2645e3e0f5494a9a102778c43a", salt: "", info: "", out: "4b7045423d9156424b0b85d95a7d602fba3924b1" },
+            HkdfVector { id: 12, input_key: "7a00817689a3d79001825a864c69c120", salt: "08bc01c053a6406c7c4a667c9b9b3894", info: "967ccd75395be6e96a67759f070487c9e2107791", out: "bd02e16b6024f2c3b752d1c1d3047583697731915fbbb34418f479b0c9bf84a86bd8e715eca198da8f9b39b25a1229c311853f862340cdefe46ddf41dcf256d9" },
+            HkdfVector { id: 23, input_key: "d04f44faa4542b34f958d8a863801f2c", salt: "", info: "ff6b5b655cbf2421a66d2f28408395a2ce57264f76bd60befd51cbfd9474faa47a97a9aa0f0e4338635633023cb36da12a3051f1f369355b687304e74c5218b315", out: "77565d63e3ca67928bb69a3ac37b19014f77a48a0faae7310730b5186f31498e9797120eab415d26d0084662174cd1d589f0c6d8226ce9870ebdd19b84838e047bb5613eb530a3ebd50be02b2e984a74" },
+            HkdfVector { id: 72, input_key: "76e9c1f541dfa15faf8409d291e47418a8639829ddc7d4ee500f885e8e1404c152fc28ceb59b7d0bff276b552dbdde36", salt: "fb2e11af97a64cf620d727ca79d64afbcde3d145456c1b1f4f67d7ef3eeab059f67c8ecf56e1082f1e2122826ae23d70", info: "80337d09f9acd738", out: "b060f9351e478bf07029b817a2b6ab4602638dd264dcd1c56a5b7067a345792d11d1448f69f379c2dd5d5dd33c6f2eb5a585bd8ca78a9274121c604da936e16ba815c31a6205d2035d699381e928337afbe3f78339904ab42d8eaa5f382d33c02e5ac924307a76be29b736a37a5aa359ce09fa61c13b409558e4584c507626418031808b49d21d989d0c0755adbac6259b155b06ce3b8d9ffd0d7babf161a116d1ff4b5bcb934454e197c27574e31365b39cfca600f93aa8c66642b3f3f26145" },
+            HkdfVector { id: 75, input_key: "b77c1b4a865339d78c8e3ed7454ac6823b678d81126ce613c9e82ffab9e38ea88328d9eab8e88b409c1cedba7a74e8d7", salt: "1ce459b88ed2529c24ade0334476e89f869de08e7814604027a9aa1cbbed99b5691898ea46c8ca8f51ab970d6bffb6983a8158b0b82bdbcb98e3014e41d6e625c7", info: "6a5253cb802bf83c3b3941aabc08d524beedf003", out: "7d3f1a70a9190cd64613f5eb9d18b6f050b4113cba21a99b68c0af395dd7601e" },
+            HkdfVector { id: 76, input_key: "b77c1b4a865339d78c8e3ed7454ac6823b678d81126ce613c9e82ffab9e38ea88328d9eab8e88b409c1cedba7a74e8d7", salt: "8d3d37becca0ee5e808b3c9835888d39c2ae96ede1dceb4bf6fe7f0d18b9a3a8230231ce28e493b86593e31ddd580523", info: "6a5253cb802bf83c3b3941aabc08d524beedf003", out: "6af966e35062d24d11fe89ab36f2fd6c226f7a665bcea83ddb59c21ff348f239" },
+        ])?
+        check_hkdf<Sha512>([
+            HkdfVector { id: 1, input_key: "24aeff2645e3e0f5494a9a102778c43a", salt: "", info: "", out: "dd2599840b09699c6200b5cba79002b3aa75c61b" },
+            HkdfVector { id: 12, input_key: "7a00817689a3d79001825a864c69c120", salt: "08bc01c053a6406c7c4a667c9b9b3894", info: "967ccd75395be6e96a67759f070487c9e2107791", out: "aed987bcc5ed33c4feec7b28aa9fe1c16b1181e00ff42c63cf692ec19242f6d4628604b3382db0806d5e61518f83fc651e6f3bd0a9d1322926a76869b98b75d6" },
+            HkdfVector { id: 23, input_key: "d04f44faa4542b34f958d8a863801f2c", salt: "", info: "ff6b5b655cbf2421a66d2f28408395a2ce57264f76bd60befd51cbfd9474faa47a97a9aa0f0e4338635633023cb36da12a3051f1f369355b687304e74c5218b315", out: "76ebb3133cbf07afb653393bea4e4ecdab9d8e8fcc5e79e67d5346312ce9e46e937b3393170b811e25f7621923f74e519b604ae2b9884fe2d7202782ee9e20100f95341d8b6ff1f39db23bab7b7edcd6" },
+            HkdfVector { id: 72, input_key: "908959c6b518c7cc6fdf24ee7d1c05327a1fdacd08b1d66cf7ad554cdeb724e0445a3741ca47d58f5e67a7514f4834107d710bbdb6a8c1e2d37349ffdad7dd2a", salt: "d22c064b2b3a63abe1b4348fa38b9f5ad44167a2588a2b1af8fa862f95a11da7a5847a0db68d80815734f8260ed29a9226c678d0a60f7aa3cc39a0f9e9a02513", info: "cefa421c2bac0569", out: "621851c73876e92e257113bcb8e8ddc810f6985910304c5b481ebd50d600a03c1f1a7720d7256aabcd74661559c629571a48cf7647acf50e800d8069814a00ab01c34725bffa515377b9bf26cc3074128e2dc0baa1d765459b92ce5851bff217895c9fa39b708743b0e6be5a80af85eea19f7861dc46e77c1dad0ec89cb7c66b42b7b6eaf7cc02d9711e70284dabbf908636ca4cee1148d094519ea8830e0c7a4bf55bb5756a556bea239f200d4faa5c2991e8e9306c65b3811ceeb881474bc84fec0a9fffa8da7733a51dda2e95c04a3d88ebc5c429b2c700e5a1bad5739f897c671d45e026595e13c3f71abbe37e79befcbe1ea18cfe3b2e33c387a8489659" },
+            HkdfVector { id: 75, input_key: "ddba77f227f237c791c07ee7e1ce9d933ecad3614212cc98d4f12afc90a3b21f4c7c3b4c54f44ad7d1e8ce45cd36aad5cb0bbf84e90cb054a1e7dc558690c5fa", salt: "bd37d35e915d6a3431e8ab0fe1f1a3d129d9b6dfcdcb627ae7eb6d15068145cff05fa37e6bca0721e9ae696281759f6f1f6784db7c8d30c4b75342ec6d6a1cc2af", info: "6b478027231379b6bbed6c61732aad5636b5aab2", out: "54b3b9a5d7f1713194b8e0621d8d33c6f2034b5005d47bbc90e5883d6af9bc42" },
+            HkdfVector { id: 76, input_key: "ddba77f227f237c791c07ee7e1ce9d933ecad3614212cc98d4f12afc90a3b21f4c7c3b4c54f44ad7d1e8ce45cd36aad5cb0bbf84e90cb054a1e7dc558690c5fa", salt: "3b9a27801be4b5d7ae71500e2d0cc887bd1291129859f10278de575843d914dbf11a985fd4fd3ed039117b53fce0674955e9699c22ee3d3c7db05d429201f352", info: "6b478027231379b6bbed6c61732aad5636b5aab2", out: "c33219807c46e518225d0b37c02eab9032f701f79116ee1d7a4f5472b57c610c" },
+        ])?
+    }
 }
 
 test "HKDF refuses the invalid test vectors of Wycheproof, which ask for one byte too many" {
-    assert (try hkdf<Sha256>(hex("d5efc88adf3d5afc970284aab51690bdfedfa40be98e374efa3060ccf97fc650")?.view_of(), hex("db89f54af757f8c7e57248a1718105b1")?.view_of(), hex("134f085797b1ae2e")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
-    assert (try hkdf<Sha256>(hex("32aaa81e238e101845eb2698ee271b9bbb832fc5c94f426fb65dbef3fd267dc1")?.view_of(), hex("b9e48330280338d38dc0d52493d0c83c2f705e73")?.view_of(), hex("8c5bce0a3200271a")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
-    assert (try hkdf<Sha256>(hex("b1d1b4ab7025f412dd46fedd0b9ae1c82d45796f1d9ec7ed9ae2c5c6cf9adad8")?.view_of(), hex("ec106ebf89b6f25180d59b38861f2ad71b68957dc19098dbccffe888b67eebe6")?.view_of(), hex("37f1b3e4f615a76f")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
-    assert (try hkdf<Sha384>(hex("519ba8ec8bbccca06a7dbb54ea2dd6fc7074a7caa700101092272ec85113d0fff39a32d960d4ccc4990a3467ec935bd8")?.view_of(), hex("2ea7f38feeb05b81dcae938af2f8e5ab")?.view_of(), hex("7bd521a6fc9c4e24")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
-    assert (try hkdf<Sha384>(hex("d9d493c21b80bdbb684b78b28baf39121416f8ca40c51f03039e700156a49e43e50f8f2b186b479bcc353ff2405f4b70")?.view_of(), hex("66683e47d2c3961c3000dc31c5a91dacd6fe40b4")?.view_of(), hex("ce8a7506d996c474")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
-    assert (try hkdf<Sha384>(hex("c1ad98d3e98fc97d906d738b215ffc82c3c921b87d7bf0af200b9eb97ff29f5831f4f8355589b4a1c8285a9980e743c3")?.view_of(), hex("1af5bad5973f44912d10a573d3f49e682f850453121e71d4d63bdc990951fcff")?.view_of(), hex("68bc905009adcbbe")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
-    assert (try hkdf<Sha512>(hex("c4aed79aa346a7914b43668ddc839a249652dcf11b8aa051bcd1796d1ef5e5f766380b4349333359a1177d0c082b1f0de90bdff1fb60646ede4f08a2b1f63786")?.view_of(), hex("68563b0e902eb3cc65fbf7f115845b12")?.view_of(), hex("b0aaceb3b0b8c885")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
-    assert (try hkdf<Sha512>(hex("4e9cdbfe449915347ce68713d9715cf8d0b255323310b086b9f49cc19c37107aae89cc732ea70cd0d7ab5dbb77fda8f5f6e081de737d8675db5373d8fa34b327")?.view_of(), hex("b20178d1f3663371d5d347d7aded2fbce4a9c17d")?.view_of(), hex("02f69f053fbe2102")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
-    assert (try hkdf<Sha512>(hex("64600a75d1efe1f475218428fe0f93cbb935e5e3023b09a75fb422f5b1ad6865e2bee1d77943583337354e507eb5bb43c532bb4072d88428d73f72d9e5f3e83d")?.view_of(), hex("27d5dad26540e3f65798c7b74b9157fe3593a5ab618648713d7d28df3c7c9c0c")?.view_of(), hex("3d9732f5268f673d")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
+    provide { noble_blood.core.PureBlood } {
+        assert (try hkdf<Sha256>(hex("d5efc88adf3d5afc970284aab51690bdfedfa40be98e374efa3060ccf97fc650")?.view_of(), hex("db89f54af757f8c7e57248a1718105b1")?.view_of(), hex("134f085797b1ae2e")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
+        assert (try hkdf<Sha256>(hex("32aaa81e238e101845eb2698ee271b9bbb832fc5c94f426fb65dbef3fd267dc1")?.view_of(), hex("b9e48330280338d38dc0d52493d0c83c2f705e73")?.view_of(), hex("8c5bce0a3200271a")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
+        assert (try hkdf<Sha256>(hex("b1d1b4ab7025f412dd46fedd0b9ae1c82d45796f1d9ec7ed9ae2c5c6cf9adad8")?.view_of(), hex("ec106ebf89b6f25180d59b38861f2ad71b68957dc19098dbccffe888b67eebe6")?.view_of(), hex("37f1b3e4f615a76f")?.view_of(), 8161)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 8160, got: 8161 })
+        assert (try hkdf<Sha384>(hex("519ba8ec8bbccca06a7dbb54ea2dd6fc7074a7caa700101092272ec85113d0fff39a32d960d4ccc4990a3467ec935bd8")?.view_of(), hex("2ea7f38feeb05b81dcae938af2f8e5ab")?.view_of(), hex("7bd521a6fc9c4e24")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
+        assert (try hkdf<Sha384>(hex("d9d493c21b80bdbb684b78b28baf39121416f8ca40c51f03039e700156a49e43e50f8f2b186b479bcc353ff2405f4b70")?.view_of(), hex("66683e47d2c3961c3000dc31c5a91dacd6fe40b4")?.view_of(), hex("ce8a7506d996c474")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
+        assert (try hkdf<Sha384>(hex("c1ad98d3e98fc97d906d738b215ffc82c3c921b87d7bf0af200b9eb97ff29f5831f4f8355589b4a1c8285a9980e743c3")?.view_of(), hex("1af5bad5973f44912d10a573d3f49e682f850453121e71d4d63bdc990951fcff")?.view_of(), hex("68bc905009adcbbe")?.view_of(), 12241)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 12240, got: 12241 })
+        assert (try hkdf<Sha512>(hex("c4aed79aa346a7914b43668ddc839a249652dcf11b8aa051bcd1796d1ef5e5f766380b4349333359a1177d0c082b1f0de90bdff1fb60646ede4f08a2b1f63786")?.view_of(), hex("68563b0e902eb3cc65fbf7f115845b12")?.view_of(), hex("b0aaceb3b0b8c885")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
+        assert (try hkdf<Sha512>(hex("4e9cdbfe449915347ce68713d9715cf8d0b255323310b086b9f49cc19c37107aae89cc732ea70cd0d7ab5dbb77fda8f5f6e081de737d8675db5373d8fa34b327")?.view_of(), hex("b20178d1f3663371d5d347d7aded2fbce4a9c17d")?.view_of(), hex("02f69f053fbe2102")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
+        assert (try hkdf<Sha512>(hex("64600a75d1efe1f475218428fe0f93cbb935e5e3023b09a75fb422f5b1ad6865e2bee1d77943583337354e507eb5bb43c532bb4072d88428d73f72d9e5f3e83d")?.view_of(), hex("27d5dad26540e3f65798c7b74b9157fe3593a5ab618648713d7d28df3c7c9c0c")?.view_of(), hex("3d9732f5268f673d")?.view_of(), 16321)).err() == .Some(noble_blood.core.Error.OutputTooLong { max: 16320, got: 16321 })
+    }
 }
 
 test "hkdf_expand refuses a key that is shorter than the digest" {
-    let refused = try hkdf_expand<Sha256>([7u8; 31], [], 32)
-    assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
-    assert hkdf_expand<Sha256>([7u8; 32], [], 32)?.len() == 32
-    assert hkdf_expand<Sha256>([7u8; 33], [], 32)?.len() == 32
+    provide { noble_blood.core.PureBlood } {
+        let refused = try hkdf_expand<Sha256>([7u8; 31], [], 32)
+        assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
+        assert hkdf_expand<Sha256>([7u8; 32], [], 32)?.len() == 32
+        assert hkdf_expand<Sha256>([7u8; 33], [], 32)?.len() == 32
+    }
 }
 
-fn check_lengths<H: noble_blood.core.Hash + std.Storable>(native: |[u8], [u8], u64| -> Vec<u8>) fails { noble_blood.core.Error } {
+fn check_lengths<H: noble_blood.core.Hash + std.Storable>(native: |[u8], [u8], u64| -> Vec<u8>) needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let digest_len = noble_blood.core.Hash.digest_len<H>()
     let key = std.rand.stream_bytes(1, digest_len)
     let info = std.rand.stream_bytes(2, 90)
@@ -82,24 +90,28 @@ fn check_lengths<H: noble_blood.core.Hash + std.Storable>(native: |[u8], [u8], u
 }
 
 test "HKDF gives the keys of std.crypto at the border of a digest and at the largest length" {
-    check_lengths<Sha256>({ key, info, len => std.crypto.hkdf_sha256_expand(key, info, len) ?? [] })?
-    check_lengths<Sha384>({ key, info, len => std.crypto.hkdf_sha384_expand(key, info, len) ?? [] })?
-    check_lengths<Sha512>({ key, info, len => std.crypto.hkdf_sha512_expand(key, info, len) ?? [] })?
+    provide { noble_blood.core.PureBlood } {
+        check_lengths<Sha256>({ key, info, len => std.crypto.hkdf_sha256_expand(key, info, len) ?? [] })?
+        check_lengths<Sha384>({ key, info, len => std.crypto.hkdf_sha384_expand(key, info, len) ?? [] })?
+        check_lengths<Sha512>({ key, info, len => std.crypto.hkdf_sha512_expand(key, info, len) ?? [] })?
+    }
 }
 
 test "HKDF gives the keys of std.crypto on random input" (seed: u64) {
-    let rng = std.rand.seeded(seed)
-    for _ in 0..50 {
-        let salt = std.rand.stream_bytes(rng.next(), rng.below(200))
-        let input_key = std.rand.stream_bytes(rng.next(), rng.below(200))
-        let info = std.rand.stream_bytes(rng.next(), rng.below(200))
-        let len = rng.below(500)
+    provide { noble_blood.core.PureBlood } {
+        let rng = std.rand.seeded(seed)
+        for _ in 0..50 {
+            let salt = std.rand.stream_bytes(rng.next(), rng.below(200))
+            let input_key = std.rand.stream_bytes(rng.next(), rng.below(200))
+            let info = std.rand.stream_bytes(rng.next(), rng.below(200))
+            let len = rng.below(500)
 
-        let key = std.crypto.hkdf_sha256_extract(salt.view_of(), input_key.view_of())
-        assert hkdf<Sha256>(salt.view_of(), input_key.view_of(), info.view_of(), len)? == std.crypto.hkdf_sha256_expand(key, info.view_of(), len)?
-        let key = std.crypto.hkdf_sha384_extract(salt.view_of(), input_key.view_of())
-        assert hkdf<Sha384>(salt.view_of(), input_key.view_of(), info.view_of(), len)? == std.crypto.hkdf_sha384_expand(key, info.view_of(), len)?
-        let key = std.crypto.hkdf_sha512_extract(salt.view_of(), input_key.view_of())
-        assert hkdf<Sha512>(salt.view_of(), input_key.view_of(), info.view_of(), len)? == std.crypto.hkdf_sha512_expand(key, info.view_of(), len)?
+            let key = std.crypto.hkdf_sha256_extract(salt.view_of(), input_key.view_of())
+            assert hkdf<Sha256>(salt.view_of(), input_key.view_of(), info.view_of(), len)? == std.crypto.hkdf_sha256_expand(key, info.view_of(), len)?
+            let key = std.crypto.hkdf_sha384_extract(salt.view_of(), input_key.view_of())
+            assert hkdf<Sha384>(salt.view_of(), input_key.view_of(), info.view_of(), len)? == std.crypto.hkdf_sha384_expand(key, info.view_of(), len)?
+            let key = std.crypto.hkdf_sha512_extract(salt.view_of(), input_key.view_of())
+            assert hkdf<Sha512>(salt.view_of(), input_key.view_of(), info.view_of(), len)? == std.crypto.hkdf_sha512_expand(key, info.view_of(), len)?
+        }
     }
 }
