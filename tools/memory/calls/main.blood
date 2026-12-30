@@ -227,6 +227,15 @@ priv fn leave_on_stack() needs { Memory } {
     Memory.secret("key", mut bytes)
 }
 
+/// The same, below 100 KB of the stack, where `wipe_stack` does not reach.
+@inline(never)
+priv fn leave_deep_on_stack() -> u8 needs { Memory } {
+    let above = [0u8; 100000]
+    Memory.wipe(mut above)
+    leave_on_stack()
+    above[99999]
+}
+
 @inline(never)
 priv fn leave_on_heap() needs { Memory } {
     let _ = secret("key", 32)
@@ -244,6 +253,9 @@ priv fn run_wipes() needs { Memory } {
     leave_on_stack()
     noble_blood.core.wipe_stack()
     Memory.stop("wipe_stack", "")
+    let _ = leave_deep_on_stack()
+    noble_blood.core.wipe_deep_stack()
+    Memory.stop("wipe_deep_stack", "")
     wipe_buffer()
     Memory.stop("wipe", "")
 }
@@ -313,6 +325,9 @@ priv fn run(name: str) -> bool needs { Memory, noble_blood.core.Crypto } fails {
         "SLH-DSA-SHA2-128f" => { run_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128f>>()? },
         "SLH-DSA-SHA2-192f" => { run_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_192f>>()? },
         "SLH-DSA-SHAKE-128f" => { run_signer<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_128f>>()? },
+        "ML-DSA-44" => { run_signer<noble_blood.pq.MlDsa44>()? },
+        "ML-DSA-65" => { run_signer<noble_blood.pq.MlDsa65>()? },
+        "ML-DSA-87" => { run_signer<noble_blood.pq.MlDsa87>()? },
         _ => { return false },
     }
     true

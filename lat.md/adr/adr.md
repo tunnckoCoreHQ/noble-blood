@@ -10,3 +10,4 @@ A page is `NNNN-<slug>.md`, and this page lists it with one line. A decision tha
 - [[0004-a-copy-of-blood-pq]]: why the arithmetic of ML-KEM and the combiner of X-Wing are a copy, and what happens when Blood has it
 - [[0005-the-secret-key-of-slh-dsa]]: why the secret key of SLH-DSA leaves out the public root, and what that costs
 - [[0006-aws-lc-by-default]]: why AWS-LC runs what it can, why the program says so in `main`, and what stays our code
+- [[0007-our-own-code-for-ml-dsa]]: why ML-DSA is no copy of the draft for Blood, and what happens when Blood has it

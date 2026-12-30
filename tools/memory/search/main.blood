@@ -16,12 +16,12 @@ extern service Memory {
 }
 
 /// The names are the ones of the program `calls`.
-priv const CALLS: [str; 34] = [
+priv const CALLS: [str; 37] = [
     "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
     "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
     "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ECDSA over P-256",
     "ECDSA over P-256 of a digest", "ECDH over P-256", "ECDH over secp256k1", "X25519", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
-    "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f",
+    "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
     "leak on the stack", "leak on the heap",
 ]
 
@@ -304,6 +304,14 @@ priv fn add_slh_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: nobl
     }
 }
 
+priv fn add_ml_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(name: str) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let key = secret("key", 32)
+    let randomness = secret("randomness", 32)
+    for extra in [Vec.filled(0, 0u8), randomness] {
+        add_values(noble_blood.pq.ml_dsa_values(name, key.view_of(), extra.view_of(), [7u8; 32]), signature_of<S>(key.view_of(), extra.view_of())?)
+    }
+}
+
 priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     match call {
         "SHA-256" => { add_hash<noble_blood.hashes.Sha256>(32)? },
@@ -337,6 +345,9 @@ priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails {
         "SLH-DSA-SHA2-128f" => { add_slh_dsa<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_128f>, noble_blood.hashes.Sha256>(call)? },
         "SLH-DSA-SHA2-192f" => { add_slh_dsa<noble_blood.pq.SlhDsa<noble_blood.pq.Sha2_192f>, noble_blood.hashes.Sha512>(call)? },
         "SLH-DSA-SHAKE-128f" => { add_slh_dsa<noble_blood.pq.SlhDsa<noble_blood.pq.Shake_128f>, noble_blood.hashes.Sha256>(call)? },
+        "ML-DSA-44" => { add_ml_dsa<noble_blood.pq.MlDsa44>(call)? },
+        "ML-DSA-65" => { add_ml_dsa<noble_blood.pq.MlDsa65>(call)? },
+        "ML-DSA-87" => { add_ml_dsa<noble_blood.pq.MlDsa87>(call)? },
         // The planted leaks and the wipes have only the key.
         _ => { let _ = secret("key", 32) },
     }

@@ -1,0 +1,219 @@
+namespace noble_blood.pq
+
+/// The test of CCTV over many keys: one SHAKE128 gives the seeds, and another one reads each public key and the signature of an empty
+/// message. From https://github.com/C2SP/CCTV/blob/b88c4b206254ac543df240097e0f1fcc6a664821/ML-DSA/accumulated/README.md
+fn ml_dsa_accumulated<S: noble_blood.core.Keyed + noble_blood.core.Signer>() -> str needs { noble_blood.core.Crypto, std.r#test.Asserts } fails { noble_blood.core.Error } {
+    let seeds = std.crypto.Shake128.new()
+    let results = std.crypto.Shake128.new()
+    for _ in 0u64..100 {
+        let seed = [0u8; 32]
+        seeds.squeeze(mut seed)
+        let key = noble_blood.core.SecretKey.from_mut<S>(mut seed)?
+        defer key.wipe()
+        let public_key = noble_blood.core.public_key(key)
+        let signature = noble_blood.core.sign(key, [])?
+        assert noble_blood.core.verify<S>(public_key.view_of(), [], signature.view_of())
+        results.update(public_key.view_of())
+        results.update(signature.view_of())
+    }
+    let out = [0u8; 32]
+    results.finish_into(mut out)
+    std.text.to_hex(out.to_vec())
+}
+
+test "ML-DSA-44 gives the keys and the signatures of CCTV" {
+    provide { noble_blood.core.PureBlood } {
+        assert ml_dsa_accumulated<MlDsa44>()? == "d51148e1f9f4fa1a723a6cf42e25f2a99eb5c1b378b3d2dbbd561b1203beeae4"
+    }
+}
+
+test "ML-DSA-65 gives the keys and the signatures of CCTV" {
+    provide { noble_blood.core.PureBlood } {
+        assert ml_dsa_accumulated<MlDsa65>()? == "8358a1843220194417cadbc2651295cd8fc65125b5a5c1a239a16dc8b57ca199"
+    }
+}
+
+test "ML-DSA-87 gives the keys and the signatures of CCTV" {
+    provide { noble_blood.core.PureBlood } {
+        assert ml_dsa_accumulated<MlDsa87>()? == "8c3ad714777622b8f21ce31bb35f71394f23bc0fcf3c78ace5d608990f3b061b"
+    }
+}
+
+fn ml_dsa_lengths<S: noble_blood.core.Keyed + noble_blood.core.Signer>() -> [u64; 4] {
+    [noble_blood.core.Keyed.secret_key_len<S>(), noble_blood.core.Signer.public_key_len<S>(), noble_blood.core.Signer.signature_len<S>(), noble_blood.core.Signer.randomness_len<S>()]
+}
+
+test "the lengths are the ones of Table 2 of FIPS 204, with the seed as the secret key" {
+    assert ml_dsa_lengths<MlDsa44>() == [32, 1312, 2420, 32]
+    assert ml_dsa_lengths<MlDsa65>() == [32, 1952, 3309, 32]
+    assert ml_dsa_lengths<MlDsa87>() == [32, 2592, 4627, 32]
+}
+
+test "a changed signature, message, or public key of ML-DSA is refused, and so is a wrong length" {
+    provide { noble_blood.core.PureBlood } {
+        let secret = [7u8; 32]
+        let key = noble_blood.core.SecretKey.from_mut<MlDsa44>(mut secret)?
+        defer key.wipe()
+        let public_key = noble_blood.core.public_key(key)
+        let signature = noble_blood.core.sign(key, "message")?
+        assert noble_blood.core.verify<MlDsa44>(public_key.view_of(), "message", signature.view_of())
+
+        for i in 0..signature.len() / 11 {
+            let at = 11 * i
+            signature[at] = signature[at] ^ (1 << (i % 8).to_u8())
+            if noble_blood.core.verify<MlDsa44>(public_key.view_of(), "message", signature.view_of()) { std.r#test.fail_msg("byte $at does not count") }
+            signature[at] = signature[at] ^ (1 << (i % 8).to_u8())
+        }
+        for i in 0..public_key.len() / 41 {
+            public_key[41 * i] = public_key[41 * i] ^ 128
+            assert !noble_blood.core.verify<MlDsa44>(public_key.view_of(), "message", signature.view_of())
+            public_key[41 * i] = public_key[41 * i] ^ 128
+        }
+        assert !noble_blood.core.verify<MlDsa44>(public_key.view_of(), "massage", signature.view_of())
+        assert !noble_blood.core.verify<MlDsa44>(public_key.view_of(), "", signature.view_of())
+
+        let whole = signature.view_of()
+        assert !noble_blood.core.verify<MlDsa44>(public_key.view_of(), "message", whole[0..2419])
+        assert !noble_blood.core.verify<MlDsa44>(public_key.view_of(), "message", [])
+        assert !noble_blood.core.verify<MlDsa65>(public_key.view_of(), "message", whole)
+        assert !noble_blood.core.verify<MlDsa44>(public_key.view_of()[0..1311], "message", whole)
+    }
+}
+
+test "ML-DSA-44 refuses the numbers of Wycheproof that are exactly at the limit" {
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in ml_dsa_44_wycheproof().split("\n") {
+            let v = line.split(",")
+            assert noble_blood.core.verify<MlDsa44>(std.text.from_hex(v[2])?.view_of(), std.text.from_hex(v[3])?.view_of(), std.text.from_hex(v[4])?.view_of()) == (v[1] == "valid")
+            count = count + 1
+        }
+        assert count == 3
+    }
+}
+
+/// A signature of 0xff everywhere, or with one kind of byte at its end, is malformed in every part.
+fn refuses_malformed<S: noble_blood.core.Keyed + noble_blood.core.Signer>() -> bool needs { noble_blood.core.Crypto } {
+    let public_key: Vec<u8> = Vec.filled(noble_blood.core.Signer.public_key_len<S>(), 0xffu8)
+    for byte in [0u8, 1, 127, 128, 255] {
+        for start in [0u8, 255] {
+            let signature: Vec<u8> = Vec.filled(noble_blood.core.Signer.signature_len<S>(), byte)
+            for i in 0..signature.len() - 100 { signature[i] = start }
+            if noble_blood.core.verify<S>(public_key.view_of(), "message", signature.view_of()) { return false }
+        }
+    }
+    true
+}
+
+test "bytes that no signer of ML-DSA makes are refused without a trap" {
+    provide { noble_blood.core.PureBlood } {
+        assert refuses_malformed<MlDsa44>()
+        assert refuses_malformed<MlDsa65>()
+        assert refuses_malformed<MlDsa87>()
+    }
+}
+
+/// Unpacks hints of ML-DSA-44, with `places` first and `ends` last.
+fn hints_of(places: [u8], ends: [u8; 4]) -> Option<Vec<[u32; 256]>> {
+    let bytes = [0u8; 84]
+    for i in 0..places.len() { bytes[i] = places[i] }
+    for i in 0u64..4 { bytes[80 + i] = ends[i] }
+    let hints = ml_dsa_vector(4)
+    if ml_dsa_unpack_hints(MlDsa44.params(), bytes, mut hints) { .Some(hints) } else { .None }
+}
+
+test "hints have one form, and every other one is refused" {
+    let .Some(hints) = hints_of([0, 5, 255, 3, 0], [3, 3, 4, 5]) else { assert false; return }
+    let set: Vec<u64> = []
+    for i in 0u64..4 {
+        for j in 0u64..256 { if hints[i][j] == 1 { set.push(256 * i + j) } }
+    }
+    assert set == [0, 5, 255, 515, 768]
+    let again = [9u8; 84]
+    ml_dsa_pack_hints(MlDsa44.params(), hints, mut again)
+    assert again[0..6] == [0, 5, 255, 3, 0, 0] && again[79..84] == [0, 3, 3, 4, 5]
+
+    assert hints_of([], [0, 0, 0, 0]).is_some()
+    // A wrong order, a place that comes twice, and the same in a later polynomial.
+    assert hints_of([5, 0, 255], [3, 3, 3, 3]).is_none()
+    assert hints_of([5, 5, 255], [3, 3, 3, 3]).is_none()
+    assert hints_of([1, 9, 8], [1, 1, 1, 3]).is_none()
+    // An end before the one of the polynomial before it, and a byte after the last place.
+    assert hints_of([1, 2, 3], [3, 2, 3, 3]).is_none()
+    assert hints_of([1, 2, 3, 4], [3, 3, 3, 3]).is_none()
+
+    // Exactly 80 hints fit.
+    let all = [0u8; 80]
+    for i in 0u64..80 { all[i] = i.to_u8() }
+    assert hints_of(all, [80, 80, 80, 80]).is_some()
+    assert hints_of(all, [80, 80, 80, 81]).is_none()
+    assert hints_of(all, [80, 80, 80, 255]).is_none()
+    assert ml_dsa_above(80, 80) == 0 && ml_dsa_above(81, 80) == 1
+}
+
+test "the extra randomness of ML-DSA changes the signature, and zeros in its place give the plain one" {
+    provide { noble_blood.core.PureBlood } {
+        let secret = [1u8; 32]
+        let key = noble_blood.core.SecretKey.from_mut<MlDsa44>(mut secret)?
+        defer key.wipe()
+        let plain = noble_blood.core.sign(key, "message")?
+        assert plain == noble_blood.core.sign(key, "message")?
+        assert plain == noble_blood.core.sign_with_randomness(key, "message", [0u8; 32])?
+
+        let hedged = noble_blood.core.sign_with_randomness(key, "message", [1u8; 32])?
+        assert plain != hedged
+        assert noble_blood.core.verify<MlDsa44>(noble_blood.core.public_key(key).view_of(), "message", hedged.view_of())
+        let short = try noble_blood.core.sign_with_randomness(key, "message", [1u8; 31])
+        assert short.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
+    }
+}
+
+test "the high bits are the ones of FIPS 204 at each border" {
+    for p in [MlDsa44.params(), MlDsa65.params()] {
+        let step = 2 * p.gamma2
+        for i in 0..p.high_count {
+            // From `-gamma2 + 1` to `gamma2` around each multiple.
+            assert ml_dsa_high_bits(p, i * step) == i
+            assert ml_dsa_high_bits(p, i * step + p.gamma2) == i
+            assert ml_dsa_high_bits(p, i * step + p.gamma2 + 1) == (i + 1) % p.high_count
+        }
+        assert ml_dsa_high_bits(p, ML_DSA_Q - 1) == 0
+
+        assert ml_dsa_use_hint(p, 0, step) == 1
+        assert ml_dsa_use_hint(p, 1, step + 1) == 2
+        assert ml_dsa_use_hint(p, 1, step) == 0
+        assert ml_dsa_use_hint(p, 1, 0) == p.high_count - 1
+        assert ml_dsa_use_hint(p, 1, (p.high_count - 1) * step + 1) == 0
+    }
+}
+
+test "a number is too large from the bound on, on both sides of zero" {
+    for bound in [1u32, 78, 95232 - 78, 131072 - 78, 524288 - 196, ML_DSA_Q / 2] {
+        assert ml_dsa_exceeds(bound - 1, bound) == 0
+        assert ml_dsa_exceeds(bound, bound) == 1
+        assert ml_dsa_exceeds((ML_DSA_Q - (bound - 1)) % ML_DSA_Q, bound) == 0
+        assert ml_dsa_exceeds(ML_DSA_Q - bound, bound) == 1
+    }
+}
+
+/// 1 divided by 2^32 is 8265825 modulo q.
+test "the arithmetic modulo q is right at its ends" {
+    let last = ML_DSA_Q - 1
+    assert ml_dsa_add(last, last) == ML_DSA_Q - 2
+    assert ml_dsa_add(last, 1) == 0
+    assert ml_dsa_sub(0, last) == 1
+    assert ml_dsa_sub(0, 0) == 0
+    assert ml_dsa_mul(1, 1) == 8265825
+    assert ml_dsa_mul(last, last) == 8265825
+    assert ml_dsa_mul(last, 1) == ML_DSA_Q - 8265825
+    assert ml_dsa_mul(0, last) == 0
+}
+
+test "small secret numbers come from every half byte that FIPS 204 allows" {
+    for half in 0u32..16 {
+        assert ml_dsa_is_small(2, half) == if half < 15 { 1 } else { 0 }
+        assert ml_dsa_is_small(4, half) == if half < 9 { 1 } else { 0 }
+        if half < 15 { assert ml_dsa_small(2, half) == (ML_DSA_Q + 2 - half % 5) % ML_DSA_Q }
+        if half < 9 { assert ml_dsa_small(4, half) == (ML_DSA_Q + 4 - half) % ML_DSA_Q }
+    }
+}

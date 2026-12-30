@@ -60,13 +60,16 @@ This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBloo
 | X25519, ECDH over P-256 and secp256k1 | All | |
 | ML-KEM-512, ML-KEM-768, ML-KEM-1024 | All | |
 | X-Wing | ML-KEM-768, X25519, and the hashes in it | The steps that put them together |
+| ML-DSA-44, ML-DSA-65, ML-DSA-87 | Public key, `verify` | `sign`, because AWS-LC signs only with its own random bytes |
 | SLH-DSA, with the hashes in it | | All |
 
 These parts are pure Blood with both: the check of a new [secret key](interfaces.md#secret-keys), the wipes, and the functions that change the [form of a public key](curves.md#the-forms-of-a-public-key). So are the functions `pure_hash` and `pure_hmac`, as their names say.
 
-### Why ECDSA signs in pure Blood
+### Why ECDSA and ML-DSA sign in pure Blood
 
 A signature of `sign` is the same each time, because its nonce comes from the secret key and the message, as RFC 6979 says. AWS-LC draws a random nonce. It has one function that takes a nonce, and its own documentation says that it is for tests only and may leak the secret key. So the signer stays ours, with its [check of each new signature](curves.md#ecdsa-over-secp256k1).
+
+ML-DSA is the same case. FIPS 204 allows a signature without random bytes, but every documented function of AWS-LC draws 32 of them. The library also has a function that takes these bytes, without a header, so nothing promises how it behaves. We do not call it. Our signer makes [each signature twice](post-quantum.md#when-the-computer-makes-an-error).
 
 ## Where AWS-LC runs
 

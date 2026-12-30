@@ -11,6 +11,7 @@ pub enum Algorithm {
     Ed25519, P256Ecdsa, P256EcdsaDigest, Secp256k1Ecdsa, Secp256k1EcdsaDigest,
     X25519, P256Ecdh, Secp256k1Ecdh,
     MlKem512, MlKem768, MlKem1024, XWing,
+    MlDsa44, MlDsa65, MlDsa87,
 }
 
 /// What an implementation is asked to do with an algorithm.

@@ -46,3 +46,7 @@ AWS-LC 5.19.0 has no public function for Schnorr, for public key recovery, for X
 - **To multiply the point with AWS-LC and do the rest ourselves.** The numbers that give the key away would still be in our code.
 
 The verification of ECDSA and the public keys run with AWS-LC.
+
+**ML-DSA signs in our code too,** for the same reason. `sign` promises the same bytes each time, and every function of AWS-LC with a header draws 32 random bytes inside. The archive has `ml_dsa_44_sign_internal`, and the same for the other two sets, which take these bytes. They have no header, so we do not call them, as for SLH-DSA.
+
+AWS-LC has the rest in its public headers: the key pair from the seed, the public key, and the verification with an empty context. So these run with AWS-LC.

@@ -207,3 +207,106 @@ pub fn slh_dsa_values(name: str, key: [u8], randomness: [u8], message: [u8]) -> 
 }
 
 priv fn add_bytes(mut all: Vec<u8>, bytes: [u8]) { for byte in bytes { all.push(byte) } }
+
+/// The secrets of one signature of ML-DSA with this set, and the signature last. The small numbers of the secret vectors are not
+/// here, for the reason above, but the random bytes that they come from are, and their transforms.
+pub fn ml_dsa_values(name: str, seed: [u8], randomness: [u8], message: [u8]) -> Vec<(str, Vec<u8>)> {
+    let p = match name { "ML-DSA-44" => MlDsa44.params(), "ML-DSA-65" => MlDsa65.params(), "ML-DSA-87" => MlDsa87.params(), _ => { assert false; MlDsa87.params() } }
+    let all: Vec<(str, Vec<u8>)> = []
+    let public_key: Vec<u8> = Vec.filled(ml_dsa_public_key_len(p), 0u8)
+    let key = ml_dsa_expand_key(p, seed, mut public_key.view_of_mut())
+    let input: Vec<u8> = seed.to_vec()
+    for number in [p.k.to_u8(), p.l.to_u8()] { input.push(number) }
+    let seeds = std.crypto.shake256(input.view_of(), 128)
+    all.push(("seed of the secret vectors", seeds.view_of()[32..96].to_vec()))
+    all.push(("K of ML-DSA", seeds.view_of()[96..128].to_vec()))
+    for i in 0..p.l + p.k {
+        let stream: Vec<u8> = seeds.view_of()[32..96].to_vec()
+        for number in [i.to_u8(), 0u8] { stream.push(number) }
+        all.push(("random bytes of the secret vectors", std.crypto.shake256(stream.view_of(), 272)))
+    }
+    for i in 0..p.l { add_numbers(mut all, "transform of s1", key.s1[i]) }
+    for i in 0..p.k { add_numbers(mut all, "transform of s2", key.s2[i]) }
+
+    let digest = ml_dsa_digest(public_key.view_of(), message)
+    let mask_input: Vec<u8> = key.mask_seed.to_vec()
+    if randomness.len() == 0 { for _ in 0u64..32 { mask_input.push(0) } }
+    for byte in randomness { mask_input.push(byte) }
+    for byte in digest { mask_input.push(byte) }
+    let mask_seed = std.crypto.shake256(mask_input.view_of(), 64)
+    all.push(("seed of the mask", mask_seed.clone()))
+
+    let signature: Vec<u8> = Vec.filled(ml_dsa_signature_len(p), 0u8)
+    let attempt = 0u64
+    loop {
+        let accepted = ml_dsa_try_sign(p, key, digest, mask_seed.view_of(), attempt, mut signature.view_of_mut())
+        add_attempt(mut all, p, key, digest, mask_seed.view_of(), attempt, accepted)
+        if accepted { break }
+        attempt = attempt + 1
+    }
+    all.push(("signature", signature))
+    all
+}
+
+/// The secrets of one pass of the loop. What a signature shows of an accepted one is public.
+priv fn add_attempt(mut all: Vec<(str, Vec<u8>)>, p: MlDsaParams, key: MlDsaKey, digest: [u8], mask_seed: [u8], attempt: u64, accepted: bool) {
+    let transforms = ml_dsa_vector(p.l)
+    let y = ml_dsa_vector(p.l)
+    for i in 0..p.l {
+        let input: Vec<u8> = mask_seed.to_vec()
+        for number in [(attempt * p.l + i).to_u8(), 0u8] { input.push(number) }
+        all.push(("random bytes of y", std.crypto.shake256(input.view_of(), 32 * p.z_bits)))
+        ml_dsa_sample_mask(p, mask_seed, attempt * p.l + i, mut y[i])
+        add_numbers(mut all, "y", y[i])
+        transforms[i] = y[i]
+        ml_dsa_ntt(mut transforms[i])
+        add_numbers(mut all, "transform of y", transforms[i])
+    }
+    let w = ml_dsa_vector(p.k)
+    for i in 0..p.k {
+        ml_dsa_row_product(p, key.matrix, i, transforms, mut w[i])
+        add_numbers(mut all, "w", w[i])
+    }
+
+    let seed = [0u8; 64]
+    ml_dsa_challenge_seed(p, digest, w, mut seed[0..p.challenge_len])
+    if !accepted { all.push(("challenge of a signature thrown away", seed[0..p.challenge_len].to_vec())) }
+    let challenge = [0u32; 256]
+    ml_dsa_sample_challenge(p.tau, seed[0..p.challenge_len], mut challenge)
+    ml_dsa_ntt(mut challenge)
+    let product = [0u32; 256]
+    for i in 0..p.l {
+        ml_dsa_product(challenge, key.s1[i], mut product)
+        add_small_numbers(mut all, "c times s1", product)
+        for j in 0u64..256 { y[i][j] = ml_dsa_add(y[i][j], product[j]) }
+        if !accepted { add_numbers(mut all, "z of a signature thrown away", y[i]) }
+    }
+    for i in 0..p.k {
+        ml_dsa_product(challenge, key.s2[i], mut product)
+        add_small_numbers(mut all, "c times s2", product)
+        for j in 0u64..256 { w[i][j] = ml_dsa_sub(w[i][j], product[j]) }
+        if !accepted { add_numbers(mut all, "w minus c times s2 of a signature thrown away", w[i]) }
+    }
+}
+
+priv fn add_numbers(mut all: Vec<(str, Vec<u8>)>, name: str, f: [u32; 256]) {
+    let bytes: Vec<u8> = []
+    for number in f { add_number(mut bytes, number) }
+    all.push((name.clone(), bytes))
+}
+
+/// Only the pairs of two negative numbers, because pairs of small positive ones are everywhere in memory.
+priv fn add_small_numbers(mut all: Vec<(str, Vec<u8>)>, name: str, f: [u32; 256]) {
+    let bytes: Vec<u8> = []
+    for i in 0u64..128 {
+        if f[2 * i] > ML_DSA_Q / 2 && f[2 * i + 1] > ML_DSA_Q / 2 {
+            add_number(mut bytes, f[2 * i])
+            add_number(mut bytes, f[2 * i + 1])
+        }
+    }
+    all.push((name.clone(), bytes))
+}
+
+priv fn add_number(mut bytes: Vec<u8>, number: u32) {
+    for i in 0u32..4 { bytes.push(((number >> (8 * i)) & 255).to_u8()) }
+}

@@ -385,6 +385,8 @@ async function* acvpVectors() {
     }
   }
 
+  yield* acvpMlDsa(read);
+
   for (const { parameterSet: algorithm, tests } of await read("SLH-DSA-keyGen-FIPS205")) {
     for (const t of tests) {
       yield { algorithm, calls: [[`public_key ${algorithm} ${hex(withoutRoot(t.sk))}`, lower(t.pk)]] };
@@ -406,6 +408,47 @@ async function* acvpVectors() {
       }
     }
   }
+}
+
+// Our secret key of ML-DSA is the seed. The signing file of NIST has only the long form, so there we verify the signature.
+async function* acvpMlDsa(read) {
+  for (const { parameterSet: algorithm, tests } of await read("ML-DSA-keyGen-FIPS204")) {
+    for (const t of tests) {
+      yield { algorithm, calls: [[`public_key ${algorithm} ${hex(t.seed)}`, lower(t.pk)]] };
+    }
+  }
+  for (const part of ["sigGen", "sigVer"]) {
+    for (const g of await read(`ML-DSA-${part}-FIPS204`)) {
+      const algorithm = g.parameterSet;
+      for (const t of g.tests) {
+        if (g.signatureInterface === "internal") {
+          yield { algorithm, leftOut: "the inner function of FIPS 204, which signs other bytes than the message" };
+        } else if (g.preHash !== "pure" || t.context) {
+          yield { algorithm, leftOut: mlDsaContext };
+        } else {
+          yield verifyVector(algorithm, algorithm, t.pk, t.message, t.signature, part === "sigGen" || t.testPassed);
+        }
+      }
+    }
+  }
+}
+
+const mlDsaContext = "ML-DSA with a context or a hashed message";
+
+// A vector without a message has only `mu`, the digest of the message.
+function wycheproofMlDsa(algorithm, part, t) {
+  if (t.ctx) {
+    return { algorithm, leftOut: mlDsaContext };
+  }
+  if (t.msg === undefined) {
+    return { algorithm, leftOut: "a digest of the message in place of the message" };
+  }
+  if (part === "verify") {
+    return verifyVector(algorithm, algorithm, t.group.publicKey, t.msg, t.sig, t.result === "valid");
+  }
+  return t.result === "valid"
+    ? signVector(algorithm, algorithm, t.group.privateSeed, t.group.publicKey, t.msg, t.rnd, t.sig)
+    : { algorithm, calls: [[`sign ${algorithm} ${hex(t.group.privateSeed)} ${hex(t.msg)}`, wrongLength]] };
 }
 
 // Our secret key of SLH-DSA is the one of FIPS 205 without `PK.root`, its last quarter.
@@ -505,6 +548,18 @@ async function* wycheproofVectors() {
         : { algorithm, calls: [[`decapsulate ${algorithm} ${hex(t.seed)} ${hex(t.c)}`, wrongLength]] };
     }
     for (const _ of await read(`mlkem_${size}_semi_expanded_decaps`)) {
+      yield { algorithm, leftOut: expandedKey };
+    }
+  }
+
+  for (const size of ["44", "65", "87"]) {
+    const algorithm = `ML-DSA-${size}`;
+    for (const part of ["sign_seed", "verify"]) {
+      for (const t of await read(`mldsa_${size}_${part}`)) {
+        yield wycheproofMlDsa(algorithm, part, t);
+      }
+    }
+    for (const _ of await read(`mldsa_${size}_sign_noseed`)) {
       yield { algorithm, leftOut: expandedKey };
     }
   }

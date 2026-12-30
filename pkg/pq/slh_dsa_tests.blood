@@ -137,14 +137,14 @@ test "two signatures that differ in one bit leave zeros and are refused" {
         let first: Vec<u8> = Vec.filled(100, 5u8)
         let second: Vec<u8> = Vec.filled(100, 5u8)
         second[at] = 5 ^ 128
-        assert !slh_compare(mut first, mut second)
+        assert !compare_signatures(mut first, mut second)
         assert first == Vec.filled(100, 0u8)
         assert second == Vec.filled(100, 0u8)
     }
 
     let first: Vec<u8> = Vec.filled(100, 5u8)
     let second: Vec<u8> = Vec.filled(100, 5u8)
-    assert slh_compare(mut first, mut second)
+    assert compare_signatures(mut first, mut second)
     assert first == Vec.filled(100, 5u8)
     assert second == Vec.filled(100, 0u8)
 }

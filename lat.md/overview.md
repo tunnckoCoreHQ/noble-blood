@@ -19,7 +19,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. Key agreement: X25519, and ECDH over P-256 and secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
-| `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation with ML-KEM and X-Wing, and post-quantum signatures with SLH-DSA. |
+| `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation with ML-KEM and X-Wing, and post-quantum signatures with ML-DSA and SLH-DSA. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
 
@@ -123,15 +123,17 @@ It draws again only for `InvalidSecretKey`, at most 128 times. A source that giv
 
 ### The wipes
 
-The two functions in [[pkg/core/wipe.blood]] do every wipe of the library. `wipe` overwrites a secret that has a name, and `wipe_stack` the part of the stack that the function before it used.
+The functions in [[pkg/core/wipe.blood]] do every wipe of the library. `wipe` overwrites a secret that has a name, and `wipe_stack` the part of the stack that the function before it used.
 
 The second one is there because the compiler keeps values on the stack that have no name in the code. The native code wipes its buffers and leaves such values too. It overwrites 64 KB. The deepest call that we measured used 41 KB, in our ML-KEM in a build with `--dev`. In AWS-LC it is 32 KB, in ML-KEM-1024.
+
+Only the key generation of ML-DSA in AWS-LC needs more, 80 KB for ML-DSA-87, because it has its matrix on the stack. `wipe_deep_stack` runs after it and overwrites 128 KB. Every other call would pay for that size too, and a short HMAC spends most of its time in the wipe already.
 
 **Why not `std.mem.volatile_zero` alone.** LLVM 18, 19, and 20 drop the call of a function that only does such a write, on its own buffer or on a buffer on the stack of its caller. They take it for a function without an effect. This happens in each release build and with each LTO setting. Then the nonce of ECDSA stayed on the stack, which gives the key away. LLVM 21 and newer keep the call. The Clang of Ubuntu 24.04, which CI uses, is version 18.
 
 `wipe` calls `black_box` after the write. Blood makes an empty assembly instruction of it that LLVM may not drop, so LLVM keeps the call. The issue is [anomalyco/blood#7226](https://github.com/anomalyco/blood/issues/7226).
 
-Both are public, because each package calls them, and another implementation needs them too. A test cannot see that a function calls them, so [[development#The search of the memory]] looks at a running program.
+All are public, because each package calls them, and another implementation needs them too. A test cannot see that a function calls them, so [[development#The search of the memory]] looks at a running program.
 
 ### The errors
 
@@ -148,7 +150,7 @@ The package `noble_blood.awslc` runs the algorithms with AWS-LC v5.19.0. The fil
 - **The archive is the one of Blood,** from its package `crypto.awslc`, with a prefix on each name. So a program that uses both links one library. [[tools/awslc-archives.sh]] compares them.
 - **The C code is typed by the headers of AWS-LC.** Blood could call AWS-LC without it, but then no compiler would check the arguments.
 - **No state stays in C between two calls,** and nothing there draws random bytes.
-- **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages.
+- **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages. After the key generation of ML-DSA it is `wipe_deep_stack`.
 
 The page [[docs/guide/implementations.md]] has the table of what runs on what, and the first test in [[pkg/awslc/awslc_tests.blood]] is the same table.
 
@@ -161,9 +163,10 @@ AWS-LC takes some input that we refuse. Our rule wins, with a check in [[pkg/aws
 | Ed25519 | Takes a public key of small or mixed order, and one that is not canonical | A signature that AWS-LC accepts also has to pass `verify` of `std.crypto`, which is strict |
 | ECDSA over secp256k1 | Takes a high `s` | A comparison refuses it before the call |
 | ECDSA | Signs with a random nonce | Our signer stays, see [[0006-aws-lc-by-default#What stays ours, and why]] |
+| ML-DSA | Signs with its own random bytes | Our signer stays, for the same reason |
 | Points of SEC 1 | Takes forms with another first byte | The C code takes only `2` and `3` |
 
-The second `verify` of Ed25519 costs its time again. A check of the key alone would be enough, but `std.crypto` has none that is public, and our own would be new code. AWS-LC refuses the rest itself: a zero of X25519, a point beside the curve, and a public key of ML-KEM with a number that is too large.
+The second `verify` of Ed25519 costs its time again. A check of the key alone would be enough, but `std.crypto` has none that is public, and our own would be new code. AWS-LC refuses the rest itself: a zero of X25519, a point beside the curve, and a public key of ML-KEM with a number that is too large. For ML-DSA it refuses the same signatures as we do, also the ones with malformed hints.
 
 ### X-Wing from its parts
 
@@ -178,6 +181,8 @@ The steps are the ones of [[overview#The post-quantum algorithms#X-Wing]], a sec
 Most of them are places that AWS-LC itself marks as public, such as whether a key is in range and whether a point is the neutral one. The marks are not in the archive, because it is a normal build.
 
 One report is about a memory address, in the addition of two points of secp256k1. The compiler uses a register again whose value is always zero there. We read the machine code to find that out.
+
+For ML-DSA, the entries are about the draws of the public matrix and of the small secret numbers. AWS-LC marks both in its source, with the reason that we give in [[overview#The post-quantum algorithms#ML-DSA#What a signature may show about its loops]].
 
 The function `public_status` in [[pkg/awslc/public_status.blood]] is our own mark, for whether X25519 gave zero.
 
@@ -393,7 +398,7 @@ From `gcmtestvectors.zip` of NIST they hold a part, two vectors for each combina
 
 ## The post-quantum algorithms
 
-The package `noble_blood.pq` has ML-KEM, X-Wing, and SLH-DSA. The arithmetic of the first two is a copy of blood-pq, for the reasons in [[0004-a-copy-of-blood-pq]], and the code around it follows the same project. SLH-DSA is our own code.
+The package `noble_blood.pq` has ML-KEM, X-Wing, ML-DSA, and SLH-DSA. The arithmetic of the first two is a copy of blood-pq, for the reasons in [[0004-a-copy-of-blood-pq]], and the code around it follows the same project. ML-DSA and SLH-DSA are our own code.
 
 ### ML-KEM
 
@@ -406,6 +411,59 @@ So no key from outside can have parts that do not fit together, and the check of
 The code in [[pkg/pq/x_wing.blood]] follows draft 11. It refuses the public points of X25519 that give zero for every secret key. The draft has no such check, so its `Decapsulate` gives a secret there and ours an error. Go, noble-post-quantum, and blood-pq refuse them too.
 
 It calls `x25519` and not `x25519_shared` of `std.crypto`, because the second one branches on the result in native code. Our own check takes the way of the next section.
+
+### ML-DSA
+
+The code in [[pkg/pq/ml_dsa.blood]] follows FIPS 204 with its three parameter sets. The reasons against a copy are in [[0007-our-own-code-for-ml-dsa]]. Only the pure version with an empty context is there, as for SLH-DSA.
+
+The secret key is the seed of 32 bytes, as for ML-KEM, and each call expands it again. So no key from outside can have parts that do not fit together. A key that exists only in the long form of FIPS 204 cannot be used here.
+
+With AWS-LC, the public key and the verification run there, and the signer stays ours, see [[0006-aws-lc-by-default#What stays ours, and why]].
+
+#### The arithmetic of ML-DSA
+
+The file [[pkg/pq/ml_dsa_field.blood]] has the numbers modulo q, the transforms, the sampling, and the packing. Every number is from 0 to q - 1 after each step, so nobody has to follow how far a number can grow.
+
+- **No division.** The products use the reduction of Montgomery, and the high bits a multiplication with a rounded inverse. A comment beside each says why the result is exact.
+- **No table to copy.** The compiler computes the powers of 1753, so the code holds only the first two of them, and a test vector fails when one is wrong.
+- **One function to pack** and one to unpack, for every number of bits that the standard has.
+- **No check for an overflow** where the numbers are secret, for the reason in [[overview#The post-quantum algorithms#The checks for an overflow]].
+
+#### What a signature may show about its loops
+
+Signing repeats until a signature tells nothing about the key, and FIPS 204 allows that the time shows how often. Three answers pass through `declassify` for it, and each is only yes or no.
+
+- **Whether a signature is thrown away.** The four checks of the standard give this one answer together, so nobody learns which one failed. The next pass uses new numbers for the mask, so the pass that failed is never seen.
+- **Whether a byte of the challenge is too large.** `SampleInBall` then draws another one. This says nothing about the bytes that stay. AWS-LC makes the whole challenge public there. We do not, because one that is thrown away is never published. So our code looks at all places for each of its numbers.
+- **Whether a half byte is too large for a small secret number,** when the seed is expanded. This says nothing about the half bytes that stay.
+
+Two more values are public by themselves. `rho` is the start of the public key and makes the matrix. The hints are a part of the signature, and the signer writes their places only after it accepted the signature.
+
+Clang made a branch of two masks in `SampleInBall`, for the place and for the sign of each number. [[tools/ctgrind.sh]] found both, and `black_box` stops it. That costs 15 percent of the time of a signature.
+
+#### The signer makes each signature twice
+
+FIPS 204 names no check. We compute the whole signature two times from the seed and compare, as for SLH-DSA, because one wrong bit in memory can give the secret key away. When the two differ, `SigningFailed` is the error, and zeros replace both.
+
+Without extra randomness, the mask is the same for the same message. A wrong signature with this mask and another challenge, next to the correct one, gives the secret vector `s1` with one subtraction and one division.
+
+**A verification is not enough.** It does not see a wrong mask, and it does not check the low bits, so an error that skips this check can give a valid signature that tells something about the key.
+
+We flipped one bit in the memory or a register of a running signer for ML-DSA-44, at a random time:
+
+| Signer | Runs | Refused | Wrong signature given out | Of these, valid | Of these, the key follows from it |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One computation | 4,800 | 0 | 730 | 64 | 253 |
+| Two, as it is now | 6,000 | 987 | 0 | 0 | 0 |
+
+In the other runs the signature was right or the program ended. Four of the 253 were also valid, so a verification would have let them out.
+
+What the second computation does and does not do:
+
+- **It finds an error in any step of one of the two.** The second run expands the seed and hashes the message again, with its own copy of the parameter set.
+- **It costs twice the time.**
+- **It does not find a seed, a message, or extra randomness that was wrong from the start.** The signature then belongs to another key or message and has another mask, so it gives nothing away.
+- **It does not cover the same error in both,** such as one that stays in a constant of the program, and it does not cover the bytes after the comparison.
 
 ### SLH-DSA
 
@@ -458,7 +516,7 @@ Extra randomness makes such an attack harder but does not stop it, so the check 
 Two functions branch on a value that comes from the secret key or the randomness, and `tools/ctgrind/declassify.supp` allows both. For all other code, both stay secret until the public key, the ciphertext, or the signature leaves the library.
 
 - **`sample_ntt` in [[pkg/pq/taken.blood]]** draws the public matrix from `rho`, and throws numbers away that are too large. `rho` is the end of every public key. The function gets nothing but `rho` and two counters, so allowing all of it hides no other secret. The Valgrind of CI cannot name it where Clang inlines it, so a second entry allows it inside of `expand_matrix`, which gets only `rho` too.
-- **`declassify` in [[pkg/pq/declassify.blood]]** has three callers: whether X25519 gave zero, which the public point of the other side decides alone, [[overview#The post-quantum algorithms#SLH-DSA#The digest of the message becomes public|the digest of SLH-DSA]], and whether the two signatures of SLH-DSA are equal. The caller gets the last answer as an error.
+- **`declassify` in [[pkg/pq/declassify.blood]]** has these callers: whether X25519 gave zero, which the public point of the other side decides alone, [[overview#The post-quantum algorithms#SLH-DSA#The digest of the message becomes public|the digest of SLH-DSA]], [[overview#The post-quantum algorithms#ML-DSA#What a signature may show about its loops|the loops of ML-DSA]], and whether the two signatures of ML-DSA or SLH-DSA are equal. The caller gets the last answer as an error.
 
 Whether a ciphertext is forged is not on this list. It stays secret, because the caller does not learn it either.
 
@@ -470,13 +528,19 @@ They still had to go: they hide a real leak from Valgrind, and Clang removes oth
 
 ### The wipes of the post-quantum algorithms
 
-The copy wipes what has a name. The compiler leaves more on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call. The deepest call of ML-KEM used 41 KB, in a build with `--dev`, and 31 KB in a release. SLH-DSA used less than 24 KB with `--dev`.
+The copy wipes what has a name. The compiler leaves more on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call.
+
+The deepest call of ML-KEM used 41 KB, in a build with `--dev`, and 31 KB in a release. SLH-DSA and ML-DSA used less than 24 KB with `--dev`. The secret vectors of ML-DSA are on the heap, and each has a wipe.
 
 **A function with a secret makes no error.** It gives false, and its caller makes the error after the wipe. The type of the error has room for two numbers, and `InvalidPublicKey` uses none of them. The compiler fills that room with what a register holds, and in one build that was half of the one-time key of X25519. It then went to the caller inside of the error.
 
 Without the wipe of the stack, the message of an encapsulation was there, which gives the shared secret away. So were noise, `sigma`, and products of the secret vector.
 
 [[development#The search of the memory]] looks for the values that FIPS 203 names, also for a forged ciphertext. The layers inside of the transforms were searched once by hand.
+
+For ML-DSA it looks for the seeds, the transforms of the secret vectors, the mask, and what a signature that was thrown away would show. Without the wipes of the vectors, it finds the transforms of the secret vectors on the heap, and without the one of the stack the random bytes that they come from.
+
+It found nothing in AWS-LC with `wipe_stack` alone. A measurement of the depth showed that this wipe does not reach the end of the ML-DSA-87 key generation, so `wipe_deep_stack` is there for that.
 
 For SLH-DSA it looks for the secret leaves and the parts of the hash chains that the signature does not show. Without the wipes a secret leaf was on the stack. Either the wipes of the names or the one of the stack is enough today, and we keep both.
 
@@ -485,6 +549,12 @@ For SLH-DSA it looks for the secret leaves and the parts of the hash chains that
 The tests hold the vectors of Wycheproof with forged ciphertexts, one encapsulation of NIST for each size, a hash of Go over 100 keys, and the three vectors of the draft of X-Wing.
 
 An implementation that replaces this one has to pass everything that [[tools/vectors.sh]] runs for ML-KEM and X-Wing first, also the random input against noble-post-quantum. Two more checks passed once and are not in that script: the hash of Go over 10,000 keys, and Wycheproof's `x25519_test.json` as the second half of X-Wing.
+
+For ML-DSA they hold the hashes of [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/accumulated) over 100 keys and signatures of each set, and three vectors of Wycheproof at the limit of the numbers in a signature. These other checks passed once and are not in the script. An implementation that replaces this one has to pass them too:
+
+- The hashes of CCTV over 10,000 keys and signatures of each set, with both implementations.
+- The hash of CCTV over the rounding, the high and low bits, and the hints of all 8,380,417 numbers modulo q.
+- All 360 signatures and all 180 verifications of NIST against the inner functions. The files have few for an empty context, and the signing file has no seeds.
 
 For SLH-DSA they hold one signature of NIST for each fast set, as its SHA-256, and the public keys for the small ones. A test build signs too slowly with a small set, so only [[tools/vectors.sh]] does that.
 

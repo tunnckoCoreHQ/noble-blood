@@ -15,7 +15,7 @@ pub layer AwsLc = { Sys, Live }
 pub layer Live: noble_blood.core.Crypto needs { Sys } {
     fn runs(task: noble_blood.core.Task, algorithm: noble_blood.core.Algorithm) -> bool {
         match task {
-            // AWS-LC signs only with a random nonce, and ours is the one of RFC 6979.
+            // For ECDSA and ML-DSA, AWS-LC draws random bytes in each signature, and `sign` promises the same bytes each time.
             .Sign => algorithm == .Ed25519,
             // AWS-LC has no HMAC over Keccak-256.
             .Hmac => hash_number(algorithm) != 0 && algorithm != .Keccak256,
@@ -48,10 +48,15 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
             .Ed25519 => Sys.ed25519_public_key(secret_key, mut out),
             .X25519 => Sys.x25519_public_key(secret_key, mut out),
             .MlKem512 | .MlKem768 | .MlKem1024 => Sys.ml_kem_public_key(ml_kem_size(algorithm), secret_key, mut out),
+            .MlDsa44 | .MlDsa65 | .MlDsa87 => Sys.ml_dsa_public_key(ml_dsa_size(algorithm), secret_key, mut out),
             .XWing => x_wing_public_key(secret_key, mut out),
             _ => Sys.curve_public_key(curve_number(algorithm), secret_key, mut out),
         }
-        noble_blood.core.wipe_stack()
+        if ml_dsa_size(algorithm) != 0 {
+            noble_blood.core.wipe_deep_stack()
+        } else {
+            noble_blood.core.wipe_stack()
+        }
         assert status == DONE
     }
 
@@ -65,6 +70,11 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
     fn check_signature(algorithm: noble_blood.core.Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool {
         match algorithm {
             .Ed25519 => ed25519_verify(public_key, message, signature),
+            .MlDsa44 | .MlDsa65 | .MlDsa87 => {
+                let status = Sys.ml_dsa_verify(ml_dsa_size(algorithm), public_key, message, signature)
+                assert status != FAILED
+                status == DONE
+            },
             .P256EcdsaDigest | .Secp256k1EcdsaDigest => ecdsa_verify(algorithm, public_key, message, signature),
             _ => {
                 let digest = [0u8; 32]
@@ -160,6 +170,15 @@ priv fn ml_kem_size(algorithm: noble_blood.core.Algorithm) -> u32 {
         .MlKem512 => 512,
         .MlKem768 => 768,
         .MlKem1024 => 1024,
+        _ => 0,
+    }
+}
+
+priv fn ml_dsa_size(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .MlDsa44 => 44,
+        .MlDsa65 => 65,
+        .MlDsa87 => 87,
         _ => 0,
     }
 }

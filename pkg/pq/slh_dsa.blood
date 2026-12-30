@@ -117,20 +117,7 @@ priv fn slh_sign_twice<P: SlhSet>(key: [u8], message: [[u8]], randomness: [u8], 
     let again: Vec<u8> = Vec.filled(out.len(), 0u8)
     slh_sign(P.params(), key, message, randomness, mut out)
     slh_sign(P.params(), key, message, randomness, mut again.view_of_mut())
-    slh_compare(mut out, mut again)
-}
-
-/// False for two signatures that differ, and then it leaves zeros in both. A wrong signature can let others forge more of
-/// them, also when it is valid.
-priv fn slh_compare(mut out: [u8], mut again: [u8]) -> bool requires out.len == again.len {
-    defer noble_blood.core.wipe(mut again)
-    let difference = 0u8
-    for i in 0..out.len() { difference = difference | (out[i] ^ again[i]) }
-    if !declassify(std.crypto.ct_is_zero_u64(difference.to_u64())) {
-        noble_blood.core.wipe(mut out)
-        return false
-    }
-    true
+    compare_signatures(mut out, mut again)
 }
 
 /// Algorithm 19 of FIPS 205. The message is in parts.
@@ -182,15 +169,4 @@ priv fn slh_verify(p: SlhParams, public_key: [u8], message: [[u8]], signature: [
         start = end
     }
     node[0..p.n] == public_root
-}
-
-/// Makes the bytes public, one bit at a time through [[declassify]].
-priv fn declassify_bytes(mut bytes: [u8]) {
-    for i in 0..bytes.len() {
-        let public = 0u8
-        for bit in 0u8..8 {
-            if declassify(((bytes[i] >> bit) & 1).to_u64()) { public = public | (1 << bit) }
-        }
-        bytes[i] = public
-    }
 }

@@ -27,4 +27,7 @@ pub shareable extern service Sys {
     priv fn ml_kem_public_key(size: u32, seed: [u8], mut out: [u8]) -> i32 = "noble_blood_ml_kem_public_key"
     priv fn ml_kem_encapsulate(size: u32, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared: [u8]) -> i32 = "noble_blood_ml_kem_encapsulate"
     priv fn ml_kem_decapsulate(size: u32, seed: [u8], ciphertext: [u8], mut shared: [u8]) -> i32 = "noble_blood_ml_kem_decapsulate"
+
+    priv fn ml_dsa_public_key(size: u32, seed: [u8], mut out: [u8]) -> i32 = "noble_blood_ml_dsa_public_key"
+    priv fn ml_dsa_verify(size: u32, public_key: [u8], message: [u8], signature: [u8]) -> i32 = "noble_blood_ml_dsa_verify"
 }
