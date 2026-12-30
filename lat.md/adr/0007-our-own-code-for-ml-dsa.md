@@ -10,7 +10,7 @@ We went through its functions one by one. What a script could take as it is, is 
 
 - **The numbers of ML-DSA-65 are in its functions.** The lengths, the vectors, the packing, the small secret numbers, the high bits, and the hints are written for one set. The other two sets need each of them again, or changed by hand. Then the review of the outsider does not cover them.
 - **It keeps the long secret key.** Ours is the seed, so half of its packing would be unused.
-- **It branches on secrets.** The rejected signatures, their challenges, and the checks for an overflow have to change for [[tools/ctgrind.sh]]. It leaves the challenge of a rejected signature in memory.
+- **It branches on secrets.** The signatures that it throws away, their challenges, and the checks for an overflow have to change for [[tools/ctgrind.sh]]. It leaves the challenge of such a signature in memory.
 - **It is a draft.** Its commit can disappear, and nobody fixes a copy of it.
 
 Our code has one function for each step and takes the parameter set as an argument. It packs with one function for every number of bits.

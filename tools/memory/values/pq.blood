@@ -211,7 +211,7 @@ priv fn add_bytes(mut all: Vec<u8>, bytes: [u8]) { for byte in bytes { all.push(
 /// The secrets of one signature of ML-DSA with this set, and the signature last. The small numbers of the secret vectors are not
 /// here, for the reason above, but the random bytes that they come from are, and their transforms.
 pub fn ml_dsa_values(name: str, seed: [u8], randomness: [u8], message: [u8]) -> Vec<(str, Vec<u8>)> {
-    let p = match name { "ML-DSA-44" => MlDsa44.params(), "ML-DSA-65" => MlDsa65.params(), _ => MlDsa87.params() }
+    let p = match name { "ML-DSA-44" => MlDsa44.params(), "ML-DSA-65" => MlDsa65.params(), "ML-DSA-87" => MlDsa87.params(), _ => { assert false; MlDsa87.params() } }
     let all: Vec<(str, Vec<u8>)> = []
     let public_key: Vec<u8> = Vec.filled(ml_dsa_public_key_len(p), 0u8)
     let key = ml_dsa_expand_key(p, seed, mut public_key.view_of_mut())
@@ -270,7 +270,7 @@ priv fn add_attempt(mut all: Vec<(str, Vec<u8>)>, p: MlDsaParams, key: MlDsaKey,
 
     let seed = [0u8; 64]
     ml_dsa_challenge_seed(p, digest, w, mut seed[0..p.challenge_len])
-    if !accepted { all.push(("challenge of a refused signature", seed[0..p.challenge_len].to_vec())) }
+    if !accepted { all.push(("challenge of a signature thrown away", seed[0..p.challenge_len].to_vec())) }
     let challenge = [0u32; 256]
     ml_dsa_sample_challenge(p.tau, seed[0..p.challenge_len], mut challenge)
     ml_dsa_ntt(mut challenge)
@@ -279,13 +279,13 @@ priv fn add_attempt(mut all: Vec<(str, Vec<u8>)>, p: MlDsaParams, key: MlDsaKey,
         ml_dsa_product(challenge, key.s1[i], mut product)
         add_small_numbers(mut all, "c times s1", product)
         for j in 0u64..256 { y[i][j] = ml_dsa_add(y[i][j], product[j]) }
-        if !accepted { add_numbers(mut all, "z of a refused signature", y[i]) }
+        if !accepted { add_numbers(mut all, "z of a signature thrown away", y[i]) }
     }
     for i in 0..p.k {
         ml_dsa_product(challenge, key.s2[i], mut product)
         add_small_numbers(mut all, "c times s2", product)
         for j in 0u64..256 { w[i][j] = ml_dsa_sub(w[i][j], product[j]) }
-        if !accepted { add_numbers(mut all, "w minus c times s2 of a refused signature", w[i]) }
+        if !accepted { add_numbers(mut all, "w minus c times s2 of a signature thrown away", w[i]) }
     }
 }
 

@@ -152,7 +152,7 @@ It sees one build on one machine, at the moment after a call. A value in another
 - For HMAC, the state of the hash after the padded key is computed for SHA-256 only. The powers of the hash key of GCM are not computed.
 - The numbers inside of the native X25519 are not on the list, only the key, its scalar, and the shared secret.
 - The noise of ML-KEM and the layers of its transforms are not on the list, only the random bytes before and the result after.
-- For ML-DSA, the small secret numbers themselves are not on the list, only the random bytes before and the transforms after. Of their products with the challenge, it has the pairs of negative numbers.
+- For ML-DSA, the small secret numbers themselves are not on the list, only the random bytes before and the transforms after. Of their products with the challenge, it has the pairs of negative numbers. The vector `t0` is not there at all, because FIPS 204 does not need it to be secret: a few signatures give it away.
 - For SLH-DSA, it has only the start of the hash chains of the key pairs that do not sign.
 - A signature that fails its check is not covered, because no input makes one.
 

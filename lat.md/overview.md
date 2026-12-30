@@ -150,7 +150,7 @@ The package `noble_blood.awslc` runs the algorithms with AWS-LC v5.19.0. The fil
 - **The archive is the one of Blood,** from its package `crypto.awslc`, with a prefix on each name. So a program that uses both links one library. [[tools/awslc-archives.sh]] compares them.
 - **The C code is typed by the headers of AWS-LC.** Blood could call AWS-LC without it, but then no compiler would check the arguments.
 - **No state stays in C between two calls,** and nothing there draws random bytes.
-- **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages.
+- **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages. After the key generation of ML-DSA it is `wipe_deep_stack`.
 
 The page [[docs/guide/implementations.md]] has the table of what runs on what, and the first test in [[pkg/awslc/awslc_tests.blood]] is the same table.
 
@@ -425,7 +425,7 @@ With AWS-LC, the public key and the verification run there, and the signer stays
 The file [[pkg/pq/ml_dsa_field.blood]] has the numbers modulo q, the transforms, the sampling, and the packing. Every number is from 0 to q - 1 after each step, so nobody has to follow how far a number can grow.
 
 - **No division.** The products use the reduction of Montgomery, and the high bits a multiplication with a rounded inverse. A comment beside each says why the result is exact.
-- **No table to copy.** The compiler computes the powers of 1753 from the one number of the standard.
+- **No table to copy.** The compiler computes the powers of 1753, so the code holds only the first two of them, and a test vector fails when one is wrong.
 - **One function to pack** and one to unpack, for every number of bits that the standard has.
 - **No check for an overflow** where the numbers are secret, for the reason in [[overview#The post-quantum algorithms#The checks for an overflow]].
 
@@ -434,7 +434,7 @@ The file [[pkg/pq/ml_dsa_field.blood]] has the numbers modulo q, the transforms,
 Signing repeats until a signature tells nothing about the key, and FIPS 204 allows that the time shows how often. Three answers pass through `declassify` for it, and each is only yes or no.
 
 - **Whether a signature is thrown away.** The four checks of the standard give this one answer together, so nobody learns which one failed. The next pass uses new numbers for the mask, so the pass that failed is never seen.
-- **Whether a byte of the challenge is too large.** `SampleInBall` then draws another one. This says nothing about the bytes that stay. AWS-LC makes the whole challenge public there. We do not, because a rejected one is never published. So our code looks at all places for each of its numbers.
+- **Whether a byte of the challenge is too large.** `SampleInBall` then draws another one. This says nothing about the bytes that stay. AWS-LC makes the whole challenge public there. We do not, because one that is thrown away is never published. So our code looks at all places for each of its numbers.
 - **Whether a half byte is too large for a small secret number,** when the seed is expanded. This says nothing about the half bytes that stay.
 
 Two more values are public by themselves. `rho` is the start of the public key and makes the matrix. The hints are a part of the signature, and the signer writes their places only after it accepted the signature.
@@ -530,7 +530,7 @@ They still had to go: they hide a real leak from Valgrind, and Clang removes oth
 
 The copy wipes what has a name. The compiler leaves more on the stack, so [[overview#The core#The wipes|wipe_stack]] runs after each call.
 
-The deepest call of ML-KEM used 41 KB, in a build with `--dev`, and 31 KB in a release. SLH-DSA and ML-DSA used less than 24 KB with `--dev`. The vectors of ML-DSA are on the heap, and each has a wipe.
+The deepest call of ML-KEM used 41 KB, in a build with `--dev`, and 31 KB in a release. SLH-DSA and ML-DSA used less than 24 KB with `--dev`. The secret vectors of ML-DSA are on the heap, and each has a wipe.
 
 **A function with a secret makes no error.** It gives false, and its caller makes the error after the wipe. The type of the error has room for two numbers, and `InvalidPublicKey` uses none of them. The compiler fills that room with what a register holds, and in one build that was half of the one-time key of X25519. It then went to the caller inside of the error.
 
@@ -550,7 +550,7 @@ The tests hold the vectors of Wycheproof with forged ciphertexts, one encapsulat
 
 An implementation that replaces this one has to pass everything that [[tools/vectors.sh]] runs for ML-KEM and X-Wing first, also the random input against noble-post-quantum. Two more checks passed once and are not in that script: the hash of Go over 10,000 keys, and Wycheproof's `x25519_test.json` as the second half of X-Wing.
 
-For ML-DSA they hold the hashes of [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/accumulated) over 100 keys and signatures of each set, and three vectors of Wycheproof at the limit of the numbers in a signature. These checks passed once and are not in the script. An implementation that replaces this one has to pass them too:
+For ML-DSA they hold the hashes of [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/accumulated) over 100 keys and signatures of each set, and three vectors of Wycheproof at the limit of the numbers in a signature. These other checks passed once and are not in the script. An implementation that replaces this one has to pass them too:
 
 - The hashes of CCTV over 10,000 keys and signatures of each set, with both implementations.
 - The hash of CCTV over the rounding, the high and low bits, and the hints of all 8,380,417 numbers modulo q.

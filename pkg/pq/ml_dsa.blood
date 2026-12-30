@@ -148,6 +148,8 @@ priv const ML_DSA_T1_LEN: u64 = 320
 priv const ML_DSA_EMPTY_CONTEXT: [u8; 2] = [0u8; 2]
 
 priv fn ml_dsa_public_key_len(p: MlDsaParams) -> u64 { 32 + ML_DSA_T1_LEN * p.k }
+/// The largest number in the product of a challenge and a secret vector.
+priv fn ml_dsa_beta(p: MlDsaParams) -> u32 { p.tau.to_u32() * p.eta }
 priv fn ml_dsa_z_len(p: MlDsaParams) -> u64 { 32 * p.z_bits }
 priv fn ml_dsa_signature_len(p: MlDsaParams) -> u64 { p.challenge_len + ml_dsa_z_len(p) * p.l + p.omega + p.k }
 
@@ -311,22 +313,22 @@ priv fn ml_dsa_try_sign(p: MlDsaParams, key: MlDsaKey, digest: [u8], mask_seed: 
     defer ml_dsa_wipe_vector(mut w)
     for i in 0..p.k { ml_dsa_row_product(p, key.matrix, i, transforms, mut w[i]) }
 
-    let seed = [0u8; 64]
-    defer noble_blood.core.wipe(mut seed)
-    ml_dsa_challenge_seed(p, digest, w, mut seed[0..p.challenge_len])
+    let challenge_seed = [0u8; 64]
+    defer noble_blood.core.wipe(mut challenge_seed)
+    ml_dsa_challenge_seed(p, digest, w, mut challenge_seed[0..p.challenge_len])
     let challenge = [0u32; 256]
     defer noble_blood.core.wipe(mut challenge)
-    ml_dsa_sample_challenge(p.tau, seed[0..p.challenge_len], mut challenge)
+    ml_dsa_sample_challenge(p.tau, challenge_seed[0..p.challenge_len], mut challenge)
     ml_dsa_ntt(mut challenge)
 
-    let refused = 0u32
+    let thrown_away = 0u32
     let product = [0u32; 256]
     defer noble_blood.core.wipe(mut product)
     for i in 0..p.l {
         ml_dsa_product(challenge, key.s1[i], mut product)
         for j in 0u64..256 {
             z[i][j] = ml_dsa_add(z[i][j], product[j])
-            refused = refused | ml_dsa_exceeds(z[i][j], p.gamma1 - p.tau.to_u32() * p.eta)
+            thrown_away = thrown_away | ml_dsa_exceeds(z[i][j], p.gamma1 - ml_dsa_beta(p))
         }
     }
 
@@ -339,16 +341,16 @@ priv fn ml_dsa_try_sign(p: MlDsaParams, key: MlDsaKey, digest: [u8], mask_seed: 
         for j in 0u64..256 {
             let high = ml_dsa_high_bits(p, w[i][j])
             let low = ml_dsa_sub(w[i][j], high * (2 * p.gamma2))
-            refused = refused | ml_dsa_exceeds(low, p.gamma2 - p.tau.to_u32() * p.eta) | ml_dsa_exceeds(product[j], p.gamma2)
+            thrown_away = thrown_away | ml_dsa_exceeds(low, p.gamma2 - ml_dsa_beta(p)) | ml_dsa_exceeds(product[j], p.gamma2)
             w[i][j] = ml_dsa_differs(high, ml_dsa_high_bits(p, ml_dsa_add(w[i][j], product[j])))
             count = count + w[i][j]
         }
     }
-    refused = refused | ml_dsa_above(count, p.omega)
-    if declassify(refused.to_u64()) { return false }
+    thrown_away = thrown_away | ml_dsa_above(count, p.omega)
+    if declassify(thrown_away.to_u64()) { return false }
 
     // From here on, everything that goes into `out` is public.
-    copy_bytes(mut out[0..p.challenge_len], seed[0..p.challenge_len])
+    copy_bytes(mut out[0..p.challenge_len], challenge_seed[0..p.challenge_len])
     let start = p.challenge_len
     for i in 0..p.l {
         ml_dsa_flip(mut z[i], p.gamma1)
@@ -426,7 +428,7 @@ priv fn ml_dsa_verify(p: MlDsaParams, public_key: [u8], digest: [u8], signature:
         ml_dsa_unpack(signature[start..start + ml_dsa_z_len(p)], p.z_bits, mut z[i])
         ml_dsa_flip(mut z[i], p.gamma1)
         for number in z[i] {
-            if ml_dsa_exceeds(number, p.gamma1 - p.tau.to_u32() * p.eta) == 1 { return false }
+            if ml_dsa_exceeds(number, p.gamma1 - ml_dsa_beta(p)) == 1 { return false }
         }
         ml_dsa_ntt(mut z[i])
     }

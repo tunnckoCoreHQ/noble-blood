@@ -65,7 +65,8 @@ Your own implementation of an algorithm wipes with the functions of `noble_blood
 | Function | What it does |
 | --- | --- |
 | `wipe(mut values)` | Overwrites the values of a slice with zeros |
-| `wipe_stack()` | Overwrites the part of the stack that the function before it used. That function needs `@inline(never)`. |
+| `wipe_stack()` | Overwrites the part of the stack that the function before it used. That function needs `@inline(never)`. It reaches 64 KB deep. |
+| `wipe_deep_stack()` | The same for a function that uses more, up to 128 KB. |
 
 Making a key needs the trait `Keyed`, and using it needs another one, such as `Signer`, `Aead`, `KeyAgreement`, or `Kem`. So code that does both asks for `S: noble_blood.core.Keyed + noble_blood.core.Signer`. With two traits, Blood wants the name of the trait in a call of a method, such as `noble_blood.core.Keyed.secret_key_len<S>()` and not `S.secret_key_len()`.
 
