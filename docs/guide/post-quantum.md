@@ -132,7 +132,7 @@ These are the times in microseconds, on one core of an AMD Ryzen 5 5625U. With [
 | `MlDsa65` | 35 | 35 | 112 | 114 | 1200 |
 | `MlDsa87` | 53 | 54 | 169 | 172 | 1340 |
 
-The time to sign is an average over messages that [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/benchmark) picked for that. The signer tries until a signature tells nothing about the key, four to five times, and some messages need many more. That number of tries can show in the time, and FIPS 204 allows it.
+The time to sign is an average over messages that [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/benchmark) picked for that. The signer tries until a signature tells nothing about the key, four to five times, and some messages need many more. That number of tries can show in the time, and FIPS 204 allows it. It tells nothing about the secret key. But with `sign`, it can tell something about the message, so use `sign_with_randomness` when the message is confidential.
 
 ### SLH-DSA
 
