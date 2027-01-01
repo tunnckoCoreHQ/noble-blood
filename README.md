@@ -89,14 +89,14 @@ One core of an AMD Ryzen 5 5625U, a laptop processor. The noble libraries are Ja
 
 | | AWS-LC | Pure Blood | noble (JavaScript) |
 | --- | ---: | ---: | ---: |
-| AES-256-GCM, 1 MB | 4,710 MB/s | 4,079 MB/s | 127 MB/s |
-| SHA-256, 1 MB | 2,094 MB/s | 2,101 MB/s | 214 MB/s |
-| Ed25519, sign | 68,030/s | 57,226/s | 2,074/s |
-| Ed25519, verify | 15,462/s | 30,412/s | 923/s |
-| ECDSA over P-256, sign | 1,665/s | 1,678/s | 2,626/s |
-| ECDSA over P-256, sign_randomized | 69,460/s | 1,682/s | 2,577/s |
-| ML-KEM-768, encapsulate | 87,168/s | 11,316/s | 13,180/s |
-| ML-DSA-65, sign | 678/s | 680/s | 1,521/s |
+| AES-256-GCM, 1 MB | 4,716 MB/s | 4,024 MB/s | 123 MB/s |
+| SHA-256, 1 MB | 2,080 MB/s | 2,087 MB/s | 214 MB/s |
+| Ed25519, sign | 67,787/s | 56,339/s | 2,095/s |
+| Ed25519, verify | 15,365/s | 30,140/s | 928/s |
+| ECDSA over P-256, sign | 1,668/s | 1,674/s | 2,627/s |
+| ECDSA over P-256, sign_randomized | 68,107/s | 1,671/s | 2,590/s |
+| ML-KEM-768, encapsulate | 86,548/s | 9,496/s | 13,272/s |
+| ML-DSA-65, sign | 720/s | 717/s | 1,510/s |
 
 The page [Speed](docs/guide/speed.md) has all of them, how they are measured, and why some are slower. This command measures them on your machine:
 
