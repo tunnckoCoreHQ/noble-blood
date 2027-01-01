@@ -91,14 +91,21 @@ const implementations = [
   { name: "Pure Blood", text: "No C code. Also for WebAssembly.", line: "provide { noble_blood.core.PureBlood } {" },
 ];
 
-// The column for AWS-LC in `docs/guide/speed.md`, always rounded down.
-const numbers = [
-  { value: "4.7 GB/s", name: "AES-256-GCM", counted: "encryption" },
-  { value: "68,000/s", name: "ECDSA P-256", counted: "randomized signatures" },
-  { value: "67,000/s", name: "Ed25519", counted: "signatures" },
-  { value: "44,000/s", name: "X25519", counted: "key agreements" },
-  { value: "86,000/s", name: "ML-KEM-768", counted: "post-quantum key exchange" },
-  { value: "28,000/s", name: "ML-DSA-65", counted: "post-quantum verifications" },
+// From `docs/guide/speed.md`: the factor of AWS-LC against the noble libraries, and the number of AWS-LC.
+const calls = [
+  { factor: "41x", name: "X25519", exact: "44,067 key agreements/s" },
+  { factor: "38x", name: "AES-256-GCM", exact: "encrypts 4,716 MB a second" },
+  { factor: "32x", name: "Ed25519", exact: "67,787 signatures/s" },
+  { factor: "26x", name: "ECDSA P-256", exact: "68,107 randomized signatures/s" },
+  { factor: "6.5x", name: "ML-KEM-768", exact: "86,548 post-quantum key exchanges/s" },
+  { factor: "6.5x", name: "ML-DSA-65", exact: "28,689 post-quantum verifications/s" },
+];
+
+// The row for pure Blood in the table of the small program, on the same page.
+const program = [
+  { value: "305 KB", text: "for the whole program" },
+  { value: "2.1 MB", text: "of memory at its peak" },
+  { value: "0.86 ms", text: "from start to end" },
 ];
 
 // A stamp is a flat red shape behind sharp text, and the filter roughens its edges like ink. Each seed gives another edge.
@@ -243,12 +250,23 @@ const inks = [7, 19, 31, 43];
         alt=""
         loading="lazy"
       />
+      <h2>Faster than JavaScript</h2>
+      <p>Six calls against the noble libraries in JavaScript, on one core, measured with AWS-LC. <a href="/docs/guide/speed">All calls, also the slower ones</a></p>
       <ul>
-        {numbers.map(({ value, name, counted }) => (
-          <li><strong>{value}</strong> {name} <small>{counted}</small></li>
+        {calls.map(({ factor, name, exact }) => (
+          <li><strong>{factor}</strong> {name} <small>{exact}</small></li>
         ))}
       </ul>
-      <p>On one core. <a href="/docs/guide/speed">Measured with AWS-LC</a></p>
+    </section>
+
+    <section class="program">
+      <h2>A whole program in pure Blood</h2>
+      <p>It makes a key, signs a message, and verifies it with Ed25519. No C code. <a href="/docs/guide/speed#a-small-program">How it is measured</a></p>
+      <ul>
+        {program.map(({ value, text }) => (
+          <li><strong>{value}</strong> {text}</li>
+        ))}
+      </ul>
     </section>
   </div>
 </PageLayout>
@@ -770,7 +788,6 @@ const inks = [7, 19, 31, 43];
   /* The face of the helmet is above the numbers. */
   .speed {
     padding: min(27.5vw, 27.5rem) clamp(1.25rem, 4vw, 4rem) min(3.5vw, 3.5rem);
-    font-size: clamp(1rem, 1.25vw, 1.25rem);
   }
 
   .speed img {
@@ -786,11 +803,29 @@ const inks = [7, 19, 31, 43];
       linear-gradient(270deg, #0000, #000 var(--side));
   }
 
-  .speed ul {
+  .program {
+    padding-inline: clamp(1.25rem, 4vw, 4rem);
+    padding-bottom: clamp(3rem, 5.25vw, 5.25rem);
+  }
+
+  .speed :is(h2, p, ul) {
     position: relative;
+  }
+
+  .speed strong {
+    font-size: min(7.5vw, 7.5rem);
+  }
+
+  :is(.speed, .program) h2 {
+    text-wrap: balance;
+  }
+
+  :is(.speed, .program) ul {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: min(2.5vw, 2.5rem) min(3vw, 3rem);
+    gap: min(2.75vw, 2.75rem) min(3vw, 3rem);
+    margin-top: clamp(1.75rem, 2.75vw, 2.75rem);
+    font-size: clamp(1rem, 1.25vw, 1.25rem);
   }
 
   small {
@@ -803,22 +838,26 @@ const inks = [7, 19, 31, 43];
   strong {
     display: block;
     margin-bottom: 0.1em;
-    font-size: min(5.5vw, 5.5rem);
+    font-size: min(6vw, 6rem);
   }
 
-  .speed p {
-    position: relative;
-    margin-top: 2rem;
+  :is(.speed, .program) p {
+    max-width: 75rem;
+    margin-top: 1.25rem;
     color: #cdb5b0;
+    font-size: clamp(1.1rem, 1.375vw, 1.375rem);
+    line-height: 1.5;
+    text-wrap: pretty;
   }
 
-  .speed a {
+  :is(.speed, .program) a {
+    white-space: nowrap;
     color: #efe4e0;
     text-decoration: underline;
     text-underline-offset: 0.25em;
   }
 
-  .speed a:hover {
+  :is(.speed, .program) a:hover {
     color: var(--red-text);
   }
 
@@ -983,8 +1022,18 @@ const inks = [7, 19, 31, 43];
       gap: 1.25rem 1rem;
     }
 
-    strong {
-      font-size: 9.6vw;
+    .program ul {
+      gap: 1rem;
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+
+    .speed strong {
+      font-size: min(13vw, 5.5rem);
+    }
+
+    .program strong {
+      font-size: 7.2vw;
     }
 
     .speed img {
@@ -1035,11 +1084,21 @@ const inks = [7, 19, 31, 43];
     }
 
     .speed ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.75rem 1.25rem;
     }
 
-    .speed p {
+    :is(.speed, .program) ul {
+      font-size: 0.9rem;
+    }
+
+    :is(.speed, .program) strong {
+      font-size: 2.75rem;
+    }
+
+    :is(.speed, .program) p {
       margin-top: 1rem;
+      font-size: 1rem;
     }
 
     .text p {
