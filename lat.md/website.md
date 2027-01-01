@@ -51,8 +51,8 @@ An error is orange, because red is the color of a link. A new color needs a cont
 
 The page [[docs/guide/speed.md]] is plain Markdown, and its factors, such as "38x", are bold text. The plugin [[site/speed-tables.ts]] finds a table with a factor at build time, and `site/theme.css` colors it.
 
-- **The faster, the redder.** Each factor has a bar, and a full bar is 50x. From 20x on, the color is the full accent.
-- **A slower call is gray in a dashed frame,** without a bar. So the number and the frame say it without the color.
+- **The faster, the greener.** Each factor has a bar, and a full bar is 50x. The green is weakest at 1x, and full from 20x on. No other part of the site has it.
+- **A slower call is red in a dashed frame,** without a bar. So the number and the frame say it without the color.
 - **On a phone, a row is three columns under its name,** with each factor above its number. Nothing scrolls sideways at 360 pixels.
 
 Blume has no setting for a Markdown plugin. The file adds it as an Astro integration, and the build fails when Astro no longer takes it.
