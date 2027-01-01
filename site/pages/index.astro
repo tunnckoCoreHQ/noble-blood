@@ -573,10 +573,10 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
       linear-gradient(270deg, #0000 11.43%, #000 calc(11.43% + var(--side)));
   }
 
-  /* It is between the eyes, at a place in the picture and not in the window. */
+  /* It is on the nose of the helmet, at a place in the picture and not in the window. */
   .play {
     position: absolute;
-    top: calc(50% + 0.022 * var(--picture));
+    top: calc(50% + 0.168 * var(--picture));
     left: calc(50% + 0.0065 * var(--picture));
     display: grid;
     place-items: center;
@@ -992,8 +992,8 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
       width: auto;
       height: max(min(80svh, 120vw), 72vw);
       aspect-ratio: 2000 / 1429;
-      /* The eyes stay above the title. */
-      translate: -50% -25%;
+      /* The eyes and the play button stay above the title. */
+      translate: -50% -30%;
     }
 
     .helmet img {
@@ -1178,6 +1178,11 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
 
     .helmet img {
       mask-image: linear-gradient(90deg, #0000, #000 32%), linear-gradient(0deg, #0000, #000 14%);
+    }
+
+    /* Above the button "Get started", which is lower here. */
+    .play {
+      top: calc(50% + 0.13 * var(--picture));
     }
 
     .intro {

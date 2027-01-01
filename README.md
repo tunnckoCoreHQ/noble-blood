@@ -1,52 +1,141 @@
 # noble-blood
 
-A crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange.
+A crypto library for [Blood](https://blood-lang.org): hashes, curves, signatures, encryption, key derivation, and post-quantum key exchange.
 
-[![license](https://badgen.net/github/license/tunnckoCoreHQ/noble-blood)](LICENSE) [![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/noble-blood/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/noble-blood/commits/master)
+[![license](https://badgen.net/github/license/tunnckoCoreHQ/noble-blood)](LICENSE) [![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/noble-blood/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/noble-blood/commits/master) [![blood](https://badgen.net/badge/blood/0.0.30/red)](https://github.com/anomalyco/blood/releases/tag/v0.0.30)
 
 > [!WARNING]
-> **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.
+> **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography, this library, or its calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.
 
 **Thank you, [Depot CI](https://depot.dev/products/ci), for powering our builds and publishing.**
 
 [Site](https://noble-blood.wgw.lol) - [Docs](https://noble-blood.wgw.lol/docs) - [Glossary](docs/reference/glossary.md) - [Knowledge base](lat.md/lat.md)
 
-## What is there
+## Highlights
 
-Underneath runs [AWS-LC](docs/guide/implementations.md), the crypto library of Amazon Web Services, for all that it has, and pure Blood for the rest. Your program says so in one line, and another line switches everything but RSA to pure Blood:
+- **A key that you forget to wipe does not compile.** The compiler wants `wipe()` for every secret key, on every path.
+- **One line switches the engine.** `AwsLc` runs on [AWS-LC](https://github.com/aws/aws-lc), and `PureBlood` has no C code. Only RSA needs AWS-LC.
+- **Up to 41x faster than noble JS,** on one core. The [table](#speed) also has the calls that are slower.
+- **Post-quantum is in.** ML-KEM and X-Wing agree on a secret, and ML-DSA and SLH-DSA sign.
+- **One API for all algorithms.** Change the type, and `sign`, `encrypt`, and `hash` stay the same.
+- **Tested against others.** It passes more than 38,000 published [test vectors](#test-vectors), and agrees with the noble libraries on more than 167,000 random inputs.
+- **Checked for leaks.** CI looks for secrets in the timing of each change, and in the memory that a call leaves behind.
+- **Small.** A whole program in pure Blood that signs and verifies has [305 KB](docs/guide/speed.md#a-small-program).
+
+## Install
+
+You need Clang 16 or newer. Each package is one command. The [example](#example) below needs these three:
+
+```sh
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  --name=noble_blood.core \
+  --path=pkg/core
+
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  --name=noble_blood.pq \
+  --path=pkg/pq
+
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  --name=noble_blood.awslc \
+  --path=pkg/awslc --allow-ffi
+```
+
+The page [Install](docs/guide/install.md) has the other packages, and the nightly version.
+
+## Example
+
+It makes a post-quantum key, signs a message, and verifies the signature. Make a project with `blood new demo`, add the three packages in its folder, and put this into `main.blood`:
 
 ```rust
-pub fn main() {
+namespace demo
+
+fn sign_and_verify(message: [u8]) -> bool
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails { noble_blood.core.Error, std.os.Errno }
+{
+    let key = noble_blood.core.SecretKey.generate<
+        noble_blood.pq.MlDsa65
+    >({ n => std.sys.Random.bytes(n)? })?
+
+    // Without this line, it does not compile.
+    defer key.wipe()
+
+    let public = noble_blood.core.public_key(key)
+    let sig = noble_blood.core.sign(key, message)?
+
+    noble_blood.core.verify<
+        noble_blood.pq.MlDsa65
+    >(public.view_of(), message, sig.view_of())
+}
+
+pub fn main()
+    needs { std.sys.Stdio, std.sys.Random }
+    fails { noble_blood.core.Error, std.os.Errno }
+{
+    // Or noble_blood.core.PureBlood
     provide { noble_blood.awslc.AwsLc } {
-        // Everything in here runs with AWS-LC.
-        // The other line provides
-        // `noble_blood.core.PureBlood`.
+        let valid = sign_and_verify("hello")?
+        std.sys.Stdio.eprintln("valid: $valid")
     }
 }
 ```
 
-There are seven packages:
+Then `blood run` prints `valid: true`.
 
-- `noble_blood.core` has the interfaces for hashes, signatures, ciphers, key agreement, and key encapsulation, the secret key, and the errors that the other packages share.
-- `noble_blood.awslc` runs the algorithms of the other packages with AWS-LC.
-- `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
-- `noble_blood.curves` has signatures over elliptic curves: Ed25519, ECDSA over P-256 and P-384, and ECDSA with public key recovery and Schnorr over secp256k1. It also has key agreement: X25519, and ECDH over P-256 and secp256k1.
-- `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. It also has password hashes: Argon2id, scrypt, and PBKDF2.
-- `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: ML-DSA-44, ML-DSA-65, and ML-DSA-87, and SLH-DSA in its twelve parameter sets.
-- `noble_blood.rsa` has RSA signatures with PKCS#1 v1.5 and PSS, as in JWT. They run with AWS-LC only.
+## The switch
 
-These pages say how to use them:
+`main` picks what runs the algorithms, in one line. The rest of your code stays the same:
 
-- [Install](docs/guide/install.md): how to add noble-blood to a project
-- [AWS-LC or pure Blood](docs/guide/implementations.md): what runs on what, and how to pick
-- [Interfaces](docs/guide/interfaces.md): how to write code that works with any algorithm
-- [Ciphers](docs/guide/ciphers.md): how to encrypt, and how to pick a nonce
-- [Curves](docs/guide/curves.md): what the signatures accept and refuse, and how two sides agree on a secret
-- [Post-quantum](docs/guide/post-quantum.md): how to send a secret to a public key, and how to sign
-- [RSA](docs/guide/rsa.md): how to sign and verify as JWT does with RS256 and PS256, and which keys are refused
-- [Hashes](docs/guide/hashes.md): how to use the hashes, HMAC, and HKDF
-- [Passwords](docs/guide/passwords.md): how to hash and check passwords, and with which settings
-- [Speed](docs/guide/speed.md): the numbers for each algorithm, and where noble-blood is slower
+```rust
+provide { noble_blood.awslc.AwsLc } {
+```
+
+```rust
+provide { noble_blood.core.PureBlood } {
+```
+
+With pure Blood, you also remove the `Dep` for `noble_blood.awslc`. The page [AWS-LC or pure Blood](docs/guide/implementations.md) says what runs on what.
+
+## The packages
+
+| Package | What it has |
+| --- | --- |
+| `noble_blood.core` | The functions and types that all packages share, and the secret key |
+| `noble_blood.awslc` | AWS-LC for the algorithms of the other packages |
+| [`noble_blood.hashes`](docs/guide/hashes.md) | SHA-2, SHA-3, Keccak-256, HMAC, and HKDF, and [for passwords](docs/guide/passwords.md) Argon2id, scrypt, and PBKDF2 |
+| [`noble_blood.ciphers`](docs/guide/ciphers.md) | AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 |
+| [`noble_blood.curves`](docs/guide/curves.md) | Ed25519, X25519, ECDSA over P-256, P-384, and secp256k1 with public key recovery, ECDH over P-256 and secp256k1, and Schnorr |
+| [`noble_blood.pq`](docs/guide/post-quantum.md) | ML-KEM, X-Wing, ML-DSA, and SLH-DSA |
+| [`noble_blood.rsa`](docs/guide/rsa.md) | RSA signatures with PKCS#1 v1.5 and PSS, as in JWT, with AWS-LC only |
+
+The page [Interfaces](docs/guide/interfaces.md) shows how to write code that works with any algorithm.
+
+## Speed
+
+One core of an AMD Ryzen 5 5625U, a laptop processor. The name noble JS means the noble libraries of Paul Miller in the [table below](#test-vectors), written in JavaScript. They run in Node, and noble-blood is native code. The factor says how many times as fast as noble JS each call is: at 38x, noble-blood is 38 times as fast, and below 1x it is slower. Every factor is rounded down.
+
+| | AWS-LC | Speed | Pure Blood | Speed | noble JS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AES-256-GCM, 1 MB | **38x** | 4,716 MB/s | **32x** | 4,024 MB/s | 123 MB/s |
+| SHA-256, 1 MB | **9.7x** | 2,080 MB/s | **9.7x** | 2,087 MB/s | 214 MB/s |
+| Ed25519, sign | **32x** | 67,787/s | **26x** | 56,339/s | 2,095/s |
+| Ed25519, verify | **16x** | 15,365/s | **32x** | 30,140/s | 928/s |
+| ECDSA over P-256, sign | **0.6x** | 1,668/s | **0.6x** | 1,674/s | 2,627/s |
+| ECDSA over P-256, sign_randomized | **26x** | 68,107/s | **0.6x** | 1,671/s | 2,590/s |
+| ML-KEM-768, encapsulate | **6.5x** | 86,548/s | **0.7x** | 9,496/s | 13,272/s |
+| ML-DSA-65, sign | **0.4x** | 720/s | **0.4x** | 717/s | 1,510/s |
+
+The page [Speed](docs/guide/speed.md) has all of them, how they are measured, and why some are slower. This command measures them on your machine:
+
+```sh
+nix develop -c bash bench/run.sh
+```
 
 ## Test vectors
 
@@ -84,27 +173,6 @@ nix develop -c bash tools/vectors.sh
 ```
 
 CI also checks each change for timing leaks with Valgrind, and searches the memory for secrets that a call leaves behind. The page [Test vectors](docs/guide/vectors.md) says what is left out and why. Right results are no audit.
-
-## Speed
-
-One core of an AMD Ryzen 5 5625U, a laptop processor. The name noble JS means the noble libraries of Paul Miller in the [table above](#test-vectors), written in JavaScript. They run in Node, and noble-blood is native code. The factor says how many times as fast as noble JS each call is: at 38x, noble-blood is 38 times as fast, and below 1x it is slower. Every factor is rounded down.
-
-| | AWS-LC | Speed | Pure Blood | Speed | noble JS |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| AES-256-GCM, 1 MB | **38x** | 4,716 MB/s | **32x** | 4,024 MB/s | 123 MB/s |
-| SHA-256, 1 MB | **9.7x** | 2,080 MB/s | **9.7x** | 2,087 MB/s | 214 MB/s |
-| Ed25519, sign | **32x** | 67,787/s | **26x** | 56,339/s | 2,095/s |
-| Ed25519, verify | **16x** | 15,365/s | **32x** | 30,140/s | 928/s |
-| ECDSA over P-256, sign | **0.6x** | 1,668/s | **0.6x** | 1,674/s | 2,627/s |
-| ECDSA over P-256, sign_randomized | **26x** | 68,107/s | **0.6x** | 1,671/s | 2,590/s |
-| ML-KEM-768, encapsulate | **6.5x** | 86,548/s | **0.7x** | 9,496/s | 13,272/s |
-| ML-DSA-65, sign | **0.4x** | 720/s | **0.4x** | 717/s | 1,510/s |
-
-The page [Speed](docs/guide/speed.md) has all of them, how they are measured, and why some are slower. This command measures them on your machine:
-
-```sh
-nix develop -c bash bench/run.sh
-```
 
 ## Work on it
 

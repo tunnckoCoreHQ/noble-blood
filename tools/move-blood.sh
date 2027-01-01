@@ -3,7 +3,8 @@
 #
 #   tools/move-blood.sh next              prints the newest release, or nothing when the repo has it
 #   tools/move-blood.sh pin [version]     writes the version, the checksum, and the commit of a release
-#                                         (the newest one without an argument) into workspace.blood
+#                                         (the newest one without an argument) into workspace.blood,
+#                                         and the version into the badge of the README
 #   nix develop -c tools/move-blood.sh lock
 #                                         writes package.lock again. It needs the Blood that `pin` named,
 #                                         so it is a step of its own.
@@ -41,6 +42,8 @@ case "${1:-}" in
 
     old=$(pinned)
     sed -i -E "s|^( *// sha256: ).*|\1$sha256|; s|^( *// commit: ).*|\1$commit|; s|^( *toolchain: ).*|\1\"$version\"|" workspace.blood
+    sed -i -E "s#(/badge/blood/)[0-9.]+(/red\)\]\(https://github.com/anomalyco/blood/releases/tag/v)[0-9.]+#\1$version\2$version#" README.md
+    grep -qF "/badge/blood/$version/red)](https://github.com/anomalyco/blood/releases/tag/v$version)" README.md || { echo "The README has no badge with the version of Blood." >&2; exit 1; }
     echo "Blood $old -> $version"
     ;;
   lock)

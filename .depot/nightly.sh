@@ -27,7 +27,7 @@ publish() {
   changes=$(git log --format='- %s ([`%h`]('"$repo"'/commit/%H))' "${last:+$last..}$commit")
 
   cat > "$notes" << NOTES
-A crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange.
+A crypto library for [Blood](https://blood-lang.org): hashes, curves, signatures, encryption, key derivation, and post-quantum key exchange.
 
 > [!WARNING]
 > **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.

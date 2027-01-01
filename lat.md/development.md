@@ -17,7 +17,7 @@ The pages of `lat.md/` follow the lat.md format, and `pnpm lat` in `site` runs `
 
 The file [[workspace.blood]] is the only place that decides the version. The flake and the setup action of CI read the version and the checksum from it.
 
-The README and the install page link to that file and name no version, so a move changes no page.
+The README has the version in a badge, which [[tools/move-blood.sh]] writes together with the pin. The install page links to the file and names no version.
 
 ### The move to a new release
 
