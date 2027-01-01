@@ -1,10 +1,10 @@
 # The site
 
-The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume builds it from the folder `docs`, and Cloudflare serves the files as static assets. The site has no Worker code.
+The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume builds it from the folder `docs`, and Cloudflare serves the files as static assets. The only Worker code is for [[website#Brand#The film|the film]].
 
 The project is the folder `site`, with its own `package.json` and lockfile.
 
-- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, the line that switches between AWS-LC and pure Blood, and six numbers of [[docs/guide/speed.md]]. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
+- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, the line that switches between AWS-LC and pure Blood, six calls of [[docs/guide/speed.md]] with their factor against the noble libraries, and the small program from there. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
 - A code block in Blood is written as `rust`, because no highlighter knows Blood. The file `site/theme.css` shows the label "Blood" on it.
 - A code block never scrolls. The box fits 80 characters on a desktop, and [[tools/code-width.sh]] refuses a longer line in the README and in `docs`. On a phone a line wraps: [[site/code-wrap.ts]] marks where a long path can break, and a copy of the code does not change.
@@ -19,7 +19,7 @@ The brand is a knight's helmet in red light on black. The name in the logo and o
 - **The landing page is black** in the light theme too, with its header and footer. The docs follow the theme of the reader.
 - **The buttons and the marked line of code are stamps of ink,** like the highlights of [blood-lang.org](https://blood-lang.org): flat red, bold black text, and rough edges. An SVG filter roughens only the layer behind the text. Each stamp has its own seed, so no two have the same edge.
 - **On a phone, the pictures are behind the text.** Each picture fades to black where the text of its section starts, and a section fits in about one screen. The top fills the first screen. The browser can leave only 390 by 606 pixels for the page, so the heights are in `svh`.
-- **The code is in panels, and no line scrolls.** The example of ML-DSA-65 is there two times, with long lines for a wide screen and short ones for a narrow screen. Check that each of them compiles, and that it does not without the marked line.
+- **The code is in panels, and no line scrolls.** The example of ML-DSA-65 has lines of at most 48 characters, and the size of its font on a phone follows from that. So a longer line needs another size. Check that the example compiles, and that it does not without the marked line.
 - **The top has only the name, one paragraph, and the button,** on a phone and on a desktop. The note "Early and not audited. Not for production." is in the footer of every page, beside the one about the noble libraries.
 - **Nothing is see-through or blurred.** `site/theme.css` turns off the glass that Blume has in its header and its search.
 
@@ -37,6 +37,16 @@ The photos are from the Cleveland Museum of Art, under CC0. Their brightness pic
 | `steel` | [Close Helmet for the Field](https://clevelandart.org/art/1916.1946.a) |
 
 The file `site/public/social.jpg` is the image for social media of the landing page. Blume draws the ones of the docs, in the same colors and fonts.
+
+### The film
+
+A play button between the eyes of the helmet opens the film of noble-blood, with sound, over the whole window. Its place is a part of the picture, so it stays between the eyes at every width.
+
+- **Nothing of the film loads before the click.** The video has `preload="none"`, and its poster is a black picture inside the page.
+- **It is a `<dialog>`,** so Escape closes it, and the keyboard goes back to the play button. It also closes at the end of the film. A phone plays it in its own full screen.
+- **It is one H.264 file** in `site/public/film`, because every browser plays that. A static file on Cloudflare can have at most 25 MiB. Encode it from the master, which is not in the repo, and compare the smallest text and the red with it. `blood pkg add` fetches only the folder of a package, so the film costs the users of the library nothing.
+- **[[site/worker.ts]] gives parts of the file.** Cloudflare answers such a request with the whole static file, and Safari then plays nothing. [[site/cloudflare.config.ts]] sends only `/film/*` through this code. The size of the file is from [[site/vite.config.ts]], because the response of an asset does not have it.
+- **The music** is "Mechanolith" by Kevin MacLeod, under CC BY 4.0. The film names it at its end.
 
 ## Colors
 
@@ -61,6 +71,8 @@ Blume has no setting for a Markdown plugin. The file adds it as an Astro integra
 ## Build
 
 `pnpm build` writes the site to `site/dist`. The command `cf build` packs it for Cloudflare, and [[site/vite.config.ts]] hands it that folder. The file [[site/cloudflare.config.ts]] is the only config of the Worker.
+
+A local `pnpm exec vite preview` after `pnpm exec cf build` serves the output with the Worker, and `curl -H "Range: bytes=0-1"` for the film must then give the status 206.
 
 ## Deploys
 
