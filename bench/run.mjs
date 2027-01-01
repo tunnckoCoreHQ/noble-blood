@@ -9,6 +9,7 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { download, installNoble, nobleVersion } from "../tools/vectors/fetch.mjs";
+import { javaScript, smallTable, speedTables } from "./table.mjs";
 
 const [programs, output] = process.argv.slice(2);
 const core = process.env.BENCH_CORE ?? "4";
@@ -47,7 +48,7 @@ const nativeProgram = join(programs, "bench_calls");
 const runners = {
   "AWS-LC": (of) => [nativeProgram, "AWS-LC", ...of, warmUp.native, time],
   "pure Blood": (of) => [nativeProgram, "pure-Blood", ...of, warmUp.native, time],
-  "noble (JavaScript)": (of) => [process.execPath, calls, ...of, warmUp.node, time],
+  [javaScript]: (of) => [process.execPath, calls, ...of, warmUp.node, time],
 };
 const names = Object.keys(runners);
 
@@ -144,27 +145,9 @@ const processor = readFileSync("/proc/cpuinfo", "utf8").match(/model name\s*: (.
 const setup = { processor, core, rounds, otherCoresBusy: loads, node: process.version, noble: Object.fromEntries(["hashes", "curves", "ciphers", "post-quantum"].map((name) => [name, nobleVersion(name)])) };
 const measured = cases.map(([algorithm, what], i) => ({ algorithm, what, nanoseconds: Object.fromEntries(names.flatMap((name, j) => (runs(cases[i], name) ? [[name, summary(nanoseconds[i][j])]] : []))) }));
 
-const digits = (value) => (value >= 100 ? Math.round(value).toLocaleString("en-US") : value.toPrecision(3));
-const cell = ({ what }, times) => {
-  if (!times) {
-    return "none";
-  }
-  const { median: ns, spread: percent } = times;
-  const bytes = Number(what);
-  const value = bytes >= 64 ? `${digits((bytes / ns) * 1000)} MB/s` : `${digits(1e9 / ns)}/s`;
-  return `${value} ±${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`;
-};
 console.log(`${processor}, core ${core}, Node ${process.version}, the median of ${rounds} rounds, with the other cores ${median(loads).toFixed(0)}% busy\n`);
-console.log(`| Algorithm | Call | ${names.join(" | ")} |\n| --- | --- | ${names.map(() => "---:").join(" | ")} |`);
-for (const row of measured) {
-  const what = Number(row.what) ? `${Number(row.what).toLocaleString("en-US")} bytes` : row.what;
-  console.log(`| ${row.algorithm} | ${what} | ${names.map((name) => cell(row, row.nanoseconds[name])).join(" | ")} |`);
-}
-console.log("\n| Small program | Size | Start, work, and end | Peak memory |\n| --- | ---: | ---: | ---: |");
-for (const [name, { bytes, memoryKb, runMs }] of Object.entries(small)) {
-  console.log(`| ${name} | ${bytes.toLocaleString("en-US")} bytes | ${runMs.median.toFixed(2)} ms ±${runMs.spread.toFixed(1)}% | ${(memoryKb.median / 1024).toFixed(1)} MB |`);
-}
-console.log(`| \`true\`, which does nothing | | ${nothingMs.median.toFixed(2)} ms ±${nothingMs.spread.toFixed(1)}% | |`);
+console.log(speedTables(measured, rounds));
+console.log(`\n${smallTable(small, nothingMs, rounds)}`);
 if (output) {
   writeFileSync(output, `${JSON.stringify({ setup, measured, small, nothingMs }, null, 2)}\n`);
 }

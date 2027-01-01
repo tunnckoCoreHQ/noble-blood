@@ -1,5 +1,6 @@
 import { defineConfig } from "blume";
 import { cloudflare } from "blume/deploy";
+import { speedTables } from "./speed-tables.ts";
 import { codeThemes, colors, ogPalette } from "./theme.ts";
 
 const description = "Cryptography for the Blood language: hashes, ciphers, signatures, and post-quantum. No secret left in memory, enforced at compile time.";
@@ -34,6 +35,7 @@ export default defineConfig({
   markdown: {
     code: { theme: codeThemes },
   },
+  integrations: [speedTables],
   navigation: {
     actions: [{ href: "/", label: "Docs" }],
   },
