@@ -1,12 +1,12 @@
 ---
-description: Hashes, signatures, encryption, key derivation, and post-quantum key exchange for Blood
+description: Hashes, curves, signatures, encryption, key derivation, and post-quantum key exchange for Blood
 sidebar:
   label: Introduction
 ---
 
 # noble-blood
 
-noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange. You write against its types. Underneath runs [AWS-LC](guide/implementations.md), the crypto library of Amazon Web Services, for all that it has, and pure Blood for the rest. One line in your `main` can switch to pure Blood for everything but RSA.
+noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, curves, signatures, encryption, key derivation, and post-quantum key exchange. You write against its types. Underneath runs [AWS-LC](guide/implementations.md), the crypto library of Amazon Web Services, for all that it has, and pure Blood for the rest. One line in your `main` can switch to pure Blood for everything but RSA.
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.
 

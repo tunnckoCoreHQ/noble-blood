@@ -4,7 +4,7 @@ import { codeWrap } from "./code-wrap.ts";
 import { speedTables } from "./speed-tables.ts";
 import { codeThemes, colors, ogPalette } from "./theme.ts";
 
-const description = "Cryptography for the Blood language: hashes, ciphers, signatures, and post-quantum. No secret left in memory, enforced at compile time.";
+const description = "Cryptography for the Blood language: hashes, curves, signatures, encryption, key derivation, and post-quantum key exchange. No secret left in memory, enforced at compile time.";
 const warning =
   "Do not use it in production: Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.";
 
@@ -65,7 +65,7 @@ export default defineConfig({
     og: {
       logo: "/logo.svg",
       palette: ogPalette,
-      description: "Hashes, signatures, encryption, key derivation, and post-quantum key exchange for Blood. Not audited, and not for production.",
+      description: "Hashes, curves, signatures, encryption, key derivation, and post-quantum key exchange for Blood. Not audited, and not for production.",
     },
   },
   deployment: cloudflare({

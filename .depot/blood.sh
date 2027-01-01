@@ -10,7 +10,7 @@
 set -euo pipefail
 
 # What every move changes. `blood rewrite` can change more, and `take_rewrite` judges that.
-files=(package.lock workspace.blood)
+files=(package.lock workspace.blood README.md)
 body=$RUNNER_TEMP/body.md
 rewritten=$RUNNER_TEMP/rewritten.txt
 # The diff of a rewrite, in bytes, without the lines around a change.

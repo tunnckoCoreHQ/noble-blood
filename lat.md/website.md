@@ -40,7 +40,7 @@ The file `site/public/social.jpg` is the image for social media of the landing p
 
 ### The film
 
-A play button between the eyes of the helmet opens the film of noble-blood, with sound, over the whole window. Its place is a part of the picture, so it stays between the eyes at every width.
+A play button on the nose of the helmet, below the eyes, opens the film of noble-blood, with sound, over the whole window. Its place is a part of the picture, so it stays there at every width.
 
 - **Nothing of the film loads before the click.** The video has `preload="none"`, and its poster is a black picture inside the page.
 - **It is a `<dialog>`,** so Escape closes it, and the keyboard goes back to the play button. It also closes at the end of the film. A phone plays it in its own full screen.
