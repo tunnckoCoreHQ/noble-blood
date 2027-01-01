@@ -14,7 +14,7 @@ One command adds a package to your project. This one adds the [curves](curves.md
 
 ```sh
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.curves \
   --path=pkg/curves
 ```
@@ -25,32 +25,32 @@ These are the other packages:
 
 ```sh
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.core \
   --path=pkg/core
 
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.hashes \
   --path=pkg/hashes
 
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.ciphers \
   --path=pkg/ciphers
 
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.pq \
   --path=pkg/pq
 
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.rsa \
   --path=pkg/rsa
 
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.awslc \
   --path=pkg/awslc --allow-ffi
 ```
@@ -74,7 +74,7 @@ Dep {
     name: "noble_blood.core"
     source: .Git {
         url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
-        tag: "v0.5.0"
+        tag: "v0.5.1"
         path: "pkg/core"
     }
     caps: []
@@ -88,7 +88,7 @@ Dep {
     name: "noble_blood.curves"
     source: .Git {
         url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
-        tag: "v0.5.0"
+        tag: "v0.5.1"
         path: "pkg/curves"
     }
     caps: []
@@ -102,7 +102,7 @@ Dep {
     name: "noble_blood.awslc"
     source: .Git {
         url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
-        tag: "v0.5.0"
+        tag: "v0.5.1"
         path: "pkg/awslc"
     }
     caps: []
