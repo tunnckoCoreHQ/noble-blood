@@ -13,7 +13,7 @@ You need Clang 16 or newer, and the version of [Blood](https://blood-lang.org) t
 One command adds a package to your project. This one adds the [curves](curves.md):
 
 ```sh
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.curves --path=pkg/curves
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 --name=noble_blood.curves --path=pkg/curves
 ```
 
 Run it in the folder of your `package.blood`. It writes a `Dep` with the tag of the release into `deps`, and the exact commit into `package.lock`. It also prints each package that it locked, with its commit.
@@ -21,12 +21,12 @@ Run it in the folder of your `package.blood`. It writes a `Dep` with the tag of 
 These are the other packages:
 
 ```sh
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.core --path=pkg/core
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.hashes --path=pkg/hashes
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.ciphers --path=pkg/ciphers
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.pq --path=pkg/pq
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.rsa --path=pkg/rsa
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.awslc --path=pkg/awslc --allow-ffi
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 --name=noble_blood.core --path=pkg/core
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 --name=noble_blood.hashes --path=pkg/hashes
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 --name=noble_blood.ciphers --path=pkg/ciphers
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 --name=noble_blood.pq --path=pkg/pq
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 --name=noble_blood.rsa --path=pkg/rsa
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 --name=noble_blood.awslc --path=pkg/awslc --allow-ffi
 ```
 
 The package `noble_blood.awslc` runs the algorithms with [AWS-LC](implementations.md), the crypto library of Amazon Web Services. It has C code, and `--allow-ffi` allows that. Without it, the command changes nothing and says what is missing.
@@ -46,7 +46,7 @@ The command does the same as these two steps. First, write each package into `de
 ```rust
 Dep {
     name: "noble_blood.core"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.4.2", path: "pkg/core" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.5.0", path: "pkg/core" }
     caps: []
 }
 ```
@@ -56,7 +56,7 @@ A package with algorithms is another `Dep` beside it:
 ```rust
 Dep {
     name: "noble_blood.curves"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.4.2", path: "pkg/curves" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.5.0", path: "pkg/curves" }
     caps: []
 }
 ```
@@ -66,7 +66,7 @@ The `Dep` of `noble_blood.awslc` allows its C code:
 ```rust
 Dep {
     name: "noble_blood.awslc"
-    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.4.2", path: "pkg/awslc" }
+    source: .Git { url: "https://github.com/tunnckoCoreHQ/noble-blood.git", tag: "v0.5.0", path: "pkg/awslc" }
     caps: []
     allow_ffi: true
 }

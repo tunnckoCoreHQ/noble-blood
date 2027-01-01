@@ -1,6 +1,6 @@
 /// `noble_blood.core`: the types and the errors that every other package of noble-blood shares.
 Package {
     name: "noble_blood.core"
-    version: "0.4.2"
+    version: "0.5.0"
     caps: []
 }
