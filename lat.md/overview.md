@@ -474,6 +474,8 @@ The code in [[pkg/pq/slh_dsa.blood]] follows FIPS 205 with all twelve parameter 
 
 The type is `SlhDsa<P>`, where `P` names the set. So one implementation of `Signer` serves all of them. Twelve types like the ones of ML-KEM would repeat it twelve times, because Blood has no name for a type with its parameter filled in.
 
+The trait `SlhSet` lists the sets. It is public, because Blood hides an `impl` from other packages when one of its bounds is private, and then nobody could use `SlhDsa`. It is `@sealed`, so no other package can add a set with its own numbers.
+
 Only the pure version with an empty context is there. `Signer` has no place for a context, and an own function for it would be a second way to sign. The version that signs a digest needs a type for each hash.
 
 The secret key has no `PK.root`. The reason is in [[0005-the-secret-key-of-slh-dsa]].

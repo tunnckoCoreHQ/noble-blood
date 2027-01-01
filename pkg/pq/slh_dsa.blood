@@ -12,7 +12,8 @@ namespace noble_blood.pq
 pub struct SlhDsa<P> {}
 
 /// The parameter sets. The number is the strength in bits, `s` has small signatures, and `f` signs fast.
-priv trait SlhSet { fn params() -> SlhParams; }
+@sealed
+pub trait SlhSet { fn params() -> SlhParams; }
 
 /// SLH-DSA-SHA2-128s. The public key has 32 bytes, and the signature 7856.
 @derive(Copy)
