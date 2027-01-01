@@ -1,10 +1,10 @@
 ---
-import CodeBlock from "blume/components/content/CodeBlock.astro";
 import PageLayout from "blume/components/layout/PageLayout.astro";
 import data from "blume:data";
 import manifest from "../../pkg/core/package.blood?raw";
 
 const { config } = data;
+const title = "Noble Blood: cryptography for the Blood language";
 
 // A release writes the version into the packages, the README, and the guide only, so this page reads it.
 const version = manifest.match(/^ *version: "(.+)"/m)?.[1];
@@ -12,97 +12,38 @@ if (!version) {
   throw new Error("pkg/core/package.blood has no version.");
 }
 
-const dependency = `Dep {
-    name: "noble_blood.hashes"
-    source: .Git {
-        url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
-        tag: "v${version}"
-        path: "pkg/hashes"
-    }
-    caps: []
-}
-Dep {
-    name: "noble_blood.awslc"
-    source: .Git {
-        url: "https://github.com/tunnckoCoreHQ/noble-blood.git"
-        tag: "v${version}"
-        path: "pkg/awslc"
-    }
-    caps: []
-    allow_ffi: true
-}`;
+const navigation = {
+  ...data.navigation,
+  actions: [
+    { href: "/docs", label: "Docs" },
+    { href: "/docs/guide/implementations", label: "Algorithms" },
+    { href: "/docs/guide/speed", label: "Benchmarks" },
+    { href: "https://github.com/tunnckoCoreHQ/noble-blood", label: "GitHub" },
+  ],
+};
 
-const example = `pub fn code_for(key: [u8], message: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } {
-    noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(key, message)
-}
-
-pub fn main() needs { std.sys.Stdio } {
-    provide { noble_blood.awslc.AwsLc } {
-        std.sys.Stdio.eprintln(std.text.to_hex(code_for("key", "message")))
-    }
-}`;
-
+const source = `github:tunnckoCoreHQ/noble-blood@v${version}`;
 const packages = [
-  {
-    name: "noble_blood.hashes",
-    href: "/docs/guide/hashes",
-    text: "Hash data, authenticate a message, and derive keys from a secret.",
-    items: ["SHA-256", "SHA-384", "SHA-512", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512", "Keccak-256", "HMAC", "HKDF"],
-  },
-  {
-    name: "noble_blood.curves",
-    href: "/docs/guide/curves",
-    text: "Sign, verify with strict rules for odd signatures and keys, and agree on a secret with another side.",
-    items: ["Ed25519", "ECDSA over P-256", "ECDSA over secp256k1", "Public key recovery", "Schnorr over secp256k1", "X25519", "ECDH over P-256", "ECDH over secp256k1"],
-  },
-  {
-    name: "noble_blood.ciphers",
-    href: "/docs/guide/ciphers",
-    text: "Encrypt a message, and refuse one that somebody changed.",
-    items: ["XChaCha20-Poly1305", "ChaCha20-Poly1305", "AES-256-GCM", "AES-128-GCM"],
-  },
-  {
-    name: "noble_blood.pq",
-    href: "/docs/guide/post-quantum",
-    text: "Agree on a shared secret, and sign, with algorithms made to hold against quantum computers.",
-    items: ["X-Wing", "ML-KEM-1024", "ML-KEM-768", "ML-KEM-512", "ML-DSA-87", "ML-DSA-65", "ML-DSA-44", "SLH-DSA with SHA-2", "SLH-DSA with SHAKE"],
-  },
-  {
-    name: "noble_blood.awslc",
-    href: "/docs/guide/implementations",
-    text: "Run the algorithms of the other packages with AWS-LC. What it does not have stays in pure Blood.",
-    items: ["AwsLc"],
-  },
-  {
-    name: "noble_blood.core",
-    href: "/docs/guide/interfaces",
-    text: "The types that the other packages share. Code that forgets to wipe a secret key does not compile.",
-    items: ["Hash", "Signer", "Aead", "KeyAgreement", "Kem", "Keyed", "SecretKey", "SharedSecret", "Crypto", "PureBlood", "Error"],
-  },
+  { name: "curves", label: "Curves" },
+  { name: "hashes", label: "Hashes" },
+  { name: "ciphers", label: "Ciphers" },
+  { name: "pq", label: "Post-quantum" },
+  { name: "core", label: "Core" },
+  { name: "awslc", label: "AWS-LC", flags: ["--allow-ffi"] },
+].map(({ name, label, flags = [] }) => ({ name, label, options: [`--name=noble_blood.${name}`, `--path=pkg/${name}`, ...flags] }));
+
+const api = [
+  { name: "Hashes", items: "SHA-2, SHA-3, Keccak-256, HMAC, HKDF" },
+  { name: "Ciphers", items: "AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305" },
+  { name: "Curves", items: "Ed25519, X25519, P-256, secp256k1, Schnorr" },
+  { name: "Post-quantum", items: "ML-KEM, X-Wing, ML-DSA, SLH-DSA" },
+  { name: "Runs on", items: "AWS-LC or pure Blood. One line picks." },
 ];
 
-// The crown of the logo with more bars. Each bar ends on this outline, which has a point at every even step.
-const outline = [70, 215, 45, 200, 0, 200, 45, 215, 70];
-const barCount = 57;
-const barWidth = 14;
-const pitch = (1200 - barWidth) / (barCount - 1);
-const step = (1200 - barWidth) / (outline.length - 1);
-
-function outlineAt(x: number) {
-  const position = (x - barWidth / 2) / step;
-  const index = Math.min(Math.max(Math.floor(position), 0), outline.length - 2);
-  const from = outline[index];
-
-  return from + (outline[index + 1] - from) * (position - index);
-}
-
-const bars = Array.from({ length: barCount }, (_, index) => {
-  const left = index * pitch;
-  const middle = left + barWidth / 2;
-  const right = left + barWidth;
-
-  return `M${left} 320V${outlineAt(left)}L${middle} ${outlineAt(middle)}L${right} ${outlineAt(right)}V320z`;
-});
+const numbers = [
+  { value: "4.7 GB/s", text: "AES-256-GCM on one laptop core" },
+  { value: "68,000", text: "Ed25519 signatures a second" },
+];
 ---
 
 <PageLayout
@@ -110,241 +51,652 @@ const bars = Array.from({ length: barCount }, (_, index) => {
   logo={config.logo}
   banner={config.banner}
   analytics={config.analytics}
-  navigation={data.navigation}
+  navigation={navigation}
   favicon={config.favicon}
   fontCssVars={data.fontCssVars}
   themeMode={config.theme.mode}
-  searchEnabled={config.search.enabled}
+  searchEnabled={false}
   siteUrl={config.site}
-  ogEnabled={config.og.enabled}
-  page={{ title: "noble-blood: a crypto library for Blood", description: config.description }}
-  transparentHeader
+  ogImage="/social.jpg"
+  ogImageAlt="The words Noble Blood beside an iron helmet in red light"
+  ogImageSize={{ width: 1200, height: 630 }}
+  page={{ title, description: config.description }}
 >
-  <section class="hero">
-    <div class="wrap">
-      <h1>Noble blood <br />runs red.</h1>
-      <p class="lead">Hashes, signatures, encryption, key derivation, and post-quantum key exchange for Blood.</p>
-      <div class="actions">
-        <a class="button filled" href="/docs">Read the docs</a>
-        <a class="button" href="#install">Install</a>
+  <div class="landing">
+    <section class="hero">
+      <img
+        class="helmet"
+        src="/brand/helmet-2000.avif"
+        srcset="/brand/helmet-1000.avif 1000w, /brand/helmet-2000.avif 2000w"
+        sizes="(min-width: 1600px) 1400px, (min-width: 56rem) 88vw, 150vw"
+        width="2000"
+        height="1429"
+        alt=""
+        fetchpriority="high"
+      />
+      <div class="intro">
+        <h1>Noble<br />Blood</h1>
+        <p class="lead">Cryptography for the Blood language. Forget to wipe a key, and the compiler refuses your code.</p>
+        <p class="warning">Early and not audited. Not for production.</p>
       </div>
-      <p class="note">
-        Inspired by the noble libraries. Not affiliated with Paul Miller, and not audited. Do not use it in production.
-      </p>
-    </div>
-    <svg class="crown" viewBox="0 0 1200 320" aria-hidden="true">
-      {bars.map((bar, index) => <path d={bar} style={`--delay:${Math.abs(index - (barCount - 1) / 2) * 12}ms`} />)}
-    </svg>
-  </section>
-
-  <div class="wrap">
-    <section class="row" id="install">
-      <div>
-        <h2>Install</h2>
-        <p>Add the package to <code>deps</code> in your <code>package.blood</code>, then run <code>blood pkg lock</code>.</p>
-        <p><a href="/docs/guide/install">What you need first</a></p>
-      </div>
-      <CodeBlock lang="rust" title="package.blood" icons={false} code={dependency} />
+      <a class="button start" href="/docs/guide/install">Get started</a>
     </section>
 
-    <section class="row">
-      <div>
-        <h2>Use</h2>
-        <p>One line in <code>main</code> runs everything with AWS-LC, the crypto library of Amazon Web Services.</p>
-        <p>For WebAssembly, or without C code, write <code>noble_blood.core.PureBlood</code> there.</p>
-        <p><a href="/docs/guide/implementations">What runs on what</a></p>
-        <p><a href="/docs/guide/hashes">More on HMAC</a></p>
+    <section class="install">
+      <h2>Install with one command</h2>
+      <div class="tabs" role="tablist" aria-label="Package">
+        {packages.map(({ name, label }, index) => (
+          <button
+            type="button"
+            role="tab"
+            id={`tab-${name}`}
+            aria-controls={`command-${name}`}
+            aria-selected={index === 0 ? "true" : "false"}
+            tabindex={index === 0 ? 0 : -1}
+          >{label}</button>
+        ))}
       </div>
-      <CodeBlock lang="rust" title="app.blood" icons={false} code={example} />
+      <div class="command">
+        {packages.map(({ name, options }, index) => (
+          <div role="tabpanel" id={`command-${name}`} aria-labelledby={`tab-${name}`} tabindex="0" hidden={index !== 0}>
+            <code>blood pkg add <span>{source}</span> <span class="options">{options.map((option) => <><span>{option}</span>{" "}</>)}</span></code>
+          </div>
+        ))}
+        <button type="button" class="button copy"><span aria-live="polite">Copy</span></button>
+      </div>
     </section>
 
-    <section class="library">
-      <h2>What is in it</h2>
-      <ul class="packages">
-        {packages.map((item) => (
-          <li class="row">
+    <section class="grip">
+      <img
+        src="/brand/gauntlet-1400.avif"
+        srcset="/brand/gauntlet-700.avif 700w, /brand/gauntlet-1400.avif 1400w"
+        sizes="(min-width: 1600px) 660px, (min-width: 56rem) 41vw, 100vw"
+        width="1400"
+        height="1612"
+        alt=""
+        loading="lazy"
+      />
+      <div class="text">
+        <h2>An iron grip <br />on every key.</h2>
+        <p>A secret key must be wiped before it goes out of scope. Leave out the marked line, and the program does not build.</p>
+        <pre tabindex="0"><code><i>let</i>{` key = noble_blood.core.SecretKey
+    .from_mut<noble_blood.curves.Ed25519>(`}<i>mut</i>{` secret)?
+`}<mark>defer key.wipe()</mark>{`
+noble_blood.core.sign(key, message)?`}</code></pre>
+      </div>
+    </section>
+
+    <section class="api">
+      <div class="text">
+        <h2>One API</h2>
+        <dl>
+          {api.map(({ name, items }) => (
             <div>
-              <h3><a href={item.href}>{item.name}</a></h3>
-              <p>{item.text}</p>
+              <dt>{name}</dt>
+              <dd>{items}</dd>
             </div>
-            <ul class="items">
-              {item.items.map((name) => <li>{name}</li>)}
-            </ul>
-          </li>
+          ))}
+        </dl>
+      </div>
+      <img
+        src="/brand/visor-1400.avif"
+        srcset="/brand/visor-700.avif 700w, /brand/visor-1400.avif 1400w"
+        sizes="(min-width: 1600px) 660px, (min-width: 56rem) 41vw, 100vw"
+        width="1400"
+        height="1740"
+        alt=""
+        loading="lazy"
+      />
+    </section>
+
+    <section class="speed">
+      <img
+        src="/brand/steel-2000.avif"
+        srcset="/brand/steel-1000.avif 1000w, /brand/steel-2000.avif 2000w"
+        sizes="(min-width: 1600px) 1600px, (min-width: 56rem) 100vw, 260vw"
+        width="2000"
+        height="800"
+        alt=""
+        loading="lazy"
+      />
+      <ul>
+        {numbers.map(({ value, text }) => (
+          <li><strong>{value}</strong>{text}</li>
         ))}
       </ul>
-      <p class="planned"><a href="/docs/guide/vectors">The published test vectors that it passes</a></p>
+      <a href="/docs/guide/speed">Measured with AWS-LC</a>
     </section>
   </div>
 </PageLayout>
 
-<style>
-  .wrap {
-    width: min(100% - 2.5rem, 81rem);
-    margin-inline: auto;
+<script>
+  function select(tab: HTMLElement) {
+    for (const other of document.querySelectorAll<HTMLElement>(".landing [role=tab]")) {
+      const selected = other === tab;
+      other.setAttribute("aria-selected", String(selected));
+      other.tabIndex = selected ? 0 : -1;
+      document.getElementById(other.getAttribute("aria-controls")!)!.hidden = !selected;
+    }
   }
 
-  .hero {
-    --blume-accent: #fff;
-    margin-top: -4rem;
-    padding-top: clamp(7rem, 13vh, 10rem);
-    overflow: hidden;
-    background: var(--blume-action);
-    color: #fff;
+  async function copy(button: HTMLElement) {
+    const code = document.querySelector<HTMLElement>(".landing [role=tabpanel]:not([hidden]) code")!;
+    const label = button.querySelector("span")!;
+
+    try {
+      await navigator.clipboard.writeText(code.textContent!.trim().replace(/\s+/g, " "));
+    } catch {
+      // Without the permission for the clipboard, select the command, so that the keyboard can copy it.
+      getSelection()?.selectAllChildren(code);
+      return;
+    }
+
+    label.textContent = "Copied";
+    setTimeout(() => (label.textContent = "Copy"), 2000);
   }
 
-  h1 {
-    font-size: clamp(2.5rem, 13.2vw, 11rem);
-    font-weight: 900;
-    line-height: 0.95;
-    letter-spacing: -0.035em;
+  // The client router swaps the page without a reload, so the listeners are on the document.
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    const tab = target.closest<HTMLElement>(".landing [role=tab]");
+    const button = target.closest<HTMLElement>(".landing .copy");
+
+    if (tab) {
+      select(tab);
+    } else if (button) {
+      copy(button);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const tab = (event.target as HTMLElement).closest<HTMLElement>(".landing [role=tab]");
+    if (!tab) {
+      return;
+    }
+
+    const tabs = [...tab.parentElement!.children] as HTMLElement[];
+    const index = tabs.indexOf(tab);
+    const next = {
+      ArrowRight: tabs[(index + 1) % tabs.length],
+      ArrowLeft: tabs.at(index - 1),
+      Home: tabs[0],
+      End: tabs.at(-1),
+    }[event.key];
+    if (!next) {
+      return;
+    }
+
+    event.preventDefault();
+    select(next);
+    next.focus();
+  });
+</script>
+
+<style is:global>
+  /* The landing page is black in both themes, also its header and footer. */
+  body:has(.landing) {
+    --blume-background: #060304;
+    --blume-foreground: #efe4e0;
+    --blume-muted-foreground: #cdb5b0;
+    --blume-border: #4a1b1d;
+    --gutter: max(clamp(1.25rem, 4vw, 4rem), (100vw - 1600px) / 2 + 4rem);
+    color-scheme: dark;
   }
 
-  .lead {
-    margin-top: clamp(1.5rem, 3vw, 2.5rem);
-    font-size: clamp(1.2rem, 2vw, 1.6rem);
-    font-weight: 500;
-    line-height: 1.4;
-  }
-
-  .actions {
+  body:has(.landing) [data-blume-header] {
+    position: absolute;
+    inset-inline: 0;
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 1.75rem;
+    justify-content: space-between;
+    height: auto;
+    padding: clamp(1rem, 2.1vw, 2.1rem) var(--gutter);
+    background: none;
   }
 
-  .button {
+  body:has(.landing) [data-blume-header] a[href="/"] {
+    gap: 0.875rem;
+    font-size: clamp(1.25rem, 1.56vw, 1.5625rem);
+  }
+
+  body:has(.landing) [data-blume-header] a[href="/"] svg {
+    height: 1.25em;
+  }
+
+  body:has(.landing) [data-blume-header] > div:last-child {
+    gap: clamp(1rem, 2.25vw, 2.25rem);
+  }
+
+  body:has(.landing) [data-blume-header] > div:last-child > a {
     display: inline-flex;
-    align-items: center;
-    min-height: 3rem;
-    padding-inline: 1.4rem;
-    border: 2px solid #fff;
-    border-radius: var(--blume-radius);
-    font-weight: 700;
-    transition: background-color 150ms, color 150ms;
+    padding: 0.25rem 0;
+    color: inherit;
+    font-size: 1.0625rem;
   }
 
-  .button.filled,
-  .button:hover {
-    background: #fff;
-    color: var(--blume-action);
+  body:has(.landing) [data-blume-header] > div:last-child > a:hover {
+    color: #ff4b45;
   }
 
-  .button.filled:hover {
-    background: transparent;
-    color: #fff;
+  body:has(.landing) [data-blume-header] [data-blume-theme-toggle] {
+    display: none;
   }
 
-  .note {
-    max-width: 80ch;
-    margin-top: 1.75rem;
-    color: #ffd5d1;
-    font-size: 0.875rem;
-    line-height: 1.6;
+  body:has(.landing) [data-blume-footer] {
+    padding-inline: var(--gutter);
   }
 
-  .crown {
+  body:has(.landing) :focus-visible {
+    outline: 3px solid #efe4e0;
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 40rem) {
+    /* A phone has no room for the two links that the page also has further down. */
+    body:has(.landing) [data-blume-header] > div:last-child > a:is([href$="/implementations"], [href$="/speed"]) {
+      display: none;
+    }
+  }
+</style>
+
+<style>
+  .landing {
+    /* From here on, the window is wider than the design, and the pictures fade out at the sides too. */
+    --side: clamp(0px, 100vw - 1600px, 15rem);
+    max-width: 1600px;
+    margin-inline: auto;
+    font-weight: 500;
+  }
+
+  section {
+    position: relative;
+    overflow: clip;
+  }
+
+  img {
     display: block;
-    width: min(100%, 84rem);
-    margin: clamp(2rem, 4vw, 3.5rem) auto 0;
-    border-bottom: clamp(0.5rem, 1.2vw, 1rem) solid var(--blume-action);
-    fill: var(--blume-background);
+    max-width: none;
+    mask-composite: intersect;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .crown path {
-      transform-origin: bottom;
-      transform-box: view-box;
-      animation: rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay) backwards;
-    }
-
-    @keyframes rise {
-      from {
-        transform: scaleY(0);
-      }
-    }
-  }
-
-  .row {
-    display: grid;
-    gap: 1.5rem;
-    padding-block: clamp(3rem, 6vw, 5rem);
-  }
-
-  .row p {
-    margin-top: 0.9rem;
-    max-width: 48ch;
-    color: var(--blume-muted-foreground);
-    line-height: 1.65;
-  }
-
-  .row p a {
-    color: var(--blume-accent);
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .row p code {
-    color: var(--blume-foreground);
-    font-family: var(--font-mono);
-    font-size: 0.9em;
-    white-space: nowrap;
-  }
-
-  .row :global(.prose > *) {
-    margin-block: 0;
+  h1,
+  h2,
+  dt,
+  strong {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1;
   }
 
   h2 {
-    font-size: clamp(2rem, 4vw, 3rem);
-    font-weight: 900;
-    line-height: 1.05;
+    font-size: clamp(2.6rem, 4.875vw, 4.875rem);
   }
 
-  .library {
-    padding-block: clamp(3rem, 6vw, 5rem);
+  .button {
+    flex: none;
+    padding: 0.9em 1.7em;
+    background: #ff3a35;
+    color: #0b0304;
+    font-size: clamp(1rem, 1.25vw, 1.25rem);
+    font-weight: 800;
+    line-height: 1.5;
+    text-align: center;
+    cursor: pointer;
   }
 
-  .packages {
-    margin-top: 2rem;
+  .button:hover {
+    background: #efe4e0;
   }
 
-  .packages > li {
-    padding-block: 2rem;
-    border-top: 2px solid var(--blume-foreground);
+  .hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    height: min(62.5vw, 1000px);
+    padding: 0 clamp(1.25rem, 4vw, 4rem) min(3.5vw, 3.5rem);
   }
 
-  h3 {
-    font-size: clamp(1.35rem, 2.4vw, 1.75rem);
-    font-weight: 900;
-    line-height: 1.2;
+  .helmet {
+    position: absolute;
+    top: 0;
+    left: 22.5%;
+    width: 87.5%;
+    height: 100%;
+    object-fit: cover;
+    /* The picture ends 10% after the page. */
+    clip-path: inset(0 11.43% 0 0);
+    mask-image:
+      linear-gradient(90deg, #0000, #000 32%),
+      linear-gradient(0deg, #0000, #000 14%),
+      linear-gradient(270deg, #0000 11.43%, #000 calc(11.43% + var(--side)));
   }
 
-  h3 a:hover {
-    color: var(--blume-accent);
+  .intro {
+    position: relative;
+    width: min(35vw, 35rem);
   }
 
-  .items {
+  h1 {
+    margin-left: -0.03em;
+    font-size: min(13.25vw, 13.25rem);
+    line-height: 0.86;
+  }
+
+  .lead {
+    margin-top: min(2.4vw, 2.4rem);
+    font-size: clamp(1.1rem, 1.5625vw, 1.5625rem);
+    line-height: 1.4;
+  }
+
+  .warning {
+    margin-top: 0.35rem;
+    color: #cdb5b0;
+    font-size: 1.0625rem;
+  }
+
+  .start {
+    position: relative;
+    margin-bottom: 1.25rem;
+  }
+
+  .install {
+    padding: clamp(3rem, 5.25vw, 5.25rem) clamp(1.25rem, 4vw, 4rem);
+  }
+
+  .tabs {
     display: flex;
     flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 0.35rem 1.75rem;
-    font-size: clamp(1.1rem, 1.8vw, 1.35rem);
-    font-weight: 600;
+    gap: 0 2.125rem;
+    margin: 2.5rem 0 1.9rem;
+    border-bottom: 2px solid #4a1b1d;
   }
 
-  .planned {
-    padding-top: 1.25rem;
-    border-top: 2px dashed var(--blume-border);
-    color: var(--blume-muted-foreground);
+  [role="tab"] {
+    padding: 0.5rem 0 0.875rem;
+    color: #a88f8b;
+    font-size: 1.25rem;
+    cursor: pointer;
   }
 
-  @media (min-width: 64rem) {
-    .row {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
-      gap: 4rem;
+  [role="tab"]:hover {
+    color: #efe4e0;
+  }
+
+  [role="tab"][aria-selected="true"] {
+    color: #efe4e0;
+    font-weight: 800;
+    box-shadow: 0 4px #ff3a35;
+  }
+
+  .command {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2.5rem;
+  }
+
+  .command code {
+    font-family: var(--font-mono);
+    font-size: clamp(0.85rem, 1.5625vw, 1.5625rem);
+    line-height: 1.6;
+  }
+
+  /* A line can end only between two words, and never at a hyphen inside one. */
+  .command code span:not(.options) {
+    white-space: nowrap;
+  }
+
+  .options {
+    display: block;
+    padding-left: 2ch;
+  }
+
+  .copy {
+    min-width: 7em;
+  }
+
+  .grip,
+  .api {
+    display: grid;
+    align-items: center;
+  }
+
+  .grip {
+    grid-template-columns: 41.25% minmax(0, 1fr);
+  }
+
+  .api {
+    grid-template-columns: minmax(0, 1fr) 41.25%;
+  }
+
+  .grip img,
+  .api img {
+    width: 100%;
+    height: auto;
+  }
+
+  .grip img {
+    mask-image:
+      linear-gradient(0deg, #0000, #000 24%),
+      linear-gradient(180deg, #0000, #000 12%),
+      linear-gradient(270deg, #0000, #000 24%),
+      linear-gradient(90deg, #0000, #000 var(--side));
+  }
+
+  .api img {
+    mask-image:
+      linear-gradient(0deg, #0000, #000 20%),
+      linear-gradient(180deg, #0000, #000 12%),
+      linear-gradient(90deg, #0000, #000 22%),
+      linear-gradient(270deg, #0000, #000 var(--side));
+  }
+
+  .text {
+    padding-inline: clamp(1.25rem, 4vw, 4rem);
+  }
+
+  .text p {
+    max-width: 40rem;
+    margin: 1.75rem 0 2.5rem;
+    color: #a88f8b;
+    font-size: clamp(1.1rem, 1.375vw, 1.375rem);
+    line-height: 1.5;
+  }
+
+  pre {
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: clamp(0.82rem, 1.25vw, 1.25rem);
+    line-height: 1.8;
+  }
+
+  pre i {
+    color: #ff4b45;
+    font-style: normal;
+  }
+
+  mark {
+    margin-left: -0.5em;
+    padding: 0.15em 0.5em;
+    background: #ff4b45;
+    color: #060304;
+  }
+
+  pre code {
+    display: block;
+    width: max-content;
+    padding-left: 0.5em;
+    font: inherit;
+  }
+
+  pre {
+    margin-left: -0.5em;
+  }
+
+  dl {
+    margin-top: clamp(1.75rem, 2.75vw, 2.75rem);
+    border-bottom: 1px solid #4a1b1d;
+  }
+
+  dl > div {
+    display: grid;
+    grid-template-columns: min(15.625vw, 15.625rem) 1fr;
+    align-items: baseline;
+    padding-block: clamp(1rem, 1.375vw, 1.375rem);
+    border-top: 1px solid #4a1b1d;
+  }
+
+  dt {
+    font-size: clamp(1.5rem, 2.125vw, 2.125rem);
+  }
+
+  dd {
+    color: #cdb5b0;
+    font-size: clamp(1rem, 1.3125vw, 1.3125rem);
+    line-height: 1.5;
+  }
+
+  .speed {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 2rem;
+    height: min(40vw, 640px);
+    padding: 0 clamp(1.25rem, 4vw, 4rem) min(4vw, 4rem);
+  }
+
+  .speed img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    mask-image:
+      linear-gradient(0deg, #0000, #000 30%),
+      linear-gradient(180deg, #0000, #000 22%),
+      linear-gradient(90deg, #0000, #000 var(--side)),
+      linear-gradient(270deg, #0000, #000 var(--side));
+  }
+
+  .speed ul {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2rem min(5.25vw, 5.25rem);
+    font-size: clamp(1rem, 1.25vw, 1.25rem);
+  }
+
+  strong {
+    display: block;
+    margin-bottom: 0.1em;
+    font-size: clamp(3.5rem, 6vw, 6rem);
+  }
+
+  .speed a {
+    position: relative;
+    font-size: clamp(1rem, 1.25vw, 1.25rem);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .speed a:hover {
+    color: #ff4b45;
+  }
+
+  @media (max-width: 56rem) {
+    .hero {
+      flex-direction: column;
+      align-items: flex-start;
+      height: auto;
+      padding-bottom: 1rem;
+    }
+
+    .helmet {
+      position: relative;
+      left: auto;
+      align-self: center;
+      width: 150vw;
+      height: auto;
+      margin-bottom: 1rem;
+      clip-path: none;
+      mask-image: linear-gradient(0deg, #0000, #000 30%);
+    }
+
+    .intro {
+      width: auto;
+    }
+
+    h1 {
+      font-size: min(29vw, 13rem);
+    }
+
+    .lead {
+      max-width: 35rem;
+      margin-top: 1.75rem;
+    }
+
+    .start {
+      margin: 1.75rem 0 0;
+    }
+
+    .tabs {
+      gap: 0 1.5rem;
+    }
+
+    [role="tab"] {
+      padding: 0.6rem 0;
+      font-size: 1.1rem;
+    }
+
+    .command {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1.5rem;
+    }
+
+    .command code {
+      font-size: min(3.4vw, 1.1rem);
+    }
+
+    .grip,
+    .api {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .api {
+      margin-top: 4rem;
+    }
+
+    .grip img,
+    .api img {
+      max-width: 40rem;
+      margin-inline: auto;
+      mask-image:
+        linear-gradient(0deg, #0000, #000 25%),
+        linear-gradient(180deg, #0000, #000 12%),
+        linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000);
+    }
+
+    .speed {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-end;
+      height: auto;
+      padding-block: 56vw 2.5rem;
+    }
+
+    .speed img {
+      inset: 0 auto auto 50%;
+      width: 180vw;
+      height: auto;
+      translate: -50%;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    dl > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.4rem;
     }
   }
 </style>

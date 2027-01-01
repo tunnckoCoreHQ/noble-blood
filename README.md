@@ -1,6 +1,6 @@
 # noble-blood
 
-**Noble blood runs red.** A crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange.
+A crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryption, key derivation, and post-quantum key exchange.
 
 [![license](https://badgen.net/github/license/tunnckoCoreHQ/noble-blood)](LICENSE) [![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/noble-blood/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/noble-blood/commits/master)
 

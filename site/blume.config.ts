@@ -10,7 +10,7 @@ export default defineConfig({
   title: "noble-blood",
   description,
   // Blume takes the favicon from `public/icon.svg`.
-  logo: "/logo.svg",
+  logo: { image: "/logo.svg", text: "Noble Blood" },
   basePath: "/docs",
   content: {
     root: "../docs",
@@ -26,9 +26,9 @@ export default defineConfig({
     radius: "sm",
     mode: "system",
     fonts: {
-      display: { name: "Besley", weights: [600, 900], fallback: "serif" },
-      body: { name: "Libre Franklin", weights: [400, 500, 600, 700] },
-      mono: "ibm-plex-mono",
+      display: { name: "Marcellus", weights: [400], fallback: "serif" },
+      body: { name: "Geist", weights: ["400..800"] },
+      mono: "geist-mono",
     },
   },
   markdown: {
@@ -38,8 +38,7 @@ export default defineConfig({
     actions: [{ href: "/", label: "Docs" }],
   },
   footer: {
-    copyright: "Released under the Apache-2.0 License.",
-    links: [{ label: "GitHub", href: "https://github.com/tunnckoCoreHQ/noble-blood" }],
+    copyright: "Inspired by the noble libraries, not affiliated with Paul Miller. Released under the Apache-2.0 License.",
   },
   agents: {
     llmsTxt: {
@@ -51,7 +50,6 @@ export default defineConfig({
       logo: "/logo.svg",
       palette: ogPalette,
       description: "Hashes, signatures, encryption, key derivation, and post-quantum key exchange for Blood. Not audited, and not for production.",
-      titles: { "/": "Noble blood runs red." },
     },
   },
   deployment: cloudflare({

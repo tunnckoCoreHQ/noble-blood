@@ -8,7 +8,39 @@ description: How to add noble-blood to a Blood project
 
 You need Clang 16 or newer, and the version of [Blood](https://blood-lang.org) that [workspace.blood](https://github.com/tunnckoCoreHQ/noble-blood/blob/master/workspace.blood) names.
 
-Add `noble_blood.core` to `deps` in your `package.blood`. The tag names the release:
+## Add a package
+
+One command adds a package to your project. This one adds the [curves](curves.md):
+
+```sh
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.curves --path=pkg/curves
+```
+
+Run it in the folder of your `package.blood`. It writes a `Dep` with the tag of the release into `deps`, and the exact commit into `package.lock`. It also prints each package that it locked, with its commit.
+
+These are the other packages:
+
+```sh
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.core --path=pkg/core
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.hashes --path=pkg/hashes
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.ciphers --path=pkg/ciphers
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.pq --path=pkg/pq
+blood pkg add github:tunnckoCoreHQ/noble-blood@v0.4.2 --name=noble_blood.awslc --path=pkg/awslc --allow-ffi
+```
+
+The package `noble_blood.awslc` runs the algorithms with [AWS-LC](implementations.md), the crypto library of Amazon Web Services. It has C code, and `--allow-ffi` allows that. Without it, the command changes nothing and says what is missing.
+
+### When you need a second package
+
+Add every package that your own code names. Blood fetches the packages that another one uses, but it refuses your code when it calls one that is not in your `deps`.
+
+- **Almost every program needs `noble_blood.core`,** because `sign`, `encrypt`, `SecretKey`, and the other shared functions and types are in it. So add it beside the package with your algorithm.
+- **A program that runs with AWS-LC needs `noble_blood.awslc`,** because its `main` [names it](#pick-aws-lc-in-main).
+- **You need `noble_blood.hashes` only when your own code calls it.** The packages `noble_blood.curves` and `noble_blood.pq` use it too, and Blood fetches it for them, from the same commit.
+
+## Add a package by hand
+
+The command does the same as these two steps. First, write each package into `deps` in your `package.blood`. The tag names the release:
 
 ```rust
 Dep {
@@ -18,7 +50,7 @@ Dep {
 }
 ```
 
-A package with algorithms is another `Dep` beside it, because your code calls the functions of `noble_blood.core`:
+A package with algorithms is another `Dep` beside it:
 
 ```rust
 Dep {
@@ -28,7 +60,7 @@ Dep {
 }
 ```
 
-The package `noble_blood.awslc` runs the algorithms with [AWS-LC](implementations.md), the crypto library of Amazon Web Services. It has C code, so its `Dep` allows that:
+The `Dep` of `noble_blood.awslc` allows its C code:
 
 ```rust
 Dep {
@@ -39,15 +71,13 @@ Dep {
 }
 ```
 
-The packages `noble_blood.curves` and `noble_blood.pq` use `noble_blood.hashes`. Blood fetches that one by itself, from the same commit, so you add a `Dep` for it only when your own code calls it. You need no `Grant` for any of them.
-
-Then pin the exact commit in `package.lock`:
+You need no `Grant` for any of them. Then pin the exact commit in `package.lock`:
 
 ```sh
 blood pkg lock
 ```
 
-The empty `caps` say that a package gets no access to files, the network, randomness or anything else of the machine. Only a program that draws random bytes needs `.Random`, such as for a [new secret key](interfaces.md#a-new-secret-key) or a [nonce](ciphers.md#the-nonce), and it needs it for itself.
+The empty `caps` say that a package gets no access to files, the network, randomness or anything else of the machine. The command `blood pkg add` writes no `caps`, which means the same for a package from Git. Only a program that draws random bytes needs `.Random`, such as for a [new secret key](interfaces.md#a-new-secret-key) or a [nonce](ciphers.md#the-nonce), and it needs it for itself.
 
 ## Pick AWS-LC in main
 
