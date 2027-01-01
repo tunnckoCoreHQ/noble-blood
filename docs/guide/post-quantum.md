@@ -28,27 +28,70 @@ The receiver makes a secret key and publishes the public key. The sender calls `
 The secret is not the message. Derive a key from it, and encrypt with a [cipher](ciphers.md):
 
 ```rust
-pub struct Letter { pub encapsulated: Vec<u8>, pub message: Vec<u8> }
-
-fn cipher_key(secret: noble_blood.core.SharedSecret) -> noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
-    let bytes = noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>([], secret.expose_bytes(), "my app, letters, version 1", 32)?
-    noble_blood.core.SecretKey.from_mut<noble_blood.ciphers.XChaCha20Poly1305>(mut bytes.view_of_mut())?
+pub struct Letter {
+    pub encapsulated: Vec<u8>,
+    pub message: Vec<u8>,
 }
 
-pub fn write_letter(public_key: [u8], message: [u8]) -> Letter needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
-    let (encapsulated, secret) = noble_blood.core.encapsulate<noble_blood.pq.XWing>(public_key, { n => std.sys.Random.bytes(n)? })?
+fn cipher_key(
+    secret: noble_blood.core.SharedSecret,
+) -> noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>
+    needs { noble_blood.core.Crypto }
+    fails { noble_blood.core.Error }
+{
+    let bytes = noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>(
+        [],
+        secret.expose_bytes(),
+        "my app, letters, version 1",
+        32,
+    )?
+
+    noble_blood.core.SecretKey.from_mut<noble_blood.ciphers.XChaCha20Poly1305>(
+        mut bytes.view_of_mut(),
+    )?
+}
+
+pub fn write_letter(public_key: [u8], message: [u8]) -> Letter
+    needs { noble_blood.core.Crypto, std.sys.Random }
+    fails { noble_blood.core.Error, std.os.Errno }
+{
+    let (encapsulated, secret) =
+        noble_blood.core.encapsulate<noble_blood.pq.XWing>(public_key, {
+            n => std.sys.Random.bytes(n)?
+        })?
     defer secret.wipe()
+
     let key = cipher_key(secret)?
     defer key.wipe()
-    Letter { encapsulated, message: noble_blood.core.encrypt(key, [0u8; 24], [], message)? }
+
+    Letter {
+        encapsulated,
+        message: noble_blood.core.encrypt(key, [0u8; 24], [], message)?,
+    }
 }
 
-pub fn read_letter(key: noble_blood.core.SecretKey<noble_blood.pq.XWing>, letter: Letter) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
-    let secret = noble_blood.core.decapsulate(key, letter.encapsulated.view_of())?
+pub fn read_letter(
+    key: noble_blood.core.SecretKey<noble_blood.pq.XWing>,
+    letter: Letter,
+) -> Vec<u8>
+    needs { noble_blood.core.Crypto }
+    fails { noble_blood.core.Error }
+{
+    let secret = noble_blood.core.decapsulate(
+        key,
+        letter.encapsulated.view_of(),
+    )?
     defer secret.wipe()
+
     let cipher = cipher_key(secret)?
     defer cipher.wipe()
-    noble_blood.core.decrypt(cipher, [0u8; 24], [], letter.message.view_of())?
+
+    noble_blood.core.decrypt(
+        cipher,
+        [0u8; 24],
+        [],
+        letter.message.view_of(),
+    )?
 }
 ```
 
@@ -101,14 +144,28 @@ There are two algorithms:
 For signatures over elliptic curves, which are smaller, see [Curves](curves.md). They do not hold against a large quantum computer.
 
 ```rust
-pub fn sign_and_verify(message: [u8]) -> bool needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
-    let key = noble_blood.core.SecretKey.generate<noble_blood.pq.MlDsa65>({ n => std.sys.Random.bytes(n)? })?
+pub fn sign_and_verify(message: [u8]) -> bool
+    needs { noble_blood.core.Crypto, std.sys.Random }
+    fails { noble_blood.core.Error, std.os.Errno }
+{
+    let key = noble_blood.core.SecretKey.generate<noble_blood.pq.MlDsa65>({
+        n => std.sys.Random.bytes(n)?
+    })?
     defer key.wipe()
 
     let public = noble_blood.core.public_key(key)
     let randomness = std.sys.Random.bytes(32)?
-    let signature = noble_blood.core.sign_with_randomness(key, message, randomness.view_of())?
-    noble_blood.core.verify<noble_blood.pq.MlDsa65>(public.view_of(), message, signature.view_of())
+    let signature = noble_blood.core.sign_with_randomness(
+        key,
+        message,
+        randomness.view_of(),
+    )?
+
+    noble_blood.core.verify<noble_blood.pq.MlDsa65>(
+        public.view_of(),
+        message,
+        signature.view_of(),
+    )
 }
 ```
 

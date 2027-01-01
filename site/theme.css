@@ -232,3 +232,25 @@ h4,
     white-space: normal;
   }
 }
+
+/* Code in the docs wraps and never scrolls. `tools/code-width.sh` keeps each line short enough for a desktop, so a line wraps only in a narrower window. The rest of it is indented by two more, from the `--indent` that `code-wrap.ts` gives it. */
+.prose pre > code {
+  max-height: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.prose pre > code > .line {
+  display: inline-block;
+  width: 100%;
+  padding-left: calc(var(--indent, 0ch) + 2ch);
+  text-indent: calc(-2ch - var(--indent, 0ch));
+}
+
+@media (max-width: 40rem) {
+  .prose pre > code {
+    padding-inline: 1rem;
+    font-size: 0.75rem;
+  }
+}

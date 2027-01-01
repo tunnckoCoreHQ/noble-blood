@@ -18,16 +18,44 @@ The package `noble_blood.ciphers` encrypts messages and authenticates them. Each
 Use `XChaCha20Poly1305` when you are free to choose. Take another one when a protocol asks for it.
 
 ```rust
-pub struct Letter { pub nonce: Vec<u8>, pub ciphertext: Vec<u8> }
+pub struct Letter {
+    pub nonce: Vec<u8>,
+    pub ciphertext: Vec<u8>,
+}
 
-pub fn encrypt_letter(key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>, recipient: [u8], message: [u8]) -> Letter needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+pub fn encrypt_letter(
+    key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>,
+    recipient: [u8],
+    message: [u8],
+) -> Letter
+    needs { noble_blood.core.Crypto, std.sys.Random }
+    fails { noble_blood.core.Error, std.os.Errno }
+{
     let nonce = std.sys.Random.bytes(24)?
-    let ciphertext = noble_blood.core.encrypt(key, nonce.view_of(), recipient, message)?
+    let ciphertext = noble_blood.core.encrypt(
+        key,
+        nonce.view_of(),
+        recipient,
+        message,
+    )?
+
     Letter { nonce, ciphertext }
 }
 
-pub fn decrypt_letter(key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>, recipient: [u8], letter: Letter) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
-    noble_blood.core.decrypt(key, letter.nonce.view_of(), recipient, letter.ciphertext.view_of())?
+pub fn decrypt_letter(
+    key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>,
+    recipient: [u8],
+    letter: Letter,
+) -> Vec<u8>
+    needs { noble_blood.core.Crypto }
+    fails { noble_blood.core.Error }
+{
+    noble_blood.core.decrypt(
+        key,
+        letter.nonce.view_of(),
+        recipient,
+        letter.ciphertext.view_of(),
+    )?
 }
 ```
 

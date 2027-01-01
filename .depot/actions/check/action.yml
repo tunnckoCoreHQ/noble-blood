@@ -1,5 +1,5 @@
 name: Check
-description: Types, lints, the archives of AWS-LC, and the knowledge base. Needs the action setup first.
+description: Types, lints, the archives of AWS-LC, the width of the code in the docs, and the knowledge base. Needs the action setup first.
 
 runs:
   using: composite
@@ -11,6 +11,9 @@ runs:
     - name: Compare the archives of AWS-LC with the ones of Blood
       shell: bash
       run: bash .depot/run.sh bash tools/awslc-archives.sh
+    - name: Check the width of the code in the docs
+      shell: bash
+      run: bash tools/code-width.sh
     - uses: ./.depot/actions/setup-site
     - name: Check the knowledge base
       shell: bash
