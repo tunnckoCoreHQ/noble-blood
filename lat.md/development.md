@@ -11,7 +11,7 @@ The pages of `lat.md/` follow the lat.md format, and `pnpm lat` in `site` runs `
 - A link to a page, a file, or a symbol is a wiki link, such as `[[overview#The parts]]`.
 - A comment `// @lat: [[section]]` in the code links to the section that explains that code.
 - A page of `docs/` starts with frontmatter that has a `description`, and then the title as a `#` heading. A `title` in the frontmatter too would show it two times. It names only what a user types or sees.
-- A code block in `docs/` or the README has at most 80 characters in a line, which `bash tools/code-width.sh` checks. Blood has no formatter, so break a long signature as the source of Blood does: one parameter on each line, then `needs`, `fails`, and `{` on lines of their own.
+- A code block in `docs/` or the README has at most 50 characters in a line of Blood, and 80 in any other, which `bash tools/code-width.sh` checks. A line with a URL may be longer. Blood has no formatter, so break by hand: one parameter on each line, then `needs`, `fails`, and `{` on lines of their own, and a long type argument on its own line between `<` and `>`.
 
 ## The version of Blood
 
@@ -209,7 +209,7 @@ The script [[bench/run.sh]] measures the public API in a release build with AWS-
 - **Each case is a process of its own,** so the compiler of Node sees only one algorithm, as in a program that uses one.
 - **The rounds go around all cases,** and the order of the three changes. So a slower minute of the machine meets all of them.
 - **ML-DSA signs a fixed set of messages,** because the number of tries depends on the message. The set is from CCTV, and the script pins its checksum. It is downloaded and not in the repo, because CCTV names no license.
-- **The script writes the tables of the page.** [[bench/table.mjs]] has the groups, the units, and the factor against JavaScript, rounded down. The README has some of the rows, copied by hand. [[website#The tables of speed]] says how the site colors them.
+- **The script writes the tables of the page.** [[bench/table.mjs]] has the groups, the units, and the factor against noble JS, rounded down. The README has some of the rows, copied by hand. [[website#The tables of speed]] says how the site colors them.
 
 ## Workflows
 

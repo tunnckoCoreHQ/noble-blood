@@ -25,22 +25,28 @@ The type `noble_blood.curves.Ed25519` is Ed25519 of [RFC 8032](https://www.rfc-e
 
 ```rust
 pub fn sign_and_verify(message: [u8]) -> bool
-    needs { noble_blood.core.Crypto, std.sys.Random }
-    fails { noble_blood.core.Error, std.os.Errno }
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails {
+        noble_blood.core.Error,
+        std.os.Errno,
+    }
 {
-    let key = noble_blood.core.SecretKey.generate<noble_blood.curves.Ed25519>({
+    let key: noble_blood.core.SecretKey<
+        noble_blood.curves.Ed25519
+    > = noble_blood.core.SecretKey.generate({
         n => std.sys.Random.bytes(n)?
     })?
     defer key.wipe()
 
     let public = noble_blood.core.public_key(key)
-    let signature = noble_blood.core.sign(key, message)?
+    let sig = noble_blood.core.sign(key, message)?
 
-    noble_blood.core.verify<noble_blood.curves.Ed25519>(
-        public.view_of(),
-        message,
-        signature.view_of(),
-    )
+    noble_blood.core.verify<
+        noble_blood.curves.Ed25519
+    >(public.view_of(), message, sig.view_of())
 }
 ```
 
@@ -95,17 +101,17 @@ pub fn is_signed_by_passkey(
     for byte in x { uncompressed.push(byte) }
     for byte in y { uncompressed.push(byte) }
 
-    let .Some(public_key) = noble_blood.curves.p256_compressed_public_key(
-        uncompressed.view_of(),
-    ) else {
+    let compressed = noble_blood.curves
+        .p256_compressed_public_key(
+            uncompressed.view_of(),
+        )
+    let .Some(public_key) = compressed else {
         return false
     }
 
-    noble_blood.core.verify<noble_blood.curves.P256Ecdsa>(
-        public_key,
-        message,
-        signature,
-    )
+    noble_blood.core.verify<
+        noble_blood.curves.P256Ecdsa
+    >(public_key, message, signature)
 }
 ```
 
@@ -133,7 +139,9 @@ The function `sign` promises the same signature each time. AWS-LC cannot give th
 
 ```rust
 pub fn sign_token(
-    key: noble_blood.core.SecretKey<noble_blood.curves.P256Ecdsa>,
+    key: noble_blood.core.SecretKey<
+        noble_blood.curves.P256Ecdsa
+    >,
     token: [u8],
 ) -> Vec<u8>
     needs { noble_blood.core.Crypto }
@@ -184,17 +192,17 @@ pub fn is_valid_es384(
     for byte in x { uncompressed.push(byte) }
     for byte in y { uncompressed.push(byte) }
 
-    let .Some(public_key) = noble_blood.curves.p384_compressed_public_key(
-        uncompressed.view_of(),
-    ) else {
+    let compressed = noble_blood.curves
+        .p384_compressed_public_key(
+            uncompressed.view_of(),
+        )
+    let .Some(public_key) = compressed else {
         return false
     }
 
-    noble_blood.core.verify<noble_blood.curves.P384Ecdsa>(
-        public_key,
-        signed,
-        signature,
-    )
+    noble_blood.core.verify<
+        noble_blood.curves.P384Ecdsa
+    >(public_key, signed, signature)
 }
 ```
 
@@ -213,11 +221,19 @@ ECDSA of [SEC 1](https://www.secg.org/sec1-v2.pdf) over the curve secp256k1, whi
 
 ```rust
 pub fn sign_transfer(
-    key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1Ecdsa>,
+    key: noble_blood.core.SecretKey<
+        noble_blood.curves.Secp256k1Ecdsa
+    >,
     transfer: [u8],
 ) -> Vec<u8>
-    needs { noble_blood.core.Crypto, std.sys.Random }
-    fails { noble_blood.core.Error, std.os.Errno }
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails {
+        noble_blood.core.Error,
+        std.os.Errno,
+    }
 {
     let randomness = std.sys.Random.bytes(32)?
 
@@ -278,15 +294,15 @@ pub fn is_valid_es256k(
 ) -> bool
     needs { noble_blood.core.Crypto }
 {
-    let .Some(low) = noble_blood.curves.secp256k1_low_s(signature) else {
+    let low_s = noble_blood.curves
+        .secp256k1_low_s(signature)
+    let .Some(low) = low_s else {
         return false
     }
 
-    noble_blood.core.verify<noble_blood.curves.Secp256k1Ecdsa>(
-        public_key,
-        signed,
-        low,
-    )
+    noble_blood.core.verify<
+        noble_blood.curves.Secp256k1Ecdsa
+    >(public_key, signed, low)
 }
 ```
 
@@ -315,11 +331,15 @@ pub fn is_signed_by(
     signature: [u8],
     recovery_number: u8,
 ) -> bool {
-    match noble_blood.curves.Secp256k1EcdsaDigest.recover_public_key(
-        digest,
-        signature,
-        recovery_number,
-    ) {
+    let recovered =
+        noble_blood.curves.Secp256k1EcdsaDigest
+            .recover_public_key(
+                digest,
+                signature,
+                recovery_number,
+            )
+
+    match recovered {
         .Some(key) => key[0..33] == public_key,
         .None => false,
     }
@@ -357,20 +377,28 @@ The function `recover_public_key` gives nothing in each of these cases, and it n
 An address of Ethereum is the last 20 bytes of the Keccak-256 of both coordinates, without the `4` in front of the [uncompressed form](#the-forms-of-a-public-key). This example calls [noble_blood.hashes](hashes.md), so it needs a `Dep` for that package too:
 
 ```rust
-pub fn ethereum_address(public_key: [u8]) -> Option<[u8; 20]>
+pub fn ethereum_address(
+    public_key: [u8],
+) -> Option<[u8; 20]>
     needs { noble_blood.core.Crypto }
 {
-    let .Some(uncompressed) =
-        noble_blood.curves.secp256k1_uncompressed_public_key(public_key)
-    else {
+    let point = noble_blood.curves
+        .secp256k1_uncompressed_public_key(
+            public_key,
+        )
+    let .Some(uncompressed) = point else {
         return .None
     }
-    let digest = noble_blood.core.hash<noble_blood.hashes.Keccak256>(
-        uncompressed[1..65],
-    )
+
+    let digest = noble_blood.core.hash<
+        noble_blood.hashes.Keccak256
+    >(uncompressed[1..65])
 
     let address = [0u8; 20]
-    let _ = std.slice.copy_bytes(mut address, digest.view_of()[12..32])
+    let _ = std.slice.copy_bytes(
+        mut address,
+        digest.view_of()[12..32],
+    )
     .Some(address)
 }
 ```
@@ -383,11 +411,19 @@ The type `noble_blood.curves.Secp256k1Schnorr` has the Schnorr signatures of [BI
 
 ```rust
 pub fn sign_note(
-    key: noble_blood.core.SecretKey<noble_blood.curves.Secp256k1Schnorr>,
+    key: noble_blood.core.SecretKey<
+        noble_blood.curves.Secp256k1Schnorr
+    >,
     note: [u8],
 ) -> Vec<u8>
-    needs { noble_blood.core.Crypto, std.sys.Random }
-    fails { noble_blood.core.Error, std.os.Errno }
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails {
+        noble_blood.core.Error,
+        std.os.Errno,
+    }
 {
     let randomness = std.sys.Random.bytes(32)?
 
@@ -458,32 +494,42 @@ Use `X25519` when you are free to choose. The other two are for protocols that a
 
 ```rust
 pub fn session_cipher(
-    key: noble_blood.core.SecretKey<noble_blood.curves.X25519>,
+    key: noble_blood.core.SecretKey<
+        noble_blood.curves.X25519
+    >,
     their_public_key: [u8],
     sender: [u8],
     receiver: [u8],
-) -> noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>
+) -> noble_blood.core.SecretKey<
+    noble_blood.ciphers.XChaCha20Poly1305
+>
     needs { noble_blood.core.Crypto }
     fails { noble_blood.core.Error }
 {
-    let secret = noble_blood.core.agree(key, their_public_key)?
+    let secret = noble_blood.core.agree(
+        key,
+        their_public_key,
+    )?
     defer secret.wipe()
 
-    let label: [u8] = "my app, session, version 1"
+    let label: [u8] =
+        "my app, session, version 1"
     let info = label.to_vec()
     for byte in sender { info.push(byte) }
     for byte in receiver { info.push(byte) }
 
-    let bytes = noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>(
+    let bytes = noble_blood.hashes.hkdf<
+        noble_blood.hashes.Sha256
+    >(
         [],
         secret.expose_bytes(),
         info.view_of(),
         32,
     )?
 
-    noble_blood.core.SecretKey.from_mut<noble_blood.ciphers.XChaCha20Poly1305>(
-        mut bytes.view_of_mut(),
-    )?
+    noble_blood.core.SecretKey.from_mut<
+        noble_blood.ciphers.XChaCha20Poly1305
+    >(mut bytes.view_of_mut())?
 }
 ```
 

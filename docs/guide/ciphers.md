@@ -24,12 +24,20 @@ pub struct Letter {
 }
 
 pub fn encrypt_letter(
-    key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>,
+    key: noble_blood.core.SecretKey<
+        noble_blood.ciphers.XChaCha20Poly1305
+    >,
     recipient: [u8],
     message: [u8],
 ) -> Letter
-    needs { noble_blood.core.Crypto, std.sys.Random }
-    fails { noble_blood.core.Error, std.os.Errno }
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails {
+        noble_blood.core.Error,
+        std.os.Errno,
+    }
 {
     let nonce = std.sys.Random.bytes(24)?
     let ciphertext = noble_blood.core.encrypt(
@@ -43,7 +51,9 @@ pub fn encrypt_letter(
 }
 
 pub fn decrypt_letter(
-    key: noble_blood.core.SecretKey<noble_blood.ciphers.XChaCha20Poly1305>,
+    key: noble_blood.core.SecretKey<
+        noble_blood.ciphers.XChaCha20Poly1305
+    >,
     recipient: [u8],
     letter: Letter,
 ) -> Vec<u8>

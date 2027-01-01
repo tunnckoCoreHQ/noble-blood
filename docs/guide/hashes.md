@@ -25,7 +25,9 @@ The package `noble_blood.hashes` has hash algorithms, and the functions that wor
 pub fn digest(data: [u8]) -> Vec<u8>
     needs { noble_blood.core.Crypto }
 {
-    noble_blood.core.hash<noble_blood.hashes.Sha256>(data)
+    noble_blood.core.hash<
+        noble_blood.hashes.Sha256
+    >(data)
 }
 ```
 
@@ -54,11 +56,9 @@ pub fn is_from_partner(
 ) -> bool
     needs { noble_blood.core.Crypto }
 {
-    noble_blood.hashes.verify_hmac<noble_blood.hashes.Sha256>(
-        key,
-        message,
-        code,
-    )
+    noble_blood.hashes.verify_hmac<
+        noble_blood.hashes.Sha256
+    >(key, message, code)
 }
 ```
 
@@ -77,16 +77,16 @@ HKDF of [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) derives keys from one
 | `hkdf_expand<H>(key, info, len)` | The second step: `len` bytes from a key of the first step |
 
 ```rust
-pub fn session_key(shared: [u8], salt: [u8]) -> Vec<u8>
+pub fn session_key(
+    shared: [u8],
+    salt: [u8],
+) -> Vec<u8>
     needs { noble_blood.core.Crypto }
     fails { noble_blood.core.Error }
 {
-    noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>(
-        salt,
-        shared,
-        "my-app session",
-        32,
-    )?
+    noble_blood.hashes.hkdf<
+        noble_blood.hashes.Sha256
+    >(salt, shared, "my-app session", 32)?
 }
 ```
 
