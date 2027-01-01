@@ -9,7 +9,7 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { download, installNoble, nobleVersion } from "../tools/vectors/fetch.mjs";
-import { javaScript, smallTable, speedTables } from "./table.mjs";
+import { nobleJs, smallTable, speedTables } from "./table.mjs";
 
 const [programs, output] = process.argv.slice(2);
 const core = process.env.BENCH_CORE ?? "4";
@@ -48,7 +48,7 @@ const nativeProgram = join(programs, "bench_calls");
 const runners = {
   "AWS-LC": (of) => [nativeProgram, "AWS-LC", ...of, warmUp.native, time],
   "pure Blood": (of) => [nativeProgram, "pure-Blood", ...of, warmUp.native, time],
-  [javaScript]: (of) => [process.execPath, calls, ...of, warmUp.node, time],
+  [nobleJs]: (of) => [process.execPath, calls, ...of, warmUp.node, time],
 };
 const names = Object.keys(runners);
 

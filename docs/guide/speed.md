@@ -1,7 +1,7 @@
 ---
 description: How fast noble-blood is with AWS-LC and in pure Blood on one core, beside the noble libraries in JavaScript, and how to measure it on your machine
 search:
-  keywords: [benchmark, speed, performance, fast, slow, throughput, latency, MB/s, noble, JavaScript, Node]
+  keywords: [benchmark, speed, performance, fast, slow, throughput, latency, MB/s, noble, noble JS, JavaScript, Node]
 ---
 
 # Speed
@@ -14,11 +14,11 @@ These are the numbers of one computer, and yours gives others. Use them to compa
 
 One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. `MB/s` counts 1,000,000 bytes as one MB, and `calls/s` is calls in a second. In the name of a call, KB and MB mean 1,024 and 1,048,576 bytes.
 
-**The factor compares each call with the noble library in JavaScript.** At 38x, noble-blood is 38 times as fast. Below 1x, it is the slower one. Every factor is rounded down.
+**The factor says how many times as fast as noble JS each call is.** The name noble JS means the noble libraries of Paul Miller, written in JavaScript: [noble-hashes](https://github.com/paulmillr/noble-hashes), [noble-ciphers](https://github.com/paulmillr/noble-ciphers), [noble-curves](https://github.com/paulmillr/noble-curves), and [noble-post-quantum](https://github.com/paulmillr/noble-post-quantum). At 38x, noble-blood is 38 times as fast. Below 1x, it is the slower one. Every factor is rounded down.
 
 ### Hashes
 
-| Call | AWS-LC | MB/s | pure Blood | MB/s | JavaScript, MB/s |
+| Call | AWS-LC | MB/s | pure Blood | MB/s | noble JS, MB/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | SHA-256, 64 B | **4.7x** | 388 | **10x** | 830 | 82.1 |
 | SHA-256, 1 KB | **9.2x** | 1,652 | **10x** | 1,922 | 178 |
@@ -32,7 +32,7 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. `MB/s` 
 
 ### Ciphers
 
-| Call | AWS-LC | MB/s | pure Blood | MB/s | JavaScript, MB/s |
+| Call | AWS-LC | MB/s | pure Blood | MB/s | noble JS, MB/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | AES-256-GCM, 64 B | **1.9x** | 46.3 | **1.7x** | 41.3 | 23.7 |
 | AES-256-GCM, 1 KB | **7.3x** | 650 | **6.3x** | 565 | 88.3 |
@@ -45,7 +45,7 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. `MB/s` 
 
 ### Signatures
 
-| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| Call | AWS-LC | calls/s | pure Blood | calls/s | noble JS, calls/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Ed25519, sign | **32x** | 67,787 | **26x** | 56,339 | 2,095 |
 | Ed25519, verify | **16x** | 15,365 | **32x** | 30,140 | 928 |
@@ -65,13 +65,13 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. `MB/s` 
 
 ### Key exchange
 
-| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| Call | AWS-LC | calls/s | pure Blood | calls/s | noble JS, calls/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | X25519, agree | **41x** | 44,067 | **29x** | 31,720 | 1,068 |
 
 ### Post-quantum
 
-| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| Call | AWS-LC | calls/s | pure Blood | calls/s | noble JS, calls/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | ML-KEM-768, encapsulate | **6.5x** | 86,548 | **0.7x** | 9,496 | 13,272 |
 | ML-KEM-768, decapsulate | **4.0x** | 41,945 | **0.4x** | 4,598 | 10,361 |
@@ -84,15 +84,15 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. `MB/s` 
 
 ### Passwords
 
-| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| Call | AWS-LC | calls/s | pure Blood | calls/s | noble JS, calls/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Argon2id, hash | **5.2x** | 60.0 | **4.5x** | 51.9 | 11.4 |
 | scrypt, hash | **1.3x** | 3.64 | **1.2x** | 3.44 | 2.79 |
 | PBKDF2-SHA-256, hash | **7.5x** | 15.3 | **8.3x** | 16.8 | 2.02 |
 
-The 7 rounds differed by at most 7.0% for noble-blood and 28% for JavaScript, counted as half of the distance between the slowest and the fastest round.
+The 7 rounds differed by at most 7.0% for noble-blood and 28% for noble JS, counted as half of the distance between the slowest and the fastest round.
 
-**AWS-LC and pure Blood are native code, and the noble libraries are JavaScript.** Node compiles it while it runs. So a row says how long a call takes, and not which code is written better. Where a cell says "none", that side has no such algorithm, and the row has no factor.
+**AWS-LC and pure Blood are native code, and noble JS is JavaScript.** Node compiles it while it runs. So a row says how long a call takes, and not which code is written better. Where a cell says "none", that side has no such algorithm, and the row has no factor.
 
 ## What the numbers say
 
@@ -106,9 +106,9 @@ The 7 rounds differed by at most 7.0% for noble-blood and 28% for JavaScript, co
 
 ### Where noble-blood is slower
 
-- **Signing with ML-DSA.** Our signer makes [each signature twice](post-quantum.md#when-the-computer-makes-an-error) and compares the two, and it makes the whole key from the seed in each call. The noble library signs one time, with a key that it expanded before.
-- **`sign` with ECDSA over P-256 and P-384.** Our signer [checks each new signature](curves.md#ecdsa-over-p-256) before it gives it to you. The noble library does not by default. With AWS-LC, `sign_randomized` is the fast one.
-- **ML-KEM-768 in pure Blood,** both calls. For `decapsulate`, our secret key is the seed, so the call makes the whole key from it each time. The noble library takes the expanded key. With AWS-LC, both calls are faster than the ones in JavaScript.
+- **Signing with ML-DSA.** Our signer makes [each signature twice](post-quantum.md#when-the-computer-makes-an-error) and compares the two, and it makes the whole key from the seed in each call. The code of noble JS signs one time, with a key that it expanded before.
+- **`sign` with ECDSA over P-256 and P-384.** Our signer [checks each new signature](curves.md#ecdsa-over-p-256) before it gives it to you. The code of noble JS does not by default. With AWS-LC, `sign_randomized` is the fast one.
+- **ML-KEM-768 in pure Blood,** both calls. For `decapsulate`, our secret key is the seed, so the call makes the whole key from it each time. The code of noble JS takes the expanded key. With AWS-LC, both calls are faster than the ones of noble JS.
 
 ## A small program
 
@@ -124,7 +124,7 @@ The times of the 7 rounds differed by at most 2.9%, counted in the same way.
 
 ## How it is measured
 
-- **The same calls.** Each side gets the same keys, messages, and randomness, and takes them through its public API. The script compares a hash of the results and stops when two of them differ. The noble libraries run with the rules of ours, such as no signature of Ed25519 that only ZIP 215 allows.
+- **The same calls.** Each side gets the same keys, messages, and randomness, and takes them through its public API. The script compares a hash of the results and stops when two of them differ. The libraries of noble JS run with the rules of ours, such as no signature of Ed25519 that only ZIP 215 allows.
 - **One core.** Every program runs on the same core, one after the other.
 - **The median of all rounds.** A round has every case with each of the three. The order changes from round to round. The percentages below the tables are half of the distance between the slowest and the fastest round, in percent of the median. They are the largest ones of any row. No round is thrown away.
 - **Rows that were measured again.** In the full run, 13 rows had more than 8% in one of their columns, mostly because of one slow round. The table has them from a second run of seven rounds, right after the first. The other cores were 2% busy in both.
@@ -144,6 +144,6 @@ nix develop -c bash bench/run.sh
 
 It takes about eight minutes, and prints the tables of this page. Close other programs first: a build on the other cores heats the processor, and the numbers then drop by a tenth to a third. The first line of the output says how busy the other cores were.
 
-It gets the noble libraries at the versions that the [test vectors](vectors.md#random-input) use. The variable `BENCH_CORE` picks another core, and `BENCH_ROUNDS` another number of rounds. `BENCH_ONLY="SHA-256 64,X25519 agree"` measures only these rows. With the name of a file after the command, it also writes every round into that file as JSON.
+It gets the libraries of noble JS at the versions that the [test vectors](vectors.md#random-input) use. The variable `BENCH_CORE` picks another core, and `BENCH_ROUNDS` another number of rounds. `BENCH_ONLY="SHA-256 64,X25519 agree"` measures only these rows. With the name of a file after the command, it also writes every round into that file as JSON.
 
 CI does not run it, because its machines do other work at the same time.

@@ -87,9 +87,9 @@ CI also checks each change for timing leaks with Valgrind, and searches the memo
 
 ## Speed
 
-One core of an AMD Ryzen 5 5625U, a laptop processor. The noble libraries are JavaScript in Node, and noble-blood is native code. The factor compares each call with the noble library: at 38x, noble-blood is 38 times as fast, and below 1x it is slower. Every factor is rounded down.
+One core of an AMD Ryzen 5 5625U, a laptop processor. The name noble JS means the noble libraries of Paul Miller in the [table above](#test-vectors), written in JavaScript. They run in Node, and noble-blood is native code. The factor says how many times as fast as noble JS each call is: at 38x, noble-blood is 38 times as fast, and below 1x it is slower. Every factor is rounded down.
 
-| | AWS-LC | Speed | Pure Blood | Speed | noble (JavaScript) |
+| | AWS-LC | Speed | Pure Blood | Speed | noble JS |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | AES-256-GCM, 1 MB | **38x** | 4,716 MB/s | **32x** | 4,024 MB/s | 123 MB/s |
 | SHA-256, 1 MB | **9.7x** | 2,080 MB/s | **9.7x** | 2,087 MB/s | 214 MB/s |
