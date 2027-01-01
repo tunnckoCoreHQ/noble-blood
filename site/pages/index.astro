@@ -94,6 +94,16 @@ const inks = [7, 19, 31, 43];
           <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       ))}
+      {/* A large stamp shows each notch. Here the edge is blurred first and made sharp last, so it has no steps. */}
+      <filter id="ink-fine" x="-4%" y="-12%" width="108%" height="124%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.05 0.07" numOctaves="2" seed="11" result="n" />
+        <feGaussianBlur in="SourceGraphic" stdDeviation="2" />
+        <feDisplacementMap in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" />
+        <feGaussianBlur stdDeviation="0.5" />
+        <feComponentTransfer>
+          <feFuncA type="linear" slope="4" intercept="-1.5" />
+        </feComponentTransfer>
+      </filter>
     </svg>
     <section class="hero">
       <div class="helmet">
@@ -223,9 +233,9 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
       <img
         src="/brand/steel-1400.avif"
         srcset="/brand/steel-700.avif 700w, /brand/steel-1400.avif 1400w"
-        sizes="(min-width: 1600px) 1060px, (min-width: 56rem) 66vw, 200vw"
+        sizes="(min-width: 1600px) 660px, (min-width: 56rem) 41vw, 105vw"
         width="1400"
-        height="1740"
+        height="1739"
         alt=""
         loading="lazy"
       />
@@ -739,12 +749,14 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
   }
 
   .grip,
-  .api {
+  .api,
+  .speed {
     display: grid;
     align-items: center;
   }
 
-  .grip {
+  .grip,
+  .speed {
     grid-template-columns: 41.25% minmax(0, 1fr);
   }
 
@@ -753,12 +765,14 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
   }
 
   .grip img,
-  .api img {
+  .api img,
+  .speed img {
     width: 100%;
     height: auto;
   }
 
-  .grip img {
+  .grip img,
+  .speed img {
     mask-image:
       linear-gradient(0deg, #0000, #000 24%),
       linear-gradient(180deg, #0000, #000 12%),
@@ -907,37 +921,21 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
   }
 
   /* The face of the helmet is above the numbers. */
-  /* The picture and its glow are under the whole part, from edge to edge. */
+  /* The space below, as the other sections have it. */
   .speed {
-    padding-block: clamp(4rem, 8vw, 8rem);
-    background:
-      radial-gradient(60% 50% at 78% 45%, #7a0f16, #0000),
-      radial-gradient(70% 70% at 10% 60%, #3a070c, #0000),
-      #1b0507;
-    mask-image: linear-gradient(180deg, #0000, #000 9%, #000 91%, #0000);
-  }
-
-  .speed img {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 58%;
-    height: 100%;
-    object-fit: cover;
-    object-position: 60% 30%;
-    mask-image: linear-gradient(90deg, #0000 5%, #000 60%);
-  }
-
-  .speed .text {
-    position: relative;
-    width: 58%;
+    padding-bottom: clamp(3rem, 5.25vw, 5.25rem);
   }
 
   .speed h2 mark {
     display: inline-block;
     margin: 0;
-    padding: 0 0.18em 0.06em;
+    padding: 0 0.16em 0.05em;
     font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .speed h2 mark::before {
+    filter: url(#ink-fine);
   }
 
   .speed .text p {
@@ -967,11 +965,11 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
 
   .chart li {
     display: grid;
-    grid-template: "name bar exact" auto "counted bar exact" auto / max-content minmax(0, 1fr) 7rem;
+    grid-template: "name bar exact" auto "counted bar exact" auto / 13.5rem minmax(0, 1fr) 6.75rem;
     align-items: center;
     column-gap: 1.25rem;
     padding-block: clamp(0.7rem, 0.95vw, 0.95rem);
-    border-top: 1px solid #7a2229;
+    border-top: 1px solid #4a1b1d;
   }
 
   .chart b {
@@ -981,10 +979,18 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
 
   .counted {
     grid-area: counted;
-    width: 14.25rem;
-    white-space: nowrap;
     color: #cdb5b0;
     font-size: 1rem;
+  }
+
+  @media (min-width: 75rem) {
+    .chart li {
+      grid-template-columns: 14rem minmax(0, 1fr) 6.75rem;
+    }
+
+    .counted {
+      white-space: nowrap;
+    }
   }
 
   /* The longest bar leaves room for its factor. */
@@ -1004,7 +1010,6 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
   }
 
   .bar strong {
-    color: var(--red-text);
     font-size: 1.2em;
     font-weight: 700;
   }
@@ -1017,7 +1022,7 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
 
   .program {
     padding-block: 1.1rem;
-    border-block: 1px solid #7a2229;
+    border-block: 1px solid #4a1b1d;
   }
 
   .speed .program p {
@@ -1040,43 +1045,6 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
     color: #efe4e0;
     font-size: 1.25em;
     font-weight: 700;
-  }
-
-  /* Beside a name, a bar would be too short here to compare. So it gets a line of its own. */
-  @media (max-width: 75rem) {
-    .speed img {
-      object-position: 30% 30%;
-    }
-
-    .chart li {
-      grid-template: "name factor" auto "bar bar" auto "counted exact" auto / auto auto;
-      row-gap: 0.35rem;
-      padding-block: 0.7rem;
-    }
-
-    .bar {
-      display: contents;
-    }
-
-    .bar::before {
-      grid-area: bar;
-      width: calc(100% * var(--part));
-      height: 0.75rem;
-    }
-
-    .bar strong {
-      grid-area: factor;
-      justify-self: end;
-    }
-
-    .counted,
-    .exact {
-      width: auto;
-    }
-
-    .program strong {
-      display: block;
-    }
   }
 
   @media (max-width: 56rem) {
@@ -1164,7 +1132,8 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
   /* On an upright screen, each picture is behind the text of its section, and fades to black there. */
   @media (max-width: 56rem) and (min-height: 30.01rem), (max-width: 56rem) and (orientation: portrait) {
     .grip,
-    .api {
+    .api,
+    .speed {
       display: flex;
       align-items: flex-end;
       min-height: 100svh;
@@ -1172,7 +1141,8 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
     }
 
     .grip img,
-    .api img {
+    .api img,
+    .speed img {
       position: absolute;
       top: 0;
       left: 50%;
@@ -1187,7 +1157,8 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
         linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000);
     }
 
-    .api img {
+    .api img,
+    .speed img {
       height: min(72svh, 120vw);
       mask-image:
         linear-gradient(0deg, #0000 25%, #000 62%),
@@ -1211,51 +1182,52 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
       font-size: 1.05rem;
     }
 
-    .api .text {
-      padding-top: 38svh;
-    }
-
-    .speed {
-      padding-block: 40svh 4.5rem;
-    }
-
-    /* The sharp picture ends above the chart, so a faint one is under the rest. */
-    .speed::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: url("/brand/steel-700.avif") 50% / cover;
-      opacity: 0.1;
-    }
-
-    .speed img {
-      right: auto;
-      left: 50%;
-      width: auto;
-      height: min(76svh, 124vw);
-      translate: -50% -4%;
-      mask-image:
-        linear-gradient(0deg, #0000 28%, #000 62%),
-        linear-gradient(90deg, #0000, #000 20%, #000 80%, #0000);
-    }
-
+    .api .text,
     .speed .text {
-      width: 100%;
+      padding-top: 38svh;
     }
 
     .speed .text p {
       margin: 1rem 0 1.25rem;
     }
 
+    .chart li {
+      grid-template: "name factor" auto "bar bar" auto "counted exact" auto / auto auto;
+      row-gap: 0.4rem;
+      padding-block: 0.8rem;
+    }
+
+    .bar {
+      display: contents;
+    }
+
+    .bar::before {
+      grid-area: bar;
+      width: calc(100% * var(--part));
+      height: 0.75rem;
+    }
+
+    .bar strong {
+      grid-area: factor;
+      justify-self: end;
+    }
+
     .counted,
-    .exact,
-    .program ul {
+    .exact {
       font-size: 0.9rem;
     }
 
     .speed .program p {
       margin: 0 0 0.75rem;
       font-size: 0.95rem;
+    }
+
+    .program ul {
+      font-size: 0.9rem;
+    }
+
+    .program strong {
+      display: block;
     }
 
     dl {
@@ -1316,9 +1288,13 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
       margin-block: 0.75rem 1rem;
     }
 
+    .chart li {
+      grid-template-columns: 11rem minmax(0, 1fr) 5.5rem;
+      column-gap: 0.75rem;
+    }
+
     .chart,
-    .counted,
-    .exact {
+    .counted {
       font-size: 0.875rem;
     }
 
