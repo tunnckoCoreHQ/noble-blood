@@ -33,7 +33,7 @@ The package `noble_blood.awslc` runs the algorithms with [AWS-LC](implementation
 
 ### When you need a second package
 
-Add every package that your own code names. Blood fetches the packages that another one uses, but it refuses your code when it calls one that is not in your `deps`.
+Add every package that your own code names. Blood also fetches the packages that another one uses, but your own code can call only the ones in your `deps`.
 
 - **Almost every program needs `noble_blood.core`,** because `sign`, `encrypt`, `SecretKey`, and the other shared functions and types are in it. So add it beside the package with your algorithm.
 - **A program that runs with AWS-LC needs `noble_blood.awslc`,** because its `main` [names it](#pick-aws-lc-in-main).

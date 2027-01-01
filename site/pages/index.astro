@@ -89,8 +89,8 @@ const inks = [7, 19, 31];
       />
       <div class="intro">
         <h1>Noble<br />Blood</h1>
-        <p class="lead">Cryptography for the Blood language. Forget to wipe a key, and the compiler refuses your code.</p>
-        <p class="warning">Early and not audited. Not for production.</p>
+        <p class="lead">Cryptography for the Blood language.</p>
+        <p class="lead"><span>No secret left in memory.</span> <span>Enforced at compile time.</span></p>
       </div>
       <a class="stamp button start" href="/docs/guide/install">Get started</a>
     </section>
@@ -123,7 +123,7 @@ const inks = [7, 19, 31];
       <img
         src="/brand/gauntlet-1400.avif"
         srcset="/brand/gauntlet-700.avif 700w, /brand/gauntlet-1400.avif 1400w"
-        sizes="(min-width: 1600px) 660px, (min-width: 56rem) 41vw, 100vw"
+        sizes="(min-width: 1600px) 660px, (min-width: 56rem) 41vw, 105vw"
         width="1400"
         height="1612"
         alt=""
@@ -133,7 +133,7 @@ const inks = [7, 19, 31];
         <h2>An iron grip <br />on every key.</h2>
         <p>A secret key must be wiped before it goes out of scope. Leave out the marked line, and the program does not build.</p>
         <pre tabindex="0"><code><i>let</i>{` key = noble_blood.core.SecretKey
-    .from_mut<noble_blood.curves.Ed25519>(`}<i>mut</i>{` secret)?
+    .from_mut<noble_blood.curves.Ed25519>(`}<span class="break">{"\n        "}</span><i>mut</i>{` secret`}<span class="break">{"\n    "}</span>{`)?
 `}<mark class="stamp">defer key.wipe()</mark>{`
 noble_blood.core.sign(key, message)?`}</code></pre>
       </div>
@@ -146,7 +146,7 @@ noble_blood.core.sign(key, message)?`}</code></pre>
           {api.map(({ name, items }) => (
             <div>
               <dt>{name}</dt>
-              <dd>{items}</dd>
+              <dd>{items.split(" ").map((word) => <><span>{word}</span>{" "}</>)}</dd>
             </div>
           ))}
         </dl>
@@ -154,7 +154,7 @@ noble_blood.core.sign(key, message)?`}</code></pre>
       <img
         src="/brand/visor-1400.avif"
         srcset="/brand/visor-700.avif 700w, /brand/visor-1400.avif 1400w"
-        sizes="(min-width: 1600px) 660px, (min-width: 56rem) 41vw, 100vw"
+        sizes="(min-width: 1600px) 660px, (min-width: 56rem) 41vw, 105vw"
         width="1400"
         height="1740"
         alt=""
@@ -166,7 +166,7 @@ noble_blood.core.sign(key, message)?`}</code></pre>
       <img
         src="/brand/steel-2000.avif"
         srcset="/brand/steel-1000.avif 1000w, /brand/steel-2000.avif 2000w"
-        sizes="(min-width: 1600px) 1600px, (min-width: 56rem) 100vw, 260vw"
+        sizes="(min-width: 1600px) 1600px, (min-width: 56rem) 100vw, 200vw"
         width="2000"
         height="800"
         alt=""
@@ -442,10 +442,13 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     line-height: 1.4;
   }
 
-  .warning {
-    margin-top: 0.35rem;
-    color: #cdb5b0;
-    font-size: 1.0625rem;
+  /* A line can end only between the two sentences. */
+  .lead span {
+    display: inline-block;
+  }
+
+  .lead + .lead {
+    margin-top: 0.3em;
   }
 
   .start {
@@ -568,6 +571,11 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     font-style: normal;
   }
 
+  /* Only a phone needs the longest line in three parts. */
+  .break {
+    display: none;
+  }
+
   mark {
     margin-left: -0.5em;
     padding: 0.15em 0.5em;
@@ -661,19 +669,18 @@ noble_blood.core.sign(key, message)?`}</code></pre>
       align-items: flex-start;
       justify-content: flex-end;
       height: auto;
-      /* The first screen has all of the hero, and the start of the next heading below it. */
-      min-height: calc(100svh - 4.5rem);
-      padding-block: 8rem 0;
+      min-height: 100svh;
+      padding-block: 8rem 1.75rem;
     }
 
     .helmet {
       left: 50%;
       width: auto;
-      height: max(min(75svh, 115vw), 72vw);
+      height: max(min(80svh, 120vw), 72vw);
       clip-path: none;
       mask-image: linear-gradient(0deg, #0000, #000 45%);
-      /* The eyes move up, so that they stay above the text. */
-      translate: -50% -24%;
+      /* The eyes stay above the title. */
+      translate: -50% -25%;
     }
 
     .intro {
@@ -681,24 +688,21 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     }
 
     h1 {
-      font-size: min(20vw, 13svh);
+      font-size: min(21vw, 14svh);
     }
 
     .lead {
-      max-width: 35rem;
       margin-top: 1rem;
-    }
-
-    .warning {
-      font-size: 1rem;
+      font-size: min(5vw, 1.75rem);
+      line-height: 1.35;
     }
 
     .start {
-      margin: 1.25rem 0 0;
+      margin: 1.5rem 0 0;
     }
 
     .install {
-      padding-top: 2rem;
+      padding-block: 3.5rem 2.5rem;
     }
 
     .tabs {
@@ -720,23 +724,80 @@ noble_blood.core.sign(key, message)?`}</code></pre>
       font-size: min(3.4vw, 1.1rem);
     }
 
-    .grip,
-    .api {
-      grid-template-columns: minmax(0, 1fr);
+    .break {
+      display: inline;
     }
 
+    pre {
+      font-size: min(3.4vw, 1.1rem);
+      line-height: 1.65;
+    }
+  }
+
+  /* On an upright screen, each picture is behind the text of its section, and fades to black there. */
+  @media (max-width: 56rem) and (min-height: 30.01rem), (max-width: 56rem) and (orientation: portrait) {
+    .grip,
     .api {
-      margin-top: 4rem;
+      display: flex;
+      align-items: flex-end;
+      min-height: 100svh;
+      padding-bottom: 2rem;
     }
 
     .grip img,
     .api img {
-      max-width: 40rem;
-      margin-inline: auto;
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: auto;
+      translate: -50% -7%;
+    }
+
+    .grip img {
+      height: min(62svh, 105vw);
       mask-image:
-        linear-gradient(0deg, #0000, #000 25%),
+        linear-gradient(0deg, #0000 10%, #000 45%),
+        linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000);
+    }
+
+    .api img {
+      height: min(72svh, 120vw);
+      mask-image:
+        linear-gradient(0deg, #0000 25%, #000 62%),
         linear-gradient(180deg, #0000, #000 12%),
         linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000);
+    }
+
+    .text {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+    }
+
+    .grip .text {
+      padding-top: 45svh;
+    }
+
+    .text p {
+      margin: 1rem 0 1.25rem;
+      color: #cdb5b0;
+      font-size: 1.05rem;
+    }
+
+    .api .text {
+      padding-top: 38svh;
+    }
+
+    dl {
+      margin-top: 1.25rem;
+    }
+
+    dl > div {
+      grid-template-columns: 10rem minmax(0, 1fr);
+    }
+
+    dd span {
+      white-space: nowrap;
     }
 
     .speed {
@@ -744,14 +805,15 @@ noble_blood.core.sign(key, message)?`}</code></pre>
       align-items: flex-start;
       justify-content: flex-end;
       height: auto;
-      padding-block: 56vw 2.5rem;
+      padding-block: 52vw 2.5rem;
     }
 
     .speed img {
       inset: 0 auto auto 50%;
-      width: 180vw;
+      width: 200vw;
       height: auto;
       translate: -50%;
+      mask-image: linear-gradient(0deg, #0000 15%, #000 80%), linear-gradient(180deg, #0000, #000 12%);
     }
   }
 
@@ -785,11 +847,52 @@ noble_blood.core.sign(key, message)?`}</code></pre>
 
     .lead {
       margin-top: 0.75rem;
+      font-size: 1.1rem;
+    }
+
+    .speed {
+      height: auto;
+      min-height: 100svh;
+    }
+
+    .speed img {
+      mask-image: linear-gradient(0deg, #0000 20%, #000 85%), linear-gradient(180deg, #0000, #000 12%);
+    }
+
+    .speed ul {
+      flex-wrap: nowrap;
+      gap: 1.75rem;
+    }
+
+    .speed :is(ul, a) {
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+
+    strong {
+      font-size: 3rem;
+    }
+
+    .text p {
+      margin-block: 1rem;
       font-size: 1rem;
     }
 
-    .warning {
-      font-size: 0.95rem;
+    pre {
+      font-size: 0.82rem;
+    }
+
+    dl > div {
+      grid-template-columns: 7.25rem minmax(0, 1fr);
+      padding-block: 0.5rem;
+    }
+
+    dt {
+      font-size: 1.1rem;
+    }
+
+    dd {
+      font-size: 0.9rem;
     }
 
     .start {
@@ -799,8 +902,17 @@ noble_blood.core.sign(key, message)?`}</code></pre>
 
   @media (max-width: 40rem) {
     dl > div {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.4rem;
+      grid-template-columns: 7.25rem minmax(0, 1fr);
+      padding-block: 0.6rem;
+    }
+
+    dt {
+      font-size: 1.1rem;
+    }
+
+    dd {
+      font-size: 0.95rem;
+      line-height: 1.4;
     }
   }
 </style>
