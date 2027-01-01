@@ -129,6 +129,10 @@ priv fn call_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>() needs
     Memory.stop("sign", "key")
     assert noble_blood.core.verify<S>(public.view_of(), message, signature.view_of())
 
+    let randomized = noble_blood.core.sign_randomized(key, message)?
+    Memory.stop("sign_randomized", "key")
+    assert noble_blood.core.verify<S>(public.view_of(), message, randomized.view_of())
+
     let randomness_len = noble_blood.core.Signer.randomness_len<S>()
     if randomness_len > 0 {
         let randomness = secret("randomness", randomness_len)
@@ -307,10 +311,11 @@ priv fn refuse_short_key<S: noble_blood.core.Keyed>() needs { Memory } {
     Memory.stop("a key of a wrong length", "")
 }
 
-/// A key above the order of secp256k1 and of P-256: 16 bytes of 0xff, and then secret ones.
+/// A key above the order of each of our curves: bytes of 0xff, and then 16 secret ones.
 priv fn refuse_large_key<S: noble_blood.core.Keyed>() needs { Memory } {
-    let bytes: Vec<u8> = Vec.filled(32, 0xffu8)
-    Memory.secret("refused key", mut bytes.slice_mut(16, 32))
+    let len = S.secret_key_len()
+    let bytes: Vec<u8> = Vec.filled(len, 0xffu8)
+    Memory.secret("refused key", mut bytes.slice_mut(len - 16, len))
     refuse_key<S>(mut bytes)
     Memory.stop("a refused key", "")
 }
@@ -426,6 +431,10 @@ priv fn run(name: str) -> bool needs { Memory, noble_blood.core.Crypto } fails {
         "ECDSA over P-256 of a digest" => {
             refuse_large_key<noble_blood.curves.P256EcdsaDigest>()
             run_signer<noble_blood.curves.P256EcdsaDigest>()?
+        },
+        "ECDSA over P-384" => {
+            refuse_large_key<noble_blood.curves.P384Ecdsa>()
+            run_signer<noble_blood.curves.P384Ecdsa>()?
         },
         "ECDH over P-256" => {
             refuse_large_key<noble_blood.curves.P256Ecdh>()

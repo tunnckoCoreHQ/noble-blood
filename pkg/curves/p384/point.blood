@@ -1,0 +1,65 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The curve P-384 of SP 800-186, which SEC 2 calls secp384r1: the points of y^2 = x^3 - 3 * x + b. No
+/// function here branches on a value or picks a memory address with one.
+// @lat: [[overview#The curves#P-384]]
+namespace noble_blood.curves
+
+/// Names the curve P-384 for the code that fits any curve.
+@derive(Copy)
+priv struct P384 {}
+
+/// 2^384 minus the prime of the coordinates, which is 2^128 + 2^96 - 2^32 + 1.
+priv const P384_P_REST: [u64; 3] = [0xffff_ffff_0000_0001, 0x0000_0000_ffff_ffff, 1]
+
+/// 2^384 minus the number of points.
+priv const P384_N_REST: [u64; 3] = [0x1313_e695_333a_d68d, 0xa7e5_f24d_b74f_5885, 0x389c_b27e_0bc8_d220]
+
+impl Curve for P384 {
+    @inline(always)
+    fn size() -> u64 { 6 }
+
+    fn coordinate_prime() -> [u64; 6] { [0x0000_0000_ffff_ffff, 0xffff_ffff_0000_0000, 0xffff_ffff_ffff_fffe, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff] }
+
+    /// The rest has 129 bits, so the three folds leave less than 2^514, 2^384 + 2^259, and 2^384 + 2^129.
+    fn reduce_coordinate(wide: [u64; 12]) -> [u64; 6] {
+        let left = wide
+        limbs_fold(6, mut left, 6, P384_P_REST)
+        limbs_fold(6, mut left, 3, P384_P_REST)
+        limbs_fold(6, mut left, 1, P384_P_REST)
+        subtract_once<Coordinate<P384>>([left[0], left[1], left[2], left[3], left[4], left[5]], left[6])
+    }
+
+    fn order() -> [u64; 6] { [0xecec_196a_ccc5_2973, 0x581a_0db2_48b0_a77a, 0xc763_4d81_f437_2ddf, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_ffff] }
+
+    /// This rest has 190 bits, so the three folds leave less than 2^575, 2^384 + 2^381, and 2^384 + 2^190.
+    fn reduce_scalar(wide: [u64; 12]) -> [u64; 6] {
+        let left = wide
+        limbs_fold(6, mut left, 6, P384_N_REST)
+        limbs_fold(6, mut left, 3, P384_N_REST)
+        limbs_fold(6, mut left, 1, P384_N_REST)
+        subtract_once<Order<P384>>([left[0], left[1], left[2], left[3], left[4], left[5]], left[6])
+    }
+
+    /// SP 800-186, section 3.2.1.4.
+    fn generator() -> ([u64; 6], [u64; 6]) {
+        (
+            [0x3a54_5e38_7276_0ab7, 0x5502_f25d_bf55_296c, 0x59f7_41e0_8254_2a38, 0x6e1d_3b62_8ba7_9b98, 0x8eb1_c71e_f320_ad74, 0xaa87_ca22_be8b_0537],
+            [0x7a43_1d7c_90ea_0e5f, 0x0a60_b1ce_1d7e_819d, 0xe9da_3113_b5f0_b8c0, 0xf8f4_1dbd_289a_147c, 0x5d9e_98bf_9292_dc29, 0x3617_de4a_9626_2c6f],
+        )
+    }
+
+    fn y_squared(x: Modular<Coordinate<Self>>) -> Modular<Coordinate<Self>> { y_squared_minus_three(x, p384_b()) }
+    fn add(p: Point<Self>, q: Point<Self>) -> Point<Self> { add_minus_three(p, q, p384_b()) }
+    fn double(p: Point<Self>) -> Point<Self> { double_minus_three(p, p384_b()) }
+
+    /// Other software for ES384 makes a high `s` too.
+    fn needs_low_s() -> u64 { 0 }
+    fn digest(message: [u8]) -> Vec<u8> { noble_blood.core.pure_hash<noble_blood.hashes.Sha384>(message) }
+    fn hmac(key: [u8], data: [u8]) -> Vec<u8> { noble_blood.hashes.pure_hmac<noble_blood.hashes.Sha384>(key, data) }
+}
+
+/// The constant b of the curve.
+priv fn p384_b() -> Modular<Coordinate<P384>> {
+    Modular<Coordinate<P384>> { limbs: [0x2a85_c8ed_d3ec_2aef, 0xc656_398d_8a2e_d19d, 0x0314_088f_5013_875a, 0x181d_9c6e_fe81_4112, 0x988e_056b_e3f8_2d19, 0xb331_2fa7_e23e_e7e4] }
+}

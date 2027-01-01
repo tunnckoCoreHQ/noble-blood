@@ -17,7 +17,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | `pkg/core` | The package `noble_blood.core`: the interfaces, the secret key, and the errors that the other packages share. |
 | `pkg/awslc` | The package `noble_blood.awslc`: the layer `AwsLc`, which runs the algorithms of the other packages with AWS-LC. It is the only one with C code. |
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
-| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. Key agreement: X25519, and ECDH over P-256 and secp256k1. |
+| `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, ECDSA over P-256 and P-384, and ECDSA with public key recovery and Schnorr over secp256k1. Key agreement: X25519, and ECDH over P-256 and secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash, and the password hashes Argon2, scrypt, and PBKDF2. |
 | `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation with ML-KEM and X-Wing, and post-quantum signatures with ML-DSA and SLH-DSA. |
 | `pkg/rsa` | The package `noble_blood.rsa`: RSA signatures, which run with AWS-LC only. It has no C code. |
@@ -110,6 +110,8 @@ The trait in [[pkg/core/key_agreement.blood]] is for an algorithm where both sid
 
 An algorithm that signs a digest is a type of its own, and it refuses a message of another length. With a flag instead, a caller could pass a digest where a message belongs, and nothing would refuse it.
 
+A randomized signature is a separate function too, `sign_randomized`, and not a setting of `sign`. So `sign` keeps its promise of the same bytes, and a reader of the code sees which one it is. It works for every algorithm and gives the signature of `sign` where no implementation has a faster one, so generic code needs no question before it.
+
 Extra randomness is a separate function. An algorithm without a place for it takes 0 bytes, so randomness that would have no effect is an error.
 
 ### The secret key
@@ -155,7 +157,7 @@ The package `noble_blood.awslc` runs the algorithms with AWS-LC v5.19.0. The fil
 - **The archive is the one of Blood,** from its package `crypto.awslc`, with a prefix on each name. So a program that uses both links one library. [[tools/awslc-archives.sh]] compares them.
 - **Argon2 is a library of its own in that archive,** see [[0008-the-reference-code-of-argon2]].
 - **The C code is typed by the headers of AWS-LC.** Blood could call AWS-LC without it, but then no compiler would check the arguments.
-- **No state stays in C between two calls,** and nothing there but [[0009-rsa-only-in-aws-lc#Random bytes inside of AWS-LC|RSA]] draws random bytes.
+- **No state stays in C between two calls,** and nothing there but [[0009-rsa-only-in-aws-lc#Random bytes inside of AWS-LC|RSA]] and [[overview#AWS-LC#The randomized signer of ECDSA|the randomized signer]] draws random bytes.
 - **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages. After the key generation of ML-DSA it is `wipe_deep_stack`.
 
 The page [[docs/guide/implementations.md]] has the table of what runs on what, and the first test in [[pkg/awslc/awslc_tests.blood]] is the same table.
@@ -168,11 +170,21 @@ AWS-LC takes some input that we refuse. Our rule wins, with a check in [[pkg/aws
 | --- | --- | --- |
 | Ed25519 | Takes a public key of small or mixed order, and one that is not canonical | A signature that AWS-LC accepts also has to pass `verify` of `std.crypto`, which is strict |
 | ECDSA over secp256k1 | Takes a high `s` | A comparison refuses it before the call |
-| ECDSA | Signs with a random nonce | Our signer stays, see [[0006-aws-lc-by-default#What stays ours, and why]] |
+| ECDSA | Signs with a random nonce | `sign` stays ours, see [[0006-aws-lc-by-default#What stays ours, and why]], and [[overview#AWS-LC#The randomized signer of ECDSA]] takes it |
 | ML-DSA | Signs with its own random bytes | Our signer stays, for the same reason |
 | Points of SEC 1 | Takes forms with another first byte | The C code takes only `2` and `3` |
 
 The second `verify` of Ed25519 costs its time again. A check of the key alone would be enough, but `std.crypto` has none that is public, and our own would be new code. AWS-LC refuses the rest itself: a zero of X25519, a point beside the curve, and a public key of ML-KEM with a number that is too large. For ML-DSA it refuses the same signatures as we do, also the ones with malformed hints.
+
+### The randomized signer of ECDSA
+
+The function `sign_randomized` of [[pkg/core/signer.blood]] promises no bytes, so over P-256 and P-384 it runs `ECDSA_do_sign` of AWS-LC. For a signature of `sign`, the multiplications of our own code and the check take almost all of the time.
+
+- **AWS-LC draws the nonce.** It mixes a SHA-512 of the secret key and the digest into the draw, so a bad source of randomness alone does not repeat a nonce.
+- **Nothing checks the signature.** The check of [[overview#The curves#The shared code of the curves#The ECDSA signer checks its signature|our signer]] is there because the nonce is the same for the same message. Here it is another one, so a correct and a wrong signature together do not give the key. A `verify` in the C code would make the call about 5 times as slow over P-256 and 4 times over P-384, and a caller who wants it can call `verify`.
+- **What an error can still do.** A signature that was made with one wrong bit in the secret key tells which bit that was. So it takes an error for each bit, and not one for the whole key.
+- **Pure Blood gives the signature of `sign`.** The package has no right to randomness, and the nonce of RFC 6979 needs none. An `Unsupported` would only make each caller write that branch.
+- **secp256k1 and ML-DSA are not there.** AWS-LC could sign with both, and nobody needs it yet. secp256k1 would also need the low `s` after the signature.
 
 ### X-Wing from its parts
 
@@ -186,7 +198,7 @@ The steps are the ones of [[overview#The post-quantum algorithms#X-Wing]], a sec
 
 Most of them are places that AWS-LC itself marks as public, such as whether a key is in range and whether a point is the neutral one. The marks are not in the archive, because it is a normal build.
 
-One report is about a memory address, in the addition of two points of secp256k1. The compiler uses a register again whose value is always zero there. We read the machine code to find that out.
+Two reports are about a memory address, in the addition of two points of secp256k1 and of P-384. The compiler uses a register again whose value is always zero there. We read the machine code to find that out.
 
 For ML-DSA, the entries are about the draws of the public matrix and of the small secret numbers. AWS-LC marks both in its source, with the reason that we give in [[overview#The post-quantum algorithms#ML-DSA#What a signature may show about its loops]].
 
@@ -204,11 +216,11 @@ What two curves share is in the root of the package.
 
 ### The shared code of the curves
 
-The curves secp256k1 and P-256 are our own code, and they share all of it but their numbers, their formulas for points, and the rule for `s`. So the check of a new signature exists one time.
+The curves secp256k1, P-256, and P-384 are our own code, and they share all of it but their numbers, their formulas for points, the hash, and the rule for `s`. So the check of a new signature exists one time.
 
 One type for each curve implements the trait `Curve` in [[pkg/curves/curve.blood]]. The functions of ECDSA and ECDH take that type as a parameter, and the compiler makes a version for each curve.
 
-The type also says whether ECDSA needs the low `s`. That is a rule of the signature and not of the curve, but it is the only one that differs, and a second trait would hold nothing else.
+The type also says whether ECDSA needs the low `s`, and which hash it uses. These are rules of the signature and not of the curve, but each curve here has only one answer, and a second trait would hold nothing else.
 
 #### The ECDSA signer checks its signature
 
@@ -229,12 +241,13 @@ The verification itself is `ecdsa_matches`, the same as in `verify`. It does not
 
 #### The arithmetic
 
-[[pkg/curves/modular.blood]] has the arithmetic modulo any prime of 256 bits, and [[pkg/curves/curve.blood]] the points of any curve. A curve supplies its numbers and formulas through the trait `Curve`.
+[[pkg/curves/modular.blood]] has the arithmetic modulo any prime of 256 or 384 bits, and [[pkg/curves/curve.blood]] the points of any curve. A curve supplies its numbers and formulas through the trait `Curve`.
 
 - **A number carries its prime in the type.** So nobody adds a coordinate to a scalar. The type names the curve too, so nobody mixes the numbers of two curves.
+- **Every number has room for 384 bits.** Blood has no parameter for the length of an array. The curve says how many limbs it uses, which is a constant for the compiler, so P-256 and secp256k1 do no work for the others. We measured no difference to the code that had only four limbs. A type of its own for each length would repeat the signer and its check.
 - **A copy of a secret shows in the code.** The types that hold one are not `Copy`, and `blood-lint.json` tells the lint that this is on purpose.
 - **Every result is fully reduced.** Each number has one form, so a comparison needs no step before it that somebody could forget. It costs a subtraction for each addition.
-- **The addition is complete.** The formulas of Renes, Costello, and Batina hold for all pairs of points, so no special case needs a branch or a proof. They have a version for each kind of curve. secp256k1 has `a = 0`, and P-256 has `a = -3`.
+- **The addition is complete.** The formulas of Renes, Costello, and Batina hold for all pairs of points, so no special case needs a branch or a proof. They have a version for each kind of curve. secp256k1 has `a = 0`, and P-256 and P-384 have `a = -3` and share their formulas in [[pkg/curves/minus_three.blood]].
 - **One multiplication serves every caller.** It takes any point, and it is constant in time also for `verify`, which has no secret. A faster one for public numbers would be a second function that must never see a secret.
 - **No blinding.** Nothing depends on a secret in time or in a memory address, so there is nothing to blind. Power use and planted faults are not covered.
 
@@ -243,7 +256,7 @@ The verification itself is `ecdsa_matches`, the same as in `verify`. It does not
 The function `declassify` in [[pkg/curves/declassify.blood]] is the only way from a secret to a branch, and it has seven calls.
 
 - **Whether a secret key is valid.** The caller gets this answer as an error.
-- **Whether a candidate for the nonce is in range.** A refused one is never used. The chance is about 2^-128 over secp256k1, and 2^-32 over P-256.
+- **Whether a candidate for the nonce is in range.** A refused one is never used. The chance is about 2^-128 over secp256k1, 2^-32 over P-256, and 2^-194 over P-384.
 - **Whether `r` or `s` is zero.** Then the next candidate follows, and no signature with a zero leaves the function.
 - **Whether a new ECDSA or Schnorr signature passed its check,** with one call for each. The caller gets this answer as an error, and a wrong signature stays inside.
 - **Whether the common point of ECDH is neutral, and whether X25519 gave zero.** The caller gets this answer as an error, and the public key of the other side decides it.
@@ -277,6 +290,14 @@ ECDSA, Schnorr, and ECDH over secp256k1 are our own code in pure Blood, because 
 The two types of ECDSA in [[pkg/curves/secp256k1/ecdsa.blood]] share every step, and only one hashes the message. Their choices are the ones of noble-secp256k1: the nonce of RFC 6979, a low `s`, and a refused high one. The page [[docs/guide/curves.md]] lists what `verify` refuses.
 
 The extra randomness of ECDSA has exactly 32 bytes. The RFC allows any length, but an interface with a free length could not refuse a wrong one.
+
+#### The low form of a foreign signature
+
+`secp256k1_low_s` in [[pkg/curves/secp256k1/ecdsa.blood]] changes a high `s` of other software into the low one. It is a function before `verify`, and not a setting of it.
+
+OpenSSL gives a high `s` for about half of its signatures, so a program that checks tokens with `ES256K` needs both forms. A flag on `verify`, or a second type that takes both, would put the loose rule one word away from the strict one, in code that does not say why. The call of a function shows where a program gives the strict rule up.
+
+It refuses numbers out of range but does not verify, and everything in it is public.
 
 #### Recovering the public key
 
@@ -356,9 +377,27 @@ The nonce of RFC 6979 comes from HMAC with the hash that signs. Ours is always S
 
 An implementation that replaces this one has to pass all that [[tools/vectors.sh]] runs for P-256 first.
 
+### P-384
+
+ECDSA over P-384 is our own code in pure Blood, in the folder `pkg/curves/p384`. Only its numbers and its reductions are new, in [[pkg/curves/p384/point.blood]]. All else is the shared code of the curves.
+
+Both primes, the one of the coordinates and the order, are 2^384 minus a number of at most 190 bits. So one function, `limbs_fold`, reduces both, and the order of secp256k1 too. It multiplies what is above 2^384 with that number and adds it below, three times. Comments give the bound after each time.
+
+- **SHA-384 is the only hash,** for the message and for the nonce of RFC 6979, as in `ES384`.
+- **There is no type for a digest and no ECDH.** Nobody needs them yet. Each would be a few lines over the shared code, and its vectors.
+- **A high `s` is accepted,** for the reason in [[overview#The curves#P-256#Both forms of a signature]].
+
+#### The test vectors of P-384
+
+The tests hold the signatures of RFC 6979 and of NIST with SHA-384, and the file of Wycheproof with SHA-384 and `r || s`. noble-curves made the sums of points and the signatures with extra randomness.
+
+Random numbers almost never reach the last carry of a reduction, so `p384_reductions` has numbers that are built for it. An implementation that replaces this one has to pass all that [[tools/vectors.sh]] runs for P-384 first.
+
+[[pkg/curves/tokens_tests.blood]] has one token with `ES384` and one with `ES256K` and a high `s`, which the library jose made with OpenSSL.
+
 ### Key agreement over the curves
 
-ECDH over both curves is in [[pkg/curves/ecdh.blood]], one multiplication of a point after the checks. The shared secret is the coordinate `x` of the common point, as in SEC 1.
+ECDH over P-256 and secp256k1 is in [[pkg/curves/ecdh.blood]], one multiplication of a point after the checks. The shared secret is the coordinate `x` of the common point, as in SEC 1.
 
 - **The public key is the compressed form,** as in `Signer`. The interface has one length for each algorithm, and two functions for each curve change the form. A compressed key cannot name a point beside the curve, so nobody can forget that check.
 - **Only the neutral point is refused,** and not a shared secret of 32 zero bytes. P-256 has two points with `x = 0`, and Wycheproof has a valid vector with one of them. A valid key never gives the neutral point, because the order is prime. So the check finds only an error of the computer.

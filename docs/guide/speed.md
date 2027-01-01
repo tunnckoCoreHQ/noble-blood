@@ -36,10 +36,14 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1
 | PBKDF2-SHA-256 | hash | 16.4/s ±42% | 16.7/s ±17% | 1.93/s ±69% |
 | Ed25519 | sign | 68,030/s ±0.6% | 57,226/s ±1.4% | 2,074/s ±2.1% |
 | Ed25519 | verify | 15,462/s ±0.9% | 30,412/s ±2.5% | 923/s ±1.9% |
-| ECDSA-P-256 | sign | 1,856/s ±1.3% | 1,871/s ±1.4% | 2,624/s ±1.5% |
-| ECDSA-P-256 | verify | 17,070/s ±2.1% | 3,819/s ±1.3% | 613/s ±2.4% |
-| ECDSA-secp256k1 | sign | 3,165/s ±0.8% | 3,175/s ±5.6% | 2,544/s ±1.4% |
-| ECDSA-secp256k1 | verify | 4,528/s ±1.1% | 6,542/s ±1.3% | 833/s ±20% |
+| ECDSA-P-256 | sign | 1,665/s ±2.7% | 1,678/s ±0.6% | 2,626/s ±3.1% |
+| ECDSA-P-256 | sign_randomized | 69,460/s ±6.5% | 1,682/s ±1.2% | 2,577/s ±2.8% |
+| ECDSA-P-256 | verify | 17,112/s ±5.8% | 3,415/s ±4.4% | 611/s ±8.5% |
+| ECDSA-P-384 | sign | 462/s ±0.5% | 457/s ±5.0% | 1,426/s ±3.1% |
+| ECDSA-P-384 | sign_randomized | 13,095/s ±0.8% | 463/s ±1.0% | 1,414/s ±1.4% |
+| ECDSA-P-384 | verify | 4,982/s ±0.5% | 932/s ±0.8% | 299/s ±1.7% |
+| ECDSA-secp256k1 | sign | 3,072/s ±0.6% | 3,091/s ±0.6% | 2,550/s ±1.6% |
+| ECDSA-secp256k1 | verify | 4,574/s ±1.2% | 6,442/s ±0.7% | 855/s ±1.8% |
 | Schnorr | sign | 2,804/s ±13% | 2,808/s ±3.3% | 537/s ±9.6% |
 | Schnorr | verify | 6,911/s ±12% | 6,777/s ±15% | 872/s ±3.0% |
 | Recovery | recover | 6,515/s ±2.5% | 6,582/s ±1.6% | 834/s ±26% |
@@ -61,12 +65,14 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1
 - **Short messages cost more for each byte.** Each call of a cipher also wipes the stack that it used, and that time is the same for 64 bytes and for 16 KB.
 - **AWS-LC is not always the faster one.** Its `verify` of Ed25519 is slower here, because we run a second one for [the keys that AWS-LC takes and we refuse](implementations.md#what-runs-on-what). Pure Blood is also faster for short hashes, SHA3-256, ChaCha20-Poly1305, and `verify` over secp256k1.
 - **Some rows are the same code in both columns.** Signing with ECDSA and ML-DSA, Schnorr, public key recovery, and SLH-DSA run in [pure Blood](implementations.md#what-runs-on-what) with both.
+- **`sign_randomized` is about 40 times as fast as `sign` over P-256** with AWS-LC, and about 28 times over P-384. It promises [no equal signatures, and has no check](curves.md#sign-many-tokens). In pure Blood it is the same code as `sign`.
+- **The rows of ECDSA are from another run than the rest,** on the same computer.
 - **A password hash is slow on purpose.** The three rows use the least that OWASP names, which are [the defaults](passwords.md#settings). One call of Argon2id takes about 20 milliseconds, and one of scrypt about 300. These rows are from another run than the rest. Other programs ran at the same time in three of its seven rounds, so the numbers after ± are large.
 
 ### Where noble-blood is slower
 
 - **Signing with ML-DSA.** Our signer makes [each signature twice](post-quantum.md#when-the-computer-makes-an-error) and compares the two, and it makes the whole key from the seed in each call. The noble library signs one time, with a key that it expanded before.
-- **Signing with ECDSA over P-256.** Our signer [checks each new signature](curves.md#ecdsa-over-p-256) before it gives it to you. The noble library does not by default.
+- **`sign` with ECDSA over P-256 and P-384.** Our signer [checks each new signature](curves.md#ecdsa-over-p-256) before it gives it to you. The noble library does not by default. With AWS-LC, `sign_randomized` is the fast one.
 - **ML-KEM-768 in pure Blood,** both calls. For `decapsulate`, our secret key is the seed, so the call makes the whole key from it each time. The noble library takes the expanded key. With AWS-LC, both calls are faster than the ones in JavaScript.
 
 ## A small program

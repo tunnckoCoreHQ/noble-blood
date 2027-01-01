@@ -60,7 +60,14 @@
       "passed": 0,
       "failed": 0,
       "leftOut": {
-        "a curve that we do not have": 2198
+        "a curve that we do not have": 1991
+      }
+    },
+    "ECDSA-P-384": {
+      "passed": 52,
+      "failed": 0,
+      "leftOut": {
+        "P-384 with another hash than SHA-384": 155
       }
     },
     "ECDH": {
@@ -317,7 +324,15 @@
       "passed": 0,
       "failed": 0,
       "leftOut": {
-        "a curve that we do not have": 9770
+        "a curve that we do not have": 8889
+      }
+    },
+    "ECDSA-P-384": {
+      "passed": 56,
+      "failed": 0,
+      "leftOut": {
+        "P-384 with another hash than SHA-384": 418,
+        "a message that ends inside of a byte": 407
       }
     },
     "ECDSA-P-256": {
@@ -581,19 +596,27 @@
       }
     },
     "ECDSA": {
-      "passed": 1788,
+      "passed": 1790,
       "failed": 0,
       "leftOut": {
-        "an invalid signature in malformed DER, or with a number above 32 bytes": 1636,
-        "the same input as another vector": 1230
+        "an invalid signature in malformed DER, or with a number that is too long": 1636,
+        "the same input as another vector": 1228
       }
     },
     "ECDSA-P-256": {
       "passed": 1436,
       "failed": 0,
       "leftOut": {
-        "an invalid signature in malformed DER, or with a number above 32 bytes": 1175,
+        "an invalid signature in malformed DER, or with a number that is too long": 1175,
         "the same input as another vector": 789
+      }
+    },
+    "ECDSA-P-384": {
+      "passed": 288,
+      "failed": 0,
+      "leftOut": {
+        "an invalid signature in malformed DER, or with a number that is too long": 235,
+        "the same input as another vector": 261
       }
     },
     "ECDH-P-256": {
@@ -839,7 +862,14 @@
       "failed": 0,
       "leftOut": {
         "DSA": 20,
-        "a curve that we do not have": 140
+        "a curve that we do not have": 130
+      }
+    },
+    "ECDSA-P-384": {
+      "passed": 2,
+      "failed": 0,
+      "leftOut": {
+        "P-384 with another hash than SHA-384": 8
       }
     },
     "X25519": {
@@ -1133,6 +1163,11 @@
       "leftOut": {}
     },
     "ECDSA-P-256": {
+      "passed": 6000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "ECDSA-P-384": {
       "passed": 6000,
       "failed": 0,
       "leftOut": {}

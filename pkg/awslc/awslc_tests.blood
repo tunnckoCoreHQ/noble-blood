@@ -11,10 +11,12 @@ test "AWS-LC runs all that it has, and leaves the rest to the pure-Blood code" {
         for algorithm in [noble_blood.core.Algorithm.Aes128Gcm, .Aes256Gcm, .ChaCha20Poly1305, .XChaCha20Poly1305] {
             assert noble_blood.core.Crypto.runs(.Encrypt, algorithm)
         }
-        for algorithm in [noble_blood.core.Algorithm.Ed25519, .P256Ecdsa, .P256EcdsaDigest, .Secp256k1Ecdsa, .Secp256k1EcdsaDigest, .MlDsa44, .MlDsa65, .MlDsa87] {
+        for algorithm in [noble_blood.core.Algorithm.Ed25519, .P256Ecdsa, .P256EcdsaDigest, .P384Ecdsa, .Secp256k1Ecdsa, .Secp256k1EcdsaDigest, .MlDsa44, .MlDsa65, .MlDsa87] {
             assert noble_blood.core.Crypto.runs(.PublicKey, algorithm)
             assert noble_blood.core.Crypto.runs(.Verify, algorithm)
             assert noble_blood.core.Crypto.runs(.Sign, algorithm) == (algorithm == .Ed25519)
+            let randomized = algorithm == .P256Ecdsa || algorithm == .P256EcdsaDigest || algorithm == .P384Ecdsa
+            assert noble_blood.core.Crypto.runs(.SignRandomized, algorithm) == randomized
         }
         for algorithm in [noble_blood.core.Algorithm.RsaPkcs1Sha256, .RsaPkcs1Sha384, .RsaPkcs1Sha512, .RsaPssSha256, .RsaPssSha384, .RsaPssSha512] {
             assert noble_blood.core.Crypto.runs(.Sign, algorithm) && noble_blood.core.Crypto.runs(.Verify, algorithm)
@@ -32,7 +34,7 @@ test "AWS-LC runs all that it has, and leaves the rest to the pure-Blood code" {
             assert !noble_blood.core.Crypto.runs(.Hash, algorithm)
         }
         assert !noble_blood.core.Crypto.runs(.HashPassword, .Sha256)
-        for task in [noble_blood.core.Task.Hash, .Hmac, .PublicKey, .Sign, .Verify, .Encrypt, .Encapsulate, .Agree, .HashPassword] {
+        for task in [noble_blood.core.Task.Hash, .Hmac, .PublicKey, .Sign, .SignRandomized, .Verify, .Encrypt, .Encapsulate, .Agree, .HashPassword] {
             assert !noble_blood.core.Crypto.runs(task, .Other)
         }
     }

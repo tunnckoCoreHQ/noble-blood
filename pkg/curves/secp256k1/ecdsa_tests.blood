@@ -25,7 +25,7 @@ test "secp256k1 gives the nonces of RFC 6979, also after refused ones" {
             let reduced = [0u8; 32]
             modular_write(z, mut reduced, 0)
 
-            let state = rfc6979_start(secret.view_of(), reduced, [])
+            let state = rfc6979_start<Secp256k1>(secret.view_of(), reduced, [])
             for i in 0u64..16 {
                 let candidate = [0u8; 32]
                 rfc6979_next(mut state, mut candidate)
@@ -35,8 +35,8 @@ test "secp256k1 gives the nonces of RFC 6979, also after refused ones" {
             }
 
             rfc6979_wipe(mut state)
-            assert state.key == [0u8; 32]
-            assert state.value == [0u8; 32]
+            assert state.key == [0u8; 48]
+            assert state.value == [0u8; 48]
             count = count + 1
         }
         assert count == 10
@@ -195,4 +195,32 @@ test "a new secp256k1 key signs, and only its own public key verifies the signat
             assert !secp256k1_accepts<Secp256k1Ecdsa>("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798", "010203", std.text.to_hex(signature))?
         }
     }
+}
+
+/// The numbers `r` and `s` as the 64 bytes of a signature.
+fn secp256k1_low_form(r: str, s: str) -> str fails { std.Malformed } {
+    match secp256k1_low_s(std.text.from_hex("$r$s")?.view_of()) {
+        .Some(low) => std.text.to_hex(low.to_vec()),
+        .None => "none",
+    }
+}
+
+test "the low form of a signature over secp256k1 has the low s, and there is none for numbers out of range" {
+    let (zero, one) = ("0000000000000000000000000000000000000000000000000000000000000000", "0000000000000000000000000000000000000000000000000000000000000001")
+    let order = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+    let last = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140"
+    let half = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0"
+    let above_half = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a1"
+
+    assert secp256k1_low_form(one, one)? == "$one$one"
+    assert secp256k1_low_form(last, half)? == "$last$half"
+    assert secp256k1_low_form(last, above_half)? == "$last$half"
+    assert secp256k1_low_form(one, last)? == "$one$one"
+    for wrong in [zero, order] {
+        assert secp256k1_low_form(wrong, one)? == "none"
+        assert secp256k1_low_form(one, wrong)? == "none"
+    }
+
+    let long = [1u8; 70]
+    for len in 0u64..70 { assert secp256k1_low_s(long[0..len]).is_some() == (len == 64) }
 }

@@ -13,7 +13,7 @@ An implementation is the code that runs an algorithm. There are two, and your pr
 - **`noble_blood.awslc.AwsLc`** is the default choice. It runs all that it can with [AWS-LC](https://github.com/aws/aws-lc), the crypto library of Amazon Web Services, and the rest with the pure-Blood code.
 - **`noble_blood.core.PureBlood`** runs everything but [RSA](#what-only-aws-lc-has) with pure Blood: the `std.crypto` of Blood, and our own code. It is for a target without AWS-LC, for a project that allows no C code, and for tests.
 
-Both take the same input, give the same bytes, and refuse the same. Every [test vector](vectors.md) runs with both. The one exception is RSA.
+Both take the same input, give the same bytes, and refuse the same. Every [test vector](vectors.md) runs with both. There are two exceptions: RSA, and the signatures of [`sign_randomized`](curves.md#sign-many-tokens), which promises no bytes.
 
 ## Pick one
 
@@ -56,7 +56,8 @@ This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBloo
 | AES-128-GCM, AES-256-GCM | All | |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | All | |
 | Ed25519 | Public key, `sign`, `verify` | A second `verify`, for the keys that AWS-LC takes and we refuse |
-| ECDSA over P-256 and secp256k1 | Public key, `verify` | `sign`, because AWS-LC signs only with a random nonce |
+| ECDSA over P-256 and P-384 | Public key, `verify`, `sign_randomized` | `sign`, because AWS-LC signs only with a random nonce |
+| ECDSA over secp256k1 | Public key, `verify` | `sign` and `sign_randomized` |
 | Recoverable signatures and public key recovery | | All |
 | Schnorr over secp256k1 | | All |
 | X25519, ECDH over P-256 and secp256k1 | All | |
@@ -66,7 +67,7 @@ This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBloo
 | SLH-DSA, with the hashes in it | | All |
 | [RSA](rsa.md) | All, and there is no other code | |
 
-These parts are pure Blood with both: the check of a new [secret key](interfaces.md#secret-keys), the wipes, and the functions that change the [form of a public key](curves.md#the-forms-of-a-public-key). So are the functions `pure_hash` and `pure_hmac`, as their names say.
+These parts are pure Blood with both: the check of a new [secret key](interfaces.md#secret-keys), the wipes, and the functions that change the [form of a public key](curves.md#the-forms-of-a-public-key) or of [a signature with a high `s`](curves.md#a-signature-with-a-high-s). So are the functions `pure_hash` and `pure_hmac`, as their names say.
 
 ### Argon2 is not from AWS-LC
 
@@ -90,6 +91,8 @@ For every other algorithm, it is true with both.
 
 A signature of `sign` is the same each time, because its nonce comes from the secret key and the message, as RFC 6979 says. AWS-LC draws a random nonce. It has one function that takes a nonce, and its own documentation says that it is for tests only and may leak the secret key. So the signer stays ours, with its [check of each new signature](curves.md#ecdsa-over-secp256k1).
 
+The function [`sign_randomized`](curves.md#sign-many-tokens) does not promise the same signature. So over P-256 and P-384, AWS-LC runs it, and it is much faster.
+
 ML-DSA is the same case. FIPS 204 allows a signature without random bytes, but every documented function of AWS-LC draws 32 of them. The library also has a function that takes these bytes, without a header, so nothing promises how it behaves. We do not call it. Our signer makes [each signature twice](post-quantum.md#when-the-computer-makes-an-error).
 
 ## Where AWS-LC runs
@@ -108,7 +111,7 @@ Blood refuses the C code of a fetched package when Clang comes from Nix, because
 ## What it means for a review
 
 - **It is C code in your program.** The line `allow_ffi: true` in your `package.blood` allows it. Blood cannot limit what C code does. `PureBlood` needs no such line.
-- **It draws random bytes for RSA,** from the operating system: the salt of `Pss`, and numbers that hide a secret key while it signs or is checked. For all else, your program gives the random bytes.
+- **It draws random bytes for RSA and `sign_randomized`,** from the operating system: the salt of `Pss`, numbers that hide a secret RSA key while it signs or is checked, and the nonce of ECDSA. For all else, your program gives the random bytes.
 - **AWS-LC is not a certified module here.** The build is not the one with the FIPS validation.
 - **Nobody audited the calls.** AWS-LC is used in large services, but the code between it and your program is ours.
 - **It reads one variable of the environment,** `OPENSSL_ia32cap` on x86-64 or `OPENSSL_armcap` on ARM, which can turn off instructions of the processor.

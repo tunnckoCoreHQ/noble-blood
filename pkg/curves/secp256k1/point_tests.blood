@@ -50,7 +50,7 @@ test "the reductions of secp256k1 are right at every carry" {
     for line in secp256k1_reductions().split("\n") {
         let v = line.split(",")
         let bytes = std.text.from_hex(v[1])?
-        let wide = [0u64; 8]
+        let wide = [0u64; 12]
         for i in 0u64..8 { wide[i] = std.bytes.load_u64_be(bytes.view_of(), 56 - 8 * i) }
 
         let limbs = if v[0] == "p" { Secp256k1.reduce_coordinate(wide) } else { Secp256k1.reduce_scalar(wide) }
@@ -76,12 +76,12 @@ test "a number modulo a prime wraps at the borders, and its wipe leaves zeros" {
     assert modular_is_zero(from_prime) == 1
 
     modular_wipe(mut last)
-    assert last.limbs == [0u64; 4]
+    assert last.limbs == [0u64; 6]
     let point = point_generator<Secp256k1>()
     point_wipe(mut point)
-    assert point.x.limbs == [0u64; 4]
-    assert point.y.limbs == [0u64; 4]
-    assert point.z.limbs == [0u64; 4]
+    assert point.x.limbs == [0u64; 6]
+    assert point.y.limbs == [0u64; 6]
+    assert point.z.limbs == [0u64; 6]
 }
 
 /// Half of the order, rounded down, is the largest low number.

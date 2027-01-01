@@ -1,0 +1,41 @@
+/// Tokens of JWT that jose 4.15.9 made with the OpenSSL of Node 24. They show that the formats fit, from the text of a token to the answer.
+namespace noble_blood.curves
+
+fn base64url(text: str) -> Vec<u8> fails { std.Malformed } { std.enc.base64_decode_vec_with(text, .Url, .Lenient)? }
+
+/// The signed bytes of a token, and its signature.
+fn token_parts(token: str) -> (Vec<u8>, Vec<u8>) fails { std.Malformed } {
+    let parts = token.split(".")
+    let signed: [u8] = "${parts[0]}.${parts[1]}"
+    (signed.to_vec(), base64url(parts[2])?)
+}
+
+/// The uncompressed form for the coordinates of a JWK.
+fn jwk_point(x: str, y: str) -> Vec<u8> fails { std.Malformed } {
+    let point: Vec<u8> = [4u8]
+    for byte in base64url(x)? { point.push(byte) }
+    for byte in base64url(y)? { point.push(byte) }
+    point
+}
+
+test "a token with ES384 of another tool is valid, and a changed one is not" {
+    provide { noble_blood.core.PureBlood } {
+        let .Some(key) = p384_compressed_public_key(jwk_point("TTSUS8A8U2xWZVLQHMBxb_hTSUEim_j47TKwcEbowhl8xcUZ85nC77EfjJhHN8cq", "9MqDMOL5a01mxSu89b8t5CAUQdPaVnYBxIfqDlzRLtSSDVCLESLtBLFO-ikVyScA")?.view_of()) else { fail std.Malformed { at: 0 } }
+        let (signed, signature) = token_parts("eyJhbGciOiJFUzM4NCIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwiaWF0IjoxNTE2MjM5MDIyfQ.TSWQ1kcXDp-g8xxOgwWJj-meSlbJeDsvUSd0K41mtIBNZZzhmuEE2MIo1BDvmbdPY453d9Uh_g3lRd0JnwAea1-Sdeec6sVGtVgSKjECdG0pLiIS_rHMccL0MfwBgBgt")?
+        assert noble_blood.core.verify<P384Ecdsa>(key, signed.view_of(), signature.view_of())
+        signed[40] = signed[40] ^ 1
+        assert !noble_blood.core.verify<P384Ecdsa>(key, signed.view_of(), signature.view_of())
+    }
+}
+
+test "a token with ES256K and a high s is valid only in its low form" {
+    provide { noble_blood.core.PureBlood } {
+        let .Some(key) = secp256k1_compressed_public_key(jwk_point("h419Ej_PBXpJ2Q3s0-UXy37PWaCWsQRnLYJWHYxvBl4", "Um84t-W9Hr4EeTkIotE-t5nfCEJumarCjbZHnG0l-Z8")?.view_of()) else { fail std.Malformed { at: 0 } }
+        let (signed, signature) = token_parts("eyJhbGciOiJFUzI1NksiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiIxMjM0NTY3ODkwIiwiaWF0IjoxNTE2MjM5MDIyfQ.ceSN2tF_8KRNext68DkhuP9ZGaEA5gv8hIXO6HdI-Hna_4tjhLIf5DHIi7s5Yy3touHc7bWrh60vw2Dl0UzEWw")?
+        assert !noble_blood.core.verify<Secp256k1Ecdsa>(key, signed.view_of(), signature.view_of())
+        let .Some(low) = secp256k1_low_s(signature.view_of()) else { fail std.Malformed { at: 0 } }
+        assert noble_blood.core.verify<Secp256k1Ecdsa>(key, signed.view_of(), low)
+        signed[40] = signed[40] ^ 1
+        assert !noble_blood.core.verify<Secp256k1Ecdsa>(key, signed.view_of(), low)
+    }
+}

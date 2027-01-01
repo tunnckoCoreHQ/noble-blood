@@ -17,13 +17,13 @@ extern service Memory {
 }
 
 /// The names are the ones of the program `calls`.
-priv const CALLS: [str; 46] = [
+priv const CALLS: [str; 47] = [
     "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
     "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "PBKDF2 over SHA-256",
     "PBKDF2 over SHA-256, long password", "PBKDF2 over SHA-512", "PBKDF2 over SHA3-256", "Argon2id", "Argon2id, two lanes", "scrypt",
     "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
     "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ECDSA over P-256",
-    "ECDSA over P-256 of a digest", "ECDH over P-256", "ECDH over secp256k1", "X25519", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
+    "ECDSA over P-256 of a digest", "ECDSA over P-384", "ECDH over P-256", "ECDH over secp256k1", "X25519", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
     "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "RSA",
     "leak on the stack", "leak on the deep stack", "leak on the heap",
 ]
@@ -359,14 +359,15 @@ priv fn add_values(made: Vec<(str, Vec<u8>)>, signature: Vec<u8>) needs { Memory
     assert made[made.len() - 1].1 == signature
 }
 
-priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(curve: str, digest: [u8]) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+/// `H` is the hash of the curve.
+priv fn add_ecdsa<S: noble_blood.core.Keyed + noble_blood.core.Signer, H: noble_blood.core.Hash + std.Storable>(curve: str, digest: [u8]) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let _ = secret("refused key", 16)
-    let key = secret("key", 32)
-    let randomness = secret("randomness", 32)
+    let key = secret("key", digest.len())
+    let randomness = secret("randomness", digest.len())
     for extra in [Vec.filled(0, 0u8), randomness] {
         let made = noble_blood.curves.ecdsa_values(curve, key.view_of(), digest, extra.view_of())
         for value in made {
-            if value.0.contains("of RFC 6979") { add_hmac<noble_blood.hashes.Sha256>(value.0, value.1.view_of(), "") }
+            if value.0.contains("of RFC 6979") { add_hmac<H>(value.0, value.1.view_of(), "") }
         }
         add_values(made, signature_of<S>(key.view_of(), extra.view_of())?)
     }
@@ -493,11 +494,12 @@ priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails {
         "ChaCha20-Poly1305" => { add_chacha20_poly1305()? },
         "XChaCha20-Poly1305" => { add_xchacha20_poly1305()? },
         "Ed25519" => { add_ed25519()? },
-        "ECDSA" => { add_ecdsa<noble_blood.curves.Secp256k1Ecdsa>("secp256k1", noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
-        "ECDSA of a digest" => { add_ecdsa<noble_blood.curves.Secp256k1EcdsaDigest>("secp256k1", [7u8; 32])? },
+        "ECDSA" => { add_ecdsa<noble_blood.curves.Secp256k1Ecdsa, noble_blood.hashes.Sha256>("secp256k1", noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
+        "ECDSA of a digest" => { add_ecdsa<noble_blood.curves.Secp256k1EcdsaDigest, noble_blood.hashes.Sha256>("secp256k1", [7u8; 32])? },
         "Schnorr" => { add_schnorr()? },
-        "ECDSA over P-256" => { add_ecdsa<noble_blood.curves.P256Ecdsa>("P-256", noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
-        "ECDSA over P-256 of a digest" => { add_ecdsa<noble_blood.curves.P256EcdsaDigest>("P-256", [7u8; 32])? },
+        "ECDSA over P-256" => { add_ecdsa<noble_blood.curves.P256Ecdsa, noble_blood.hashes.Sha256>("P-256", noble_blood.core.hash<noble_blood.hashes.Sha256>([7u8; 32]).view_of())? },
+        "ECDSA over P-256 of a digest" => { add_ecdsa<noble_blood.curves.P256EcdsaDigest, noble_blood.hashes.Sha256>("P-256", [7u8; 32])? },
+        "ECDSA over P-384" => { add_ecdsa<noble_blood.curves.P384Ecdsa, noble_blood.hashes.Sha384>("P-384", noble_blood.core.hash<noble_blood.hashes.Sha384>([7u8; 32]).view_of())? },
         "ECDH over P-256" => { add_ecdh<noble_blood.curves.P256Ecdh>("P-256")? },
         "ECDH over secp256k1" => { add_ecdh<noble_blood.curves.Secp256k1Ecdh>("secp256k1")? },
         "X25519" => { add_x25519()? },

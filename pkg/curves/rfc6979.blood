@@ -1,51 +1,53 @@
 /// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
 namespace noble_blood.curves
 
-/// The state of RFC 6979, section 3.2, with HMAC-SHA-256 and for an order of 256 bits. It gives one
-/// candidate for the nonce after the other.
-priv struct Rfc6979 { priv key: [u8; 32], priv value: [u8; 32] }
+/// The state of RFC 6979, section 3.2, with HMAC over the hash of the curve `C`. It gives one
+/// candidate for the nonce after the other. An order of 256 bits uses the first 32 bytes of each array.
+priv struct Rfc6979<C> { priv key: [u8; 48], priv value: [u8; 48] }
 
 /// Starts with the secret key, the digest modulo the order, and the extra randomness of section 3.6,
 /// which can be empty.
-priv fn rfc6979_start(secret: [u8], digest: [u8], randomness: [u8]) -> Rfc6979 {
-    let state = Rfc6979 { key: [0; 32], value: [1; 32] }
+priv fn rfc6979_start<C: Curve>(secret: [u8], digest: [u8], randomness: [u8]) -> Rfc6979<C> {
+    let state = Rfc6979<C> { key: [0; 48], value: [1; 48] }
     rfc6979_mix(mut state, [[0], secret, digest, randomness])
     rfc6979_mix(mut state, [[1], secret, digest, randomness])
     state
 }
 
 /// Writes the next candidate, and goes on as if the caller refused it.
-priv fn rfc6979_next(mut state: Rfc6979, mut out: [u8]) {
+priv fn rfc6979_next<C: Curve>(mut state: Rfc6979<C>, mut out: [u8]) {
     rfc6979_step(mut state)
-    let _ = std.slice.copy_bytes(mut out, state.value)
+    let _ = std.slice.copy_bytes(mut out, state.value[0..number_len<C>()])
     rfc6979_mix(mut state, [[0]])
 }
 
-priv fn rfc6979_wipe(mut state: Rfc6979) {
+priv fn rfc6979_wipe<C: Curve>(mut state: Rfc6979<C>) {
     noble_blood.core.wipe(mut state.key)
     noble_blood.core.wipe(mut state.value)
 }
 
 /// Makes a new key from the value and `parts`, then a new value.
-priv fn rfc6979_mix(mut state: Rfc6979, parts: [[u8]]) {
+priv fn rfc6979_mix<C: Curve>(mut state: Rfc6979<C>, parts: [[u8]]) {
     // The largest input: the value, one byte, the secret key, the digest, and the randomness.
-    let input = [0u8; 129]
+    let input = [0u8; 193]
     defer noble_blood.core.wipe(mut input)
-    let len = 32u64
-    for i in 0u64..32 { input[i] = state.value[i] }
+    let size = number_len<C>()
+    let len = size
+    for i in 0..size { input[i] = state.value[i] }
     for part in parts {
         for i in 0..part.len() { input[len + i] = part[i] }
         len = len + part.len()
     }
 
-    let key = noble_blood.hashes.pure_hmac<noble_blood.hashes.Sha256>(state.key, input[0..len])
-    take_bytes(mut key, mut state.key)
+    let key = C.hmac(state.key[0..size], input[0..len])
+    take_bytes(mut key, mut state.key[0..size])
     rfc6979_step(mut state)
 }
 
-priv fn rfc6979_step(mut state: Rfc6979) {
-    let value = noble_blood.hashes.pure_hmac<noble_blood.hashes.Sha256>(state.key, state.value)
-    take_bytes(mut value, mut state.value)
+priv fn rfc6979_step<C: Curve>(mut state: Rfc6979<C>) {
+    let size = number_len<C>()
+    let value = C.hmac(state.key[0..size], state.value[0..size])
+    take_bytes(mut value, mut state.value[0..size])
 }
 
 /// Moves the bytes of `from` into `into`, and leaves zeros there.

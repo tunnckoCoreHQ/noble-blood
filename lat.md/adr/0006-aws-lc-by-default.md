@@ -47,6 +47,8 @@ AWS-LC 5.19.0 has no public function for Schnorr, for public key recovery, for X
 
 The verification of ECDSA and the public keys run with AWS-LC.
 
+**The randomized signer is a second function.** `sign_randomized` does not promise the same bytes, so over P-256 and P-384 AWS-LC runs it, with its own random nonce. The user of this project decided it, because a server that signs tokens waited 40 times as long for a promise that it does not need. `sign` keeps its promise, its bytes, and its check. What the new function does and leaves out is in [[overview#AWS-LC#The randomized signer of ECDSA]].
+
 **ML-DSA signs in our code too,** for the same reason. `sign` promises the same bytes each time, and every function of AWS-LC with a header draws 32 random bytes inside. The archive has `ml_dsa_44_sign_internal`, and the same for the other two sets, which take these bytes. They have no header, so we do not call them, as for SLH-DSA.
 
 AWS-LC has the rest in its public headers: the key pair from the seed, the public key, and the verification with an empty context. So these run with AWS-LC.

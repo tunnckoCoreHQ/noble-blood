@@ -1,0 +1,103 @@
+namespace noble_blood.curves
+
+/// The point of a compressed form, and the neutral point for no bytes.
+fn p384_point(hex: str) -> Point<P384> fails { std.Malformed } {
+    if hex == "" { return point_neutral() }
+    let bytes = std.text.from_hex(hex)?
+    let .Some(point) = point_decompress<P384>(bytes.view_of()) else { fail std.Malformed { at: 0 } }
+    point
+}
+
+/// The compressed form, or nothing for the neutral point.
+fn p384_hex(point: Point<P384>) -> str {
+    if modular_is_zero(point.z) == 1 {
+        return ""
+    }
+    let out = [0u8; 49]
+    point_compress(point, mut out)
+    std.text.to_hex(out.to_vec())
+}
+
+test "the points of P-384 add up as in noble-curves, also equal, opposite, and neutral ones" {
+    let count = 0u64
+    let equal = 0u64
+    for line in p384_sums().split("\n") {
+        let v = line.split(",")
+        let p = p384_point(v[0])?
+        let q = p384_point(v[1])?
+        let sum = P384.add(p, q)
+        assert p384_hex(sum) == v[2]
+        assert p384_hex(P384.add(q, p)) == v[2]
+        if v[0] == v[1] {
+            assert p384_hex(P384.double(p)) == v[2]
+            equal = equal + 1
+        }
+        // Here z is not 1.
+        assert p384_hex(P384.double(sum)) == p384_hex(P384.add(sum, sum))
+        assert p384_hex(P384.add(p, point_neutral())) == v[0]
+        assert p384_hex(P384.add(point_neutral(), p)) == v[0]
+        count = count + 1
+    }
+    assert count == 63
+    assert equal == 9
+    assert p384_hex(P384.add(point_neutral(), point_neutral())) == ""
+    assert p384_hex(P384.double(point_neutral())) == ""
+}
+
+test "the two forms of a public key of P-384 stand for the same point, and invalid ones are refused" {
+    let valid = 0u64
+    let refused = 0u64
+    for line in p384_public_keys().split("\n") {
+        let v = line.split(",")
+        let uncompressed = std.text.from_hex(v[1])?
+        let .Some(compressed) = p384_compressed_public_key(uncompressed.view_of()) else {
+            if v[0] == "P" { std.r#test.fail_msg("refused ${v[1]}") }
+            refused = refused + 1
+            continue
+        }
+        if v[0] != "P" { std.r#test.fail_msg("accepted ${v[1]}") }
+        let .Some(back) = p384_uncompressed_public_key(compressed) else { fail std.Malformed { at: 0 } }
+        assert back.to_vec() == uncompressed
+        valid = valid + 1
+
+        // The forms with 6 or 7 in front, which SEC 1 calls hybrid, are not taken.
+        for first in 0u8..8 {
+            uncompressed[0] = first
+            assert p384_compressed_public_key(uncompressed.view_of()).is_some() == (first == 4)
+            compressed[0] = first
+            assert p384_uncompressed_public_key(compressed).is_some() == (first == 2 || first == 3)
+        }
+    }
+    assert valid == 8
+    assert refused == 12
+
+    let long = [4u8; 100]
+    for len in 0u64..100 {
+        if len != 97 { assert p384_compressed_public_key(long[0..len]).is_none() }
+        assert p384_uncompressed_public_key(long[0..len]).is_none()
+    }
+}
+
+test "a compressed form with an x at or above the prime of P-384 is refused" {
+    // The prime plus 2, where 2 is the x of a point.
+    assert point_decompress<P384>(std.text.from_hex("02000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002")?.view_of()).is_some()
+    assert point_decompress<P384>(std.text.from_hex("02fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff000000000000000100000001")?.view_of()).is_none()
+    assert point_decompress<P384>(std.text.from_hex("02000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001")?.view_of()).is_none()
+}
+
+test "the reductions of P-384 are right at every carry" {
+    let count = 0u64
+    for line in p384_reductions().split("\n") {
+        let v = line.split(",")
+        let bytes = std.text.from_hex(v[1])?
+        let wide = [0u64; 12]
+        for i in 0u64..12 { wide[i] = std.bytes.load_u64_be(bytes.view_of(), 88 - 8 * i) }
+
+        let limbs = if v[0] == "p" { P384.reduce_coordinate(wide) } else { P384.reduce_scalar(wide) }
+        let got = [0u8; 48]
+        modular_write(Modular<Order<P384>> { limbs }, mut got, 0)
+        if std.text.to_hex(got.to_vec()) != v[2] { std.r#test.fail_msg("${v[1]} modulo ${v[0]} gave ${std.text.to_hex(got.to_vec())}") }
+        count = count + 1
+    }
+    assert count == 88
+}

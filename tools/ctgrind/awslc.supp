@@ -141,6 +141,18 @@
    fun:anomaly_awslc_ec_GFp_mont_mul
 }
 {
+   the same for P-384, with the loops after it, whose index is the answer of this branch
+   Memcheck:Cond
+   fun:anomaly_awslc_ec_nistp_point_add
+   fun:p384_point_add
+}
+{
+   the index of the last loop there, which is zero for the reason above
+   Memcheck:Value8
+   fun:anomaly_awslc_ec_nistp_point_add
+   fun:p384_point_add
+}
+{
    whether the public key is the neutral point
    Memcheck:Cond
    fun:anomaly_awslc_EC_POINT_point2oct
@@ -154,6 +166,23 @@
    whether a product over secp256k1 is the neutral point
    Memcheck:Cond
    fun:ec_GFp_mont_point_get_affine_coordinates
+}
+{
+   whether a product over P-384 is the neutral point
+   Memcheck:Cond
+   fun:ec_GFp_nistp384_point_get_affine_coordinates
+}
+# The next two are the randomized signer of ECDSA. AWS-LC marks these places as public.
+{
+   whether a new nonce is in range. One that is not is never used
+   Memcheck:Cond
+   fun:anomaly_awslc_bn_rand_range_words*
+   fun:anomaly_awslc_ECDSA_do_sign*
+}
+{
+   whether the point of the nonce is on the curve, and whether r or s is zero. Then the next nonce follows
+   Memcheck:Cond
+   fun:ecdsa_sign_impl
 }
 # The next ones are RSA, where `ctgrind/shim.c` marks the sizes of the numbers as public. First a signature. The names are the ones of
 # AWS-LC, and each of these branches looks for a key that `noble_blood_rsa_check_key` refused before, or for an error of the computer.

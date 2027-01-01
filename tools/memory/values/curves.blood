@@ -6,7 +6,11 @@ namespace noble_blood.curves
 
 /// The names and the bytes of the values. The last one is the signature, so the caller can check the rest.
 pub fn ecdsa_values(curve: str, secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
-    if curve == "P-256" { ecdsa_values_over<P256>(secret, digest, randomness) } else { ecdsa_values_over<Secp256k1>(secret, digest, randomness) }
+    match curve {
+        "P-256" => ecdsa_values_over<P256>(secret, digest, randomness),
+        "P-384" => ecdsa_values_over<P384>(secret, digest, randomness),
+        _ => ecdsa_values_over<Secp256k1>(secret, digest, randomness),
+    }
 }
 
 priv fn ecdsa_values_over<C: Curve>(secret: [u8], digest: [u8], randomness: [u8]) -> Vec<(str, Vec<u8>)> {
@@ -15,18 +19,19 @@ priv fn ecdsa_values_over<C: Curve>(secret: [u8], digest: [u8], randomness: [u8]
     add_multiplication(mut all, "key", d)
 
     let (z, _) = modular_from_bytes<Order<C>>(digest)
-    let reduced = [0u8; 32]
+    let len = number_len<C>()
+    let reduced = [0u8; 48]
     modular_write(z, mut reduced, 0)
-    let state = Rfc6979 { key: [0; 32], value: [1; 32] }
+    let state = Rfc6979<C> { key: [0; 48], value: [1; 48] }
     for step in 0u8..2 {
-        rfc6979_mix(mut state, [[step], secret, reduced, randomness])
-        all.push(("key $step of RFC 6979", state.key.to_vec()))
-        all.push(("value $step of RFC 6979", state.value.to_vec()))
+        rfc6979_mix(mut state, [[step], secret, reduced[0..len], randomness])
+        all.push(("key $step of RFC 6979", state.key[0..len].to_vec()))
+        all.push(("value $step of RFC 6979", state.value[0..len].to_vec()))
     }
     rfc6979_step(mut state)
-    all.push(("nonce", state.value.to_vec()))
+    all.push(("nonce", state.value[0..len].to_vec()))
 
-    let (k, _) = read_scalar<C>(state.value)
+    let (k, _) = read_scalar<C>(state.value[0..len])
     add_multiplication(mut all, "nonce", k)
     let (r, _) = ecdsa_x_scalar(point_mul(point_generator(), k))
     let inverse = modular_inverse(k)
@@ -39,10 +44,10 @@ priv fn ecdsa_values_over<C: Curve>(secret: [u8], digest: [u8], randomness: [u8]
     add_number(mut all, "digest plus r times the key", sum)
     add_powers(mut all, "nonce", k)
 
-    let signature = [0u8; 64]
-    modular_write(r, mut signature, 0)
-    modular_write(s, mut signature, 32)
-    all.push(("signature", signature.to_vec()))
+    let signature = Vec.filled(2 * len, 0u8)
+    modular_write(r, mut signature.view_of_mut(), 0)
+    modular_write(s, mut signature.view_of_mut(), len)
+    all.push(("signature", signature))
     all
 }
 
@@ -101,9 +106,9 @@ pub fn schnorr_values(secret: [u8], message: [u8], randomness: [u8]) -> Vec<(str
 }
 
 priv fn add_number<M: Modulus>(mut all: Vec<(str, Vec<u8>)>, name: str, number: Modular<M>) {
-    let bytes = [0u8; 32]
-    modular_write(number, mut bytes, 0)
-    all.push((name.clone(), bytes.to_vec()))
+    let bytes = Vec.filled(8 * M.size(), 0u8)
+    modular_write(number, mut bytes.view_of_mut(), 0)
+    all.push((name.clone(), bytes))
 }
 
 /// The point of a secret scalar before its division by z. The point is public, and its z tells about the scalar.
