@@ -6,6 +6,7 @@
 #   nix develop -c bash bench/run.sh <file>          also writes every round into this file as JSON
 #
 # It runs on Linux and needs Node 20.19 or newer. BENCH_CORE picks the core, and BENCH_ROUNDS the number of rounds.
+# BENCH_ONLY repeats single rows, such as "SHA-256 64,X25519 agree".
 # Close other programs first.
 set -euo pipefail
 

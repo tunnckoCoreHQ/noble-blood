@@ -1,5 +1,6 @@
 /// Measures one call of the public API for the script `bench/run.sh`. The arguments are the implementation, the
 /// case, and the milliseconds to warm up and to measure. The input is one message on each line, for ML-DSA.
+/// For RSA, the input has the message and then a secret key as PKCS#8 in hex.
 ///
 /// The output is the nanoseconds of the measurement, the number of calls in it, and the hash of the first result.
 /// The file `calls.mjs` makes the same calls with the noble libraries, and gives the same hash.
@@ -132,6 +133,19 @@ priv fn measure_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>(plan: Plan
     })?
 }
 
+priv fn measure_rsa(plan: Plan, what: str) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
+    let messages = plan.messages
+    let pkcs8 = std.text.from_hex(messages[1].view_of().to_str()?)?
+    let key = noble_blood.rsa.SecretKey.from_pkcs8_mut(mut pkcs8)?
+    defer key.wipe()
+    if what == "sign" {
+        return measure(1, plan.warm_up, plan.time, { _ => key.sign(.Pkcs1, .Sha256, messages[0].view_of())? })?
+    }
+    let public = key.public_key()
+    let signature = key.sign(.Pkcs1, .Sha256, messages[0].view_of())?
+    measure(1, plan.warm_up, plan.time, { _ => truth(public.verify(.Pkcs1, .Sha256, messages[0].view_of(), signature.view_of())?) })?
+}
+
 priv fn measure_case(plan: Plan, algorithm: str, what: str) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let len = try { std.num.parse_u64(what)? } catch { _ => 0u64 }
     match algorithm {
@@ -153,6 +167,7 @@ priv fn measure_case(plan: Plan, algorithm: str, what: str) -> str needs { std.s
         "ECDSA-secp256k1" => measure_signer<noble_blood.curves.Secp256k1Ecdsa>(plan, what, 7, 1)?,
         "Schnorr" => measure_signer<noble_blood.curves.Secp256k1Schnorr>(plan, what, 7, 1)?,
         "Recovery" => measure_recovery(plan)?,
+        "RSA-2048" => measure_rsa(plan, what)?,
         "X25519" => measure_agreement<noble_blood.curves.X25519>(plan)?,
         "ML-KEM-768" => measure_kem<noble_blood.pq.MlKem768>(plan, what)?,
         "X-Wing" => measure_kem<noble_blood.pq.XWing>(plan, what)?,

@@ -4,7 +4,7 @@ The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume b
 
 The project is the folder `site`, with its own `package.json` and lockfile.
 
-- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, and two numbers of [[docs/guide/speed.md]]. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
+- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, and six numbers of [[docs/guide/speed.md]]. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
 - A code block in Blood is written as `rust`, because no highlighter knows Blood. The file `site/theme.css` shows the label "Blood" on it.
 - Blume also writes a Markdown copy of each page and an `llms.txt` for agents. The text of `agents.llmsTxt.details` in [[site/blume.config.ts]] is the warning, which follows the description.
