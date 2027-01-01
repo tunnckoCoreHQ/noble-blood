@@ -39,8 +39,7 @@ impl noble_blood.core.Signer for P256Ecdsa {
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        let made = ecdsa_sign_message<P256>(key.expose_bytes(), message, randomness)?
-        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
+        let _ = ecdsa_sign_message<P256>(key.expose_bytes(), message, randomness, mut out)?
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -67,8 +66,7 @@ impl noble_blood.core.Signer for P256EcdsaDigest {
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        let made = ecdsa_sign_digest<P256>(key.expose_bytes(), message, randomness)?
-        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
+        let _ = ecdsa_sign_digest<P256>(key.expose_bytes(), message, randomness, mut out)?
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {

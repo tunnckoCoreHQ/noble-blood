@@ -104,11 +104,12 @@ Some algorithms do not allow every value as a key. The call then draws again, an
 | `public_key(key)` | The public key of a secret key |
 | `sign(key, message)` | A signature, the same one each time |
 | `sign_with_randomness(key, message, randomness)` | A signature with extra randomness of exactly `S.randomness_len()` bytes |
+| `sign_randomized(key, message)` | A signature that can be another one each time. Over P-256 and P-384 it is [much faster with AWS-LC](curves.md#sign-many-tokens). Everywhere else it is the one of `sign`. |
 | `verify<S>(public_key, message, signature)` | True only for a valid signature |
 
 The function `verify` never fails. A wrong length and malformed bytes give false.
 
-The functions `sign` and `sign_with_randomness` can fail with `SigningFailed`. Then an algorithm that checks its own signatures made a wrong one, because the computer made an error. You get no signature.
+These functions can fail with `SigningFailed`. Then an algorithm that checks its own signatures made a wrong one, because the computer made an error. You get no signature.
 
 An algorithm that signs a digest is a type of its own. It refuses a message that does not have the length of the digest.
 

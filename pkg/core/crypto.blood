@@ -8,7 +8,7 @@ pub enum Algorithm {
     Other,
     Sha256, Sha384, Sha512, Sha3_224, Sha3_256, Sha3_384, Sha3_512, Keccak256,
     Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, XChaCha20Poly1305,
-    Ed25519, P256Ecdsa, P256EcdsaDigest, Secp256k1Ecdsa, Secp256k1EcdsaDigest,
+    Ed25519, P256Ecdsa, P256EcdsaDigest, P384Ecdsa, Secp256k1Ecdsa, Secp256k1EcdsaDigest,
     X25519, P256Ecdh, Secp256k1Ecdh,
     MlKem512, MlKem768, MlKem1024, XWing,
     MlDsa44, MlDsa65, MlDsa87,
@@ -35,6 +35,8 @@ pub enum Task {
     /// HMAC, HKDF, and PBKDF2 over a hash.
     Hmac,
     PublicKey, Sign, Verify,
+    /// Sign without the promise that the same input gives the same signature.
+    SignRandomized,
     /// Encrypt and decrypt.
     Encrypt,
     /// Encapsulate and decapsulate.
@@ -73,6 +75,8 @@ pub shareable service Crypto {
     /// The public key of a signature algorithm, a key agreement, or a key encapsulation.
     fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]);
     fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) fails { Error };
+    /// The implementation draws the random bytes itself.
+    fn write_randomized_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], mut out: [u8]) fails { Error };
     fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool;
 
     fn write_ciphertext(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]);
@@ -111,6 +115,7 @@ pub layer PureBlood: Crypto {
     fn write_scrypt(password: [u8], salt: [u8], settings: ScryptSettings, mut out: [u8]) { not_here() }
     fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]) { not_here() }
     fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) { not_here() }
+    fn write_randomized_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], mut out: [u8]) { not_here() }
     fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool {
         not_here()
         false

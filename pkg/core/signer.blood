@@ -48,6 +48,21 @@ pub fn sign_with_randomness<S: Signer>(key: SecretKey<S>, message: [u8], randomn
     signature_of(key, message, randomness)?
 }
 
+/// Signs `message` as fast as the picked implementation can, without the promise of [[sign]] that the same input gives the same
+/// signature. It is for a program that makes many signatures of ECDSA over P-256 or P-384, such as for tokens.
+///
+/// For these, AWS-LC draws a random nonce, and nothing checks the new signature before it leaves. Every other algorithm gives the
+/// signature of [[sign]], and so does pure Blood for all of them, because it has no random bytes of its own.
+// @lat: [[overview#AWS-LC#The randomized signer of ECDSA]]
+pub fn sign_randomized<S: Signer>(key: SecretKey<S>, message: [u8]) -> Vec<u8> needs { Crypto } fails { Error } {
+    if !Crypto.runs(.SignRandomized, S.algorithm()) {
+        return sign(key, message)?
+    }
+    let out: Vec<u8> = Vec.filled(S.signature_len(), 0u8)
+    Crypto.write_randomized_signature(S.algorithm(), key.expose_bytes(), message, mut out.view_of_mut())?
+    out
+}
+
 /// True only for a valid signature. A wrong length or malformed bytes are false, never a failure.
 pub fn verify<S: Signer>(public_key: [u8], message: [u8], signature: [u8]) -> bool needs { Crypto } {
     if public_key.len() != S.public_key_len() || signature.len() != S.signature_len() {

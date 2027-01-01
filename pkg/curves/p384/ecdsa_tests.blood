@@ -1,0 +1,151 @@
+namespace noble_blood.curves
+
+/// The secret key of RFC 6979, section A.2.6.
+const P384_TEST_KEY: str = "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5"
+
+fn p384_key(hex: str) -> noble_blood.core.SecretKey<P384Ecdsa> fails { std.Malformed, noble_blood.core.Error } {
+    let secret = std.text.from_hex(hex)?
+    noble_blood.core.SecretKey.from_mut<P384Ecdsa>(mut secret.view_of_mut())?
+}
+
+fn p384_accepts(public_key: str, message: str, signature: str) -> bool needs { noble_blood.core.Crypto } fails { std.Malformed } {
+    let key = std.text.from_hex(public_key)?
+    let text = std.text.from_hex(message)?
+    let bytes = std.text.from_hex(signature)?
+    noble_blood.core.verify<P384Ecdsa>(key.view_of(), text.view_of(), bytes.view_of())
+}
+
+/// The other form of a signature, with the order minus `s`.
+fn p384_other_form(signature: str) -> str fails { std.Malformed } {
+    let bytes = std.text.from_hex(signature)?
+    let (s, _) = modular_from_bytes<Order<P384>>(bytes.view_of()[48..96])
+    modular_write(modular_negate(s), mut bytes.view_of_mut(), 48)
+    std.text.to_hex(bytes)
+}
+
+test "P-384 gives the nonces and the signatures of RFC 6979" {
+    provide { noble_blood.core.PureBlood } {
+        let key = p384_key(P384_TEST_KEY)?
+        defer key.wipe()
+        let public = std.text.to_hex(noble_blood.core.public_key(key))
+        assert public == "02ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc13"
+
+        let count = 0u64
+        for line in p384_rfc6979().split("\n") {
+            let v = line.split(",")
+            let message = std.text.from_hex(v[0])?
+            let digest = noble_blood.core.hash<noble_blood.hashes.Sha384>(message.view_of())
+            let (k, valid) = ecdsa_nonce<P384>(std.text.from_hex(P384_TEST_KEY)?.view_of(), digest.view_of(), [], 0)
+            let nonce = [0u8; 48]
+            modular_write(k, mut nonce, 0)
+            assert valid == 1
+            assert std.text.to_hex(nonce.to_vec()) == v[1]
+            assert std.text.to_hex(noble_blood.core.sign(key, message.view_of())?) == v[2]
+            assert p384_accepts(public, v[0], v[2])?
+            count = count + 1
+        }
+        assert count == 2
+    }
+}
+
+test "P-384 gives the public keys and the signatures of NIST" {
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in p384_signatures().split("\n") {
+            let v = line.split(",")
+            let key = p384_key(v[0])?
+            defer key.wipe()
+            let public = noble_blood.core.public_key(key)
+            let .Some(uncompressed) = p384_uncompressed_public_key(public.view_of()) else { fail std.Malformed { at: 0 } }
+            assert std.text.to_hex(uncompressed.to_vec()) == v[1]
+            assert std.text.to_hex(noble_blood.core.sign(key, std.text.from_hex(v[2])?.view_of())?) == v[3]
+            assert p384_accepts(std.text.to_hex(public), v[2], v[3])?
+            count = count + 1
+        }
+        assert count == 11
+    }
+}
+
+test "P-384 gives the signatures of noble-curves with extra randomness, and takes no other length" {
+    provide { noble_blood.core.PureBlood } {
+        let count = 0u64
+        for line in p384_randomized().split("\n") {
+            let v = line.split(",")
+            let key = p384_key(v[0])?
+            defer key.wipe()
+            let signature = noble_blood.core.sign_with_randomness(key, std.text.from_hex(v[1])?.view_of(), std.text.from_hex(v[2])?.view_of())?
+            assert std.text.to_hex(signature) == v[3]
+            count = count + 1
+        }
+        assert count == 8
+
+        let key = p384_key(P384_TEST_KEY)?
+        defer key.wipe()
+        let refused = try noble_blood.core.sign_with_randomness(key, [7], [1u8; 32])
+        assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 48, got: 32 })
+    }
+}
+
+/// The other form is valid too, exactly when the first one is. That is not so over secp256k1.
+test "P-384 accepts and refuses the test vectors of Wycheproof, in both forms of a signature" {
+    provide { noble_blood.core.PureBlood } {
+        let valid = 0u64
+        let refused = 0u64
+        for line in p384_wycheproof().split("\n") {
+            let v = line.split(",")
+            let accepted = p384_accepts(v[2], v[3], v[4])?
+            if accepted != (v[1] == "valid") { std.r#test.fail_msg("vector ${v[0]} is ${v[1]}, and verify gave $accepted") }
+            if accepted {
+                assert p384_accepts(v[2], v[3], p384_other_form(v[4])?)?
+                valid = valid + 1
+            } else {
+                refused = refused + 1
+            }
+        }
+        assert valid == 193
+        assert refused == 87
+    }
+}
+
+test "P-384 refuses zero and every secret key at or above the order, and gives the public keys at both ends" {
+    provide { noble_blood.core.PureBlood } {
+        for hex in [
+            "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+            "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52974",
+            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        ] {
+            let secret = std.text.from_hex(hex)?
+            let made = try noble_blood.core.SecretKey.from_mut<P384Ecdsa>(mut secret.view_of_mut())
+            match move made {
+                .Ok(key) => {
+                    key.wipe()
+                    std.r#test.fail_msg("took $hex")
+                },
+                .Err(e) => { assert e == noble_blood.core.Error.InvalidSecretKey },
+            }
+            assert secret == Vec.filled(48, 0u8)
+        }
+
+        let smallest = p384_key("000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001")?
+        defer smallest.wipe()
+        assert std.text.to_hex(noble_blood.core.public_key(smallest)) == "03aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7"
+        let largest = p384_key("ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52972")?
+        defer largest.wipe()
+        assert std.text.to_hex(noble_blood.core.public_key(largest)) == "02aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7"
+    }
+}
+
+test "a new P-384 key signs, and only its own public key verifies the signature" (seed: u64) {
+    provide { noble_blood.core.PureBlood } {
+        let rng = std.rand.seeded(seed)
+        let key = noble_blood.core.SecretKey.generate<P384Ecdsa>({ n => std.rand.stream_bytes(rng.next(), n) })?
+        defer key.wipe()
+        let other = noble_blood.core.SecretKey.generate<P384Ecdsa>({ n => std.rand.stream_bytes(rng.next(), n) })?
+        defer other.wipe()
+        let signature = noble_blood.core.sign(key, "message")?
+        assert noble_blood.core.verify<P384Ecdsa>(noble_blood.core.public_key(key).view_of(), "message", signature.view_of())
+        assert !noble_blood.core.verify<P384Ecdsa>(noble_blood.core.public_key(other).view_of(), "message", signature.view_of())
+        assert !noble_blood.core.verify<P384Ecdsa>(noble_blood.core.public_key(key).view_of(), "massage", signature.view_of())
+    }
+}

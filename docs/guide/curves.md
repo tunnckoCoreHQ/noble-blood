@@ -1,7 +1,7 @@
 ---
-description: Ed25519, ECDSA over P-256 and secp256k1 with public key recovery, Schnorr, and key agreement with X25519 and ECDH, their formats, and which signatures and keys they refuse
+description: Ed25519, ECDSA over P-256, P-384, and secp256k1 with public key recovery, Schnorr, and key agreement with X25519 and ECDH, their formats, and which signatures and keys they refuse
 search:
-  keywords: [Ed25519, X25519, Curve25519, EdDSA, P-256, secp256r1, prime256v1, ES256, WebAuthn, passkey, JWT, JWK, secp256k1, ES256K, Bitcoin, Ethereum, ECDSA, ECDH, Schnorr, BIP 340, Taproot, Diffie-Hellman]
+  keywords: [Ed25519, X25519, Curve25519, EdDSA, P-256, secp256r1, prime256v1, ES256, P-384, secp384r1, ES384, WebAuthn, passkey, JWT, JWK, secp256k1, ES256K, Bitcoin, Ethereum, ECDSA, ECDH, Schnorr, BIP 340, Taproot, Diffie-Hellman]
 ---
 
 # Curves
@@ -14,6 +14,7 @@ The package `noble_blood.curves` has signatures and key agreement over elliptic 
 | --- | --- |
 | `Ed25519` | [Signatures](#ed25519) |
 | `P256Ecdsa`, `P256EcdsaDigest` | [Signatures](#ecdsa-over-p-256), as in JWT with `ES256`, in WebAuthn, and in TLS |
+| `P384Ecdsa` | [Signatures](#ecdsa-over-p-384), as in JWT with `ES384` |
 | `Secp256k1Ecdsa`, `Secp256k1EcdsaDigest` | [Signatures](#ecdsa-over-secp256k1), as in Bitcoin and Ethereum |
 | `Secp256k1Schnorr` | [Signatures](#schnorr-over-secp256k1), as in Taproot |
 | `X25519`, `P256Ecdh`, `Secp256k1Ecdh` | [Key agreement](#key-agreement) |
@@ -100,6 +101,59 @@ So anybody can change a valid signature into the other valid one, without the se
 
 AWS-LC and pure Blood refuse and accept the same, and so will a later version. The tests hold them to that with test vectors of [Wycheproof](https://github.com/C2SP/wycheproof) and NIST.
 
+### Sign many tokens
+
+The function `sign` promises the same signature each time. AWS-LC cannot give that, so `sign` runs in pure Blood, and its check takes most of the time. The function `sign_randomized` of `noble_blood.core` has no such promise, so AWS-LC can run it. Over P-256 that is [about 40 times as fast](speed.md), and over P-384 about 28 times:
+
+```rust
+pub fn sign_token(key: noble_blood.core.SecretKey<noble_blood.curves.P256Ecdsa>, token: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    noble_blood.core.sign_randomized(key, token)?
+}
+```
+
+Everybody verifies both kinds of signature in the same way.
+
+| | `sign` | `sign_randomized` with AWS-LC |
+| --- | --- | --- |
+| The same input | Gives the same signature | Gives another one each time |
+| The nonce | From the secret key and the message, as RFC 6979 says | Random. AWS-LC draws it, and mixes the secret key and the digest into the draw. |
+| A check before you get the signature | Yes | No |
+
+- **Use `sign_randomized`** for a server that signs many tokens and runs with AWS-LC.
+- **Use `sign`** when two signatures of one message must be equal, such as in a test or a cache, or when you want the check.
+
+**Why there is no check.** With `sign`, one correct and one wrong signature of the same message give the secret key away, because both have the same nonce. A random nonce is another one each time, so these two do not. An error in the secret key itself can still tell one bit of it. When the computer makes an error, you can still get a signature that is not valid. To find that, call `verify`. It takes about four times as long as the signature over P-256, and about three times over P-384.
+
+In pure Blood, `sign_randomized` gives the signature of `sign`, with its check and its speed, because this library has no random bytes of its own there. So does every other algorithm, such as `Ed25519` and `Secp256k1Ecdsa`, with both implementations. The function never fails for that reason, so generic code can always call it.
+
+## ECDSA over P-384
+
+ECDSA of [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) over the curve P-384, which is also called secp384r1. The type `noble_blood.curves.P384Ecdsa` signs the SHA-384 of the message, as `ES384` does in JWT.
+
+| Format | Bytes |
+| --- | --- |
+| Secret key | 48, a number from 1 to the order of the curve minus 1, with the highest byte first. Any other number fails with `InvalidSecretKey`. |
+| Public key | 49, the compressed form of SEC 1: `2` or `3`, then the coordinate `x` |
+| Signature | 96, the number `r` and then the number `s`, each with the highest byte first. It is not DER. |
+| Extra randomness | 48 |
+
+This function checks a signature with the coordinates `x` and `y` of a JWK, each with 48 bytes:
+
+```rust
+pub fn is_valid_es384(x: [u8], y: [u8], signed: [u8], signature: [u8]) -> bool needs { noble_blood.core.Crypto } {
+    let uncompressed: Vec<u8> = [4u8]
+    for byte in x { uncompressed.push(byte) }
+    for byte in y { uncompressed.push(byte) }
+
+    let .Some(public_key) = noble_blood.curves.p384_compressed_public_key(uncompressed.view_of()) else { return false }
+    noble_blood.core.verify<noble_blood.curves.P384Ecdsa>(public_key, signed, signature)
+}
+```
+
+All else is as [over P-256](#ecdsa-over-p-256). A signature has [two valid forms](#one-signature-has-two-valid-forms), and `verify` accepts both. It refuses a number out of range, and a public key that is not in the compressed form or not on the curve. The nonce is the one of RFC 6979, with HMAC over SHA-384, and `sign` checks each new signature. For many signatures, see [`sign_randomized`](#sign-many-tokens).
+
+There is no type for a digest, and no key agreement over P-384.
+
 ## ECDSA over secp256k1
 
 ECDSA of [SEC 1](https://www.secg.org/sec1-v2.pdf) over the curve secp256k1, which Bitcoin and Ethereum use. It has two types, and they differ only in what they sign:
@@ -144,7 +198,7 @@ For each signature `(r, s)`, the pair `(r, -s)` fits the same message. So anybod
 
 The function `verify` gives false in each of these cases:
 
-- **The number `s` is high.** It must be at most half of the order of the curve. Other libraries may give a high one: replace `s` with the order minus `s` first.
+- **The number `s` is high.** It must be at most half of the order of the curve. Other libraries may give a high one, and [a function](#a-signature-with-a-high-s) makes it low.
 - **The number `r` or `s` is zero, or not below the order of the curve.**
 - **The public key is not in the compressed form.** The first byte must be `2` or `3`, and the length 33. The form with 65 bytes is refused, and [a function](#the-forms-of-a-public-key) changes it.
 - **The coordinate `x` of the public key is not below the prime of the curve.** So a point has only one form.
@@ -152,6 +206,21 @@ The function `verify` gives false in each of these cases:
 - **The digest does not have 32 bytes,** for `Secp256k1EcdsaDigest`.
 
 AWS-LC and pure Blood refuse and accept the same, and so will a later version. The tests hold them to that with test vectors of [Wycheproof](https://github.com/C2SP/wycheproof) and [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1). Wycheproof calls 72 signatures with a high `s` valid, because ECDSA itself allows them, and `verify` refuses them.
+
+### A signature with a high `s`
+
+OpenSSL gives a high `s` for about half of its signatures, and so do the libraries over it. So a valid token with `ES256K` can have one. The function `secp256k1_low_s` gives the form that `verify` accepts:
+
+```rust
+pub fn is_valid_es256k(public_key: [u8], signed: [u8], signature: [u8]) -> bool needs { noble_blood.core.Crypto } {
+    let .Some(low) = noble_blood.curves.secp256k1_low_s(signature) else { return false }
+    noble_blood.core.verify<noble_blood.curves.Secp256k1Ecdsa>(public_key, signed, low)
+}
+```
+
+A signature with a low `s` stays as it is. The result is nothing when the length is not 64, or when `r` or `s` is zero or not below the order of the curve. The function does not verify, so always call `verify` with the result.
+
+**The strict `verify` stays the default, because a signature with two valid forms can be changed by anyone.** The message stays the same, but the bytes do not. In Bitcoin, anybody could once change the name of a transaction that way, because the name was a hash over the signature. With this function, you accept both forms again. That is right for a token, where only the message counts. Never use the signature as a name, a key of a cache, or a proof that you did not see a token before.
 
 ### Recover the public key
 
@@ -319,11 +388,13 @@ A new shared secret is not checked, as a new signature is. When the computer mak
 
 ## The forms of a public key
 
-Over P-256 and secp256k1, every function here takes and gives a public key in the compressed form of SEC 1. It has 33 bytes: `2` for an even `y` or `3` for an odd one, then the coordinate `x`. The uncompressed form has 65: `4`, then `x` and `y`. WebAuthn, JWK, TLS, and Ethereum use both coordinates.
+Over P-256, P-384, and secp256k1, every function here takes and gives a public key in the compressed form of SEC 1. It has 33 bytes, or 49 over P-384: `2` for an even `y` or `3` for an odd one, then the coordinate `x`. The uncompressed form has 65, or 97 over P-384: `4`, then `x` and `y`. WebAuthn, JWK, TLS, and Ethereum use both coordinates.
 
 | Function | Takes | Gives |
 | --- | --- | --- |
 | `p256_compressed_public_key`, `secp256k1_compressed_public_key` | 65 bytes | 33 bytes, or nothing |
 | `p256_uncompressed_public_key`, `secp256k1_uncompressed_public_key` | 33 bytes | 65 bytes, or nothing |
+| `p384_compressed_public_key` | 97 bytes | 49 bytes, or nothing |
+| `p384_uncompressed_public_key` | 49 bytes | 97 bytes, or nothing |
 
 They are in `noble_blood.curves`. They give nothing for another length, for another first byte, for a coordinate that is not below the prime, and for a point that is not on the curve. So a result is always a valid public key.

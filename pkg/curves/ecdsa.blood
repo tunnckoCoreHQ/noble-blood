@@ -1,51 +1,43 @@
 /// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
 ///
-/// ECDSA of SEC 1 over any curve of this package, with the nonce of RFC 6979. A signature has 64 bytes: the
-/// number `r`, then `s`.
+/// ECDSA of SEC 1 over any curve of this package, with the nonce of RFC 6979. A signature is the number `r`,
+/// then `s`, each as long as a scalar.
 // @lat: [[overview#The curves#The shared code of the curves#The ECDSA signer checks its signature]]
 namespace noble_blood.curves
 
-/// A signature with its recovery number, 0 to 3. The lowest bit is the parity of the coordinate y of the
-/// nonce point that fits `s`. The next bit is 1 when the coordinate x of that point is at or above the order.
-priv struct EcdsaSigned {
-    priv signature: [u8; 64],
-    priv recovery_number: u8,
-}
-
-/// Signs the SHA-256 of the message. `randomness` is empty or has 32 bytes.
-priv fn ecdsa_sign_message<C: Curve>(secret: [u8], message: [u8], randomness: [u8]) -> EcdsaSigned fails { noble_blood.core.Error } {
-    let digest = noble_blood.core.pure_hash<noble_blood.hashes.Sha256>(message)
+/// Signs the digest of the message, and gives the recovery number, 0 to 3. Its lowest bit is the parity of the coordinate
+/// y of the nonce point that fits `s`. The next bit is 1 when the coordinate x of that point is at or above the order.
+/// `randomness` is empty or as long as a scalar.
+priv fn ecdsa_sign_message<C: Curve>(secret: [u8], message: [u8], randomness: [u8], mut signature: [u8]) -> u8 fails { noble_blood.core.Error } {
+    let digest = C.digest(message)
     // The compiler must not make one digest of the two.
-    let again = noble_blood.core.pure_hash<noble_blood.hashes.Sha256>(message[0..message.len().black_box()])
-    let made = EcdsaSigned { signature: [0; 64], recovery_number: 0 }
-    ecdsa_sign_and_check<C>(secret, digest.view_of(), again.view_of(), randomness, mut made)?
-    made
+    let again = C.digest(message[0..message.len().black_box()])
+    ecdsa_sign_and_check<C>(secret, digest.view_of(), again.view_of(), randomness, mut signature)?
 }
 
-/// `randomness` is empty or has 32 bytes.
-priv fn ecdsa_sign_digest<C: Curve>(secret: [u8], digest: [u8], randomness: [u8]) -> EcdsaSigned fails { noble_blood.core.Error } {
-    noble_blood.core.check_length(digest, 32)?
-    let made = EcdsaSigned { signature: [0; 64], recovery_number: 0 }
-    ecdsa_sign_and_check<C>(secret, digest, digest, randomness, mut made)?
-    made
+/// The same for a digest of the caller.
+priv fn ecdsa_sign_digest<C: Curve>(secret: [u8], digest: [u8], randomness: [u8], mut signature: [u8]) -> u8 fails { noble_blood.core.Error } {
+    noble_blood.core.check_length(digest, number_len<C>())?
+    ecdsa_sign_and_check<C>(secret, digest, digest, randomness, mut signature)?
 }
 
-/// Leaves a signature only after it passed its check. A wrong one can give the secret key away, so it
+/// Leaves a signature only after it passed its check, and gives its recovery number. A wrong one can give the secret key away, so it
 /// leaves zeros and fails. `again` is the same digest, made or read a second time for the check.
-priv fn ecdsa_sign_and_check<C: Curve>(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut out: EcdsaSigned) fails { noble_blood.core.Error } {
-    let valid = ecdsa_sign<C>(secret, digest, again, randomness, mut out)
+priv fn ecdsa_sign_and_check<C: Curve>(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut signature: [u8]) -> u8 fails { noble_blood.core.Error } {
+    let number = 0u8
+    let valid = ecdsa_sign<C>(secret, digest, again, randomness, mut signature, mut number)
     noble_blood.core.wipe_stack()
     if !valid {
-        noble_blood.core.wipe(mut out.signature)
-        out.recovery_number = 0
+        noble_blood.core.wipe(mut signature)
         fail .SigningFailed
     }
+    number
 }
 
-/// Gives whether the signature in `out` passed its check. The digest has 32 bytes, so its first 256 bits
-/// of SEC 1 are all of it.
+/// Gives whether the new signature passed its check. The digest is as long as a scalar, so the bits of it that SEC 1
+/// takes are all of them.
 @inline(never)
-priv fn ecdsa_sign<C: Curve>(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut out: EcdsaSigned) -> bool {
+priv fn ecdsa_sign<C: Curve>(secret: [u8], digest: [u8], again: [u8], randomness: [u8], mut signature: [u8], mut number: u8) -> bool {
     let (d, _) = read_scalar<C>(secret)
     defer modular_wipe(mut d)
     let (z, _) = modular_from_bytes<Order<C>>(digest)
@@ -55,8 +47,8 @@ priv fn ecdsa_sign<C: Curve>(secret: [u8], digest: [u8], again: [u8], randomness
         let (k, valid) = ecdsa_nonce<C>(secret, digest, randomness, refused)
         defer modular_wipe(mut k)
         // Nobody uses a refused candidate, so it is public that this one was refused.
-        if declassify(valid) && ecdsa_sign_with_nonce(d, z, k, mut out) {
-            return declassify(ecdsa_is_right(k, refused, secret, again, randomness, out))
+        if declassify(valid) && ecdsa_sign_with_nonce(d, z, k, mut signature, mut number) {
+            return declassify(ecdsa_is_right(k, refused, secret, again, randomness, signature, number))
         }
         refused = refused + 1
     }
@@ -67,21 +59,22 @@ priv fn ecdsa_sign<C: Curve>(secret: [u8], digest: [u8], again: [u8], randomness
 /// it is in range, else 0.
 priv fn ecdsa_nonce<C: Curve>(secret: [u8], digest: [u8], randomness: [u8], refused: u64) -> (Modular<Order<C>>, u64) {
     let (z, _) = modular_from_bytes<Order<C>>(digest)
-    let reduced = [0u8; 32]
+    let len = number_len<C>()
+    let reduced = [0u8; 48]
     modular_write(z, mut reduced, 0)
 
-    let nonces = rfc6979_start(secret, reduced, randomness)
+    let nonces = rfc6979_start<C>(secret, reduced[0..len], randomness)
     defer rfc6979_wipe(mut nonces)
-    let candidate = [0u8; 32]
+    let candidate = [0u8; 48]
     defer noble_blood.core.wipe(mut candidate)
-    for _ in 0..(refused + 1) { rfc6979_next(mut nonces, mut candidate) }
-    read_scalar<C>(candidate)
+    for _ in 0..(refused + 1) { rfc6979_next(mut nonces, mut candidate[0..len]) }
+    read_scalar<C>(candidate[0..len])
 }
 
 /// 1 when the new signature and its recovery number are right and `k` is still its nonce, else 0. It
 /// takes only these from the signer, and makes the rest again, so one wrong bit cannot be on both sides.
 @inline(never)
-priv fn ecdsa_is_right<C: Curve>(k: Modular<Order<C>>, refused: u64, secret: [u8], digest: [u8], randomness: [u8], made: EcdsaSigned) -> u64 {
+priv fn ecdsa_is_right<C: Curve>(k: Modular<Order<C>>, refused: u64, secret: [u8], digest: [u8], randomness: [u8], signature: [u8], made_number: u8) -> u64 {
     // A wrong nonce gives a valid signature, which gives the key away next to a correct one.
     let (nonce, _) = ecdsa_nonce<C>(secret, digest, randomness, refused)
     defer modular_wipe(mut nonce)
@@ -92,13 +85,13 @@ priv fn ecdsa_is_right<C: Curve>(k: Modular<Order<C>>, refused: u64, secret: [u8
     let (x, y) = point_affine(product)
     let owner = Point<C> { x, y, z: modular_one() }
 
-    let (valid, number) = ecdsa_matches(owner, digest, made.signature)
-    modular_equal(k, nonce) & valid & std.crypto.ct_is_zero_u64(number ^ made.recovery_number.to_u64())
+    let (valid, number) = ecdsa_matches(owner, digest, signature)
+    modular_equal(k, nonce) & valid & std.crypto.ct_is_zero_u64(number ^ made_number.to_u64())
 }
 
 /// Writes the signature, with the low `s` when the curve needs it, and its recovery number. False when `r`
 /// or `s` is zero, which is no signature.
-priv fn ecdsa_sign_with_nonce<C: Curve>(d: Modular<Order<C>>, z: Modular<Order<C>>, k: Modular<Order<C>>, mut out: EcdsaSigned) -> bool {
+priv fn ecdsa_sign_with_nonce<C: Curve>(d: Modular<Order<C>>, z: Modular<Order<C>>, k: Modular<Order<C>>, mut signature: [u8], mut recovery_number: u8) -> bool {
     let point = point_mul(point_generator(), k)
     defer point_wipe(mut point)
     let (r, number) = ecdsa_x_scalar(point)
@@ -113,10 +106,10 @@ priv fn ecdsa_sign_with_nonce<C: Curve>(d: Modular<Order<C>>, z: Modular<Order<C
     let high = modular_is_high(s) & C.needs_low_s()
     s = modular_select(high, modular_negate(s), s)
 
-    modular_write(r, mut out.signature, 0)
-    modular_write(s, mut out.signature, 32)
+    modular_write(r, mut signature, 0)
+    modular_write(s, mut signature, number_len<C>())
     // The negated s fits the negated nonce point, whose y has the other parity.
-    out.recovery_number = (number ^ high).to_u8()
+    recovery_number = (number ^ high).to_u8()
     declassify((modular_is_zero(r) | modular_is_zero(s)) ^ 1)
 }
 
@@ -125,13 +118,12 @@ priv fn ecdsa_sign_with_nonce<C: Curve>(d: Modular<Order<C>>, z: Modular<Order<C
 priv fn ecdsa_x_scalar<C: Curve>(point: Point<C>) -> (Modular<Order<C>>, u64) {
     let (x, y) = point_affine(point)
     defer modular_wipe(mut y)
-    let bytes = [0u8; 32]
-    modular_write(x, mut bytes, 0)
-    let (r, below) = modular_from_bytes<Order<C>>(bytes);
+    let (_, below) = limbs_sub(C.size(), x.limbs, C.order())
+    let r = Modular<Order<C>> { limbs: subtract_once<Order<C>>(x.limbs, 0) };
     (r, (y.limbs[0] & 1) | ((below ^ 1) << 1))
 }
 
-/// Everything here is public. The key has 33 bytes, the digest 32, and the signature 64.
+/// Everything here is public, and the caller checked the lengths.
 priv fn ecdsa_verify<C: Curve>(public_key: [u8], digest: [u8], signature: [u8]) -> bool {
     let .Some(owner) = point_decompress<C>(public_key) else { return false }
     let (valid, _) = ecdsa_matches(owner, digest, signature)
@@ -142,8 +134,9 @@ priv fn ecdsa_verify<C: Curve>(public_key: [u8], digest: [u8], signature: [u8]) 
 /// does not branch, and it wipes `s` and what comes from it, because the signer calls it before the
 /// signature is public.
 priv fn ecdsa_matches<C: Curve>(owner: Point<C>, digest: [u8], signature: [u8]) -> (u64, u64) {
-    let (r, r_valid) = read_scalar<C>(signature[0..32])
-    let (s, s_valid) = read_scalar<C>(signature[32..64])
+    let len = number_len<C>()
+    let (r, r_valid) = read_scalar<C>(signature[0..len])
+    let (s, s_valid) = read_scalar<C>(signature[len..(2 * len)])
     defer modular_wipe(mut s)
     let (z, _) = modular_from_bytes<Order<C>>(digest)
 

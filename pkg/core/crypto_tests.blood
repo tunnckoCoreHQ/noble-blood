@@ -81,6 +81,7 @@ layer Marks: Crypto {
     fn write_scrypt(password: [u8], salt: [u8], settings: ScryptSettings, mut out: [u8]) { out[0] = 16 }
     fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]) { out[0] = 7 }
     fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) { out[0] = 8 }
+    fn write_randomized_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], mut out: [u8]) { out[0] = 17 }
     fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool { signature[0] == 9 }
     fn write_ciphertext(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) { out[0] = 10 }
     fn write_message(algorithm: Algorithm, secret_key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> bool {
@@ -115,6 +116,7 @@ test "every function runs the picked implementation, and nothing else, when it h
         assert kem_public_key(key) == [7]
         assert agreement_public_key(key) == [7]
         assert sign(key, [])? == [8]
+        assert sign_randomized(key, [])? == [17]
         assert verify<Marked>([0], [], [9])
         assert !verify<Marked>([0], [], [8])
         assert encrypt(key, [0], [], [1])? == [10, 0]

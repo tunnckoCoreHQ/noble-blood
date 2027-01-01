@@ -15,6 +15,7 @@ pub layer AwsLc = { Sys, Live }
 pub layer Live: noble_blood.core.Crypto needs { Sys } {
     fn runs(task: noble_blood.core.Task, algorithm: noble_blood.core.Algorithm) -> bool {
         match task {
+            .SignRandomized => algorithm == .P256Ecdsa || algorithm == .P256EcdsaDigest || algorithm == .P384Ecdsa,
             // For ECDSA and ML-DSA, AWS-LC draws random bytes in each signature, and `sign` promises the same bytes each time.
             .Sign => algorithm == .Ed25519 || rsa_padding_number(algorithm) != 0,
             // AWS-LC has no HMAC over Keccak-256.
@@ -95,6 +96,14 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
         if status == REFUSED { fail .SigningFailed }
     }
 
+    fn write_randomized_signature(algorithm: noble_blood.core.Algorithm, secret_key: [u8], message: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let digest = [0u8; 48]
+        let .Some(len) = ecdsa_digest(algorithm, message, mut digest) else { fail .WrongLength { want: 32, got: message.len() } }
+        let status = Sys.ecdsa_sign(curve_number(algorithm), secret_key, digest[0..len], mut out)
+        noble_blood.core.wipe_stack()
+        assert status == DONE
+    }
+
     fn check_signature(algorithm: noble_blood.core.Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool {
         match algorithm {
             .Ed25519 => ed25519_verify(public_key, message, signature),
@@ -108,11 +117,10 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
                 assert status != FAILED
                 status == DONE
             },
-            .P256EcdsaDigest | .Secp256k1EcdsaDigest => ecdsa_verify(algorithm, public_key, message, signature),
             _ => {
-                let digest = [0u8; 32]
-                assert Sys.digest(hash_number(.Sha256), message, mut digest) == DONE
-                ecdsa_verify(algorithm, public_key, digest, signature)
+                let digest = [0u8; 48]
+                let .Some(len) = ecdsa_digest(algorithm, message, mut digest) else { return false }
+                ecdsa_verify(algorithm, public_key, digest[0..len], signature)
             },
         }
     }
@@ -217,6 +225,7 @@ priv fn curve_number(algorithm: noble_blood.core.Algorithm) -> u32 {
     match algorithm {
         .P256Ecdsa | .P256EcdsaDigest | .P256Ecdh => 1,
         .Secp256k1Ecdsa | .Secp256k1EcdsaDigest | .Secp256k1Ecdh => 2,
+        .P384Ecdsa => 3,
         _ => 0,
     }
 }
@@ -269,10 +278,26 @@ priv fn ed25519_verify(public_key: [u8], message: [u8], signature: [u8]) -> bool
     std.crypto.ed25519_verify_bytes(key, message, signature) == .Valid
 }
 
-/// AWS-LC takes a high `s`. Over secp256k1 we refuse it, and over P-256 we take it too.
+/// Writes what ECDSA signs for a message, and gives its length. A type for a digest takes the message as it is, and gives nothing for
+/// another length than 32.
+priv fn ecdsa_digest(algorithm: noble_blood.core.Algorithm, message: [u8], mut out: [u8; 48]) -> Option<u64> needs { Sys } {
+    if algorithm == .P256EcdsaDigest || algorithm == .Secp256k1EcdsaDigest {
+        if message.len() != 32 {
+            return .None
+        }
+        let _ = std.slice.copy_bytes(mut out, message)
+        return .Some(32)
+    }
+
+    let (hash, len) = if algorithm == .P384Ecdsa { (hash_number(.Sha384), 48u64) } else { (hash_number(.Sha256), 32u64) }
+    assert Sys.digest(hash, message, mut out[0..len]) == DONE
+    .Some(len)
+}
+
+/// AWS-LC takes a high `s`. Over secp256k1 we refuse it, and over P-256 and P-384 we take it too.
 // @lat: [[overview#AWS-LC#Where the rules differ]]
 priv fn ecdsa_verify(algorithm: noble_blood.core.Algorithm, public_key: [u8], digest: [u8], signature: [u8]) -> bool needs { Sys } {
-    if digest.len() != 32 || (curve_number(algorithm) == 2 && secp256k1_is_high(signature[32..64])) {
+    if curve_number(algorithm) == 2 && secp256k1_is_high(signature[32..64]) {
         return false
     }
     Sys.ecdsa_verify(curve_number(algorithm), public_key, digest, signature) == DONE

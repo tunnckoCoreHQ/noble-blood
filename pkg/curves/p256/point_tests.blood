@@ -90,7 +90,7 @@ test "the reductions of P-256 are right at every carry" {
     for line in p256_reductions().split("\n") {
         let v = line.split(",")
         let bytes = std.text.from_hex(v[1])?
-        let wide = [0u64; 8]
+        let wide = [0u64; 12]
         for i in 0u64..8 { wide[i] = std.bytes.load_u64_be(bytes.view_of(), 56 - 8 * i) }
 
         let limbs = if v[0] == "p" { P256.reduce_coordinate(wide) } else { P256.reduce_scalar(wide) }

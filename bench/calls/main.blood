@@ -73,6 +73,10 @@ priv fn measure_signer<S: noble_blood.core.Keyed + noble_blood.core.Signer>(plan
     if what == "sign" {
         return measure(count, plan.warm_up, plan.time, { i => noble_blood.core.sign(key, messages[i % count].view_of())? })?
     }
+    if what == "sign_randomized" {
+        // The signature is another one each time, so the result that every run agrees on is only its length.
+        return measure(1, plan.warm_up, plan.time, { _ => filled(1, noble_blood.core.sign_randomized(key, messages[0].view_of())?.len().to_u8()) })?
+    }
     let public = noble_blood.core.public_key(key)
     let signature = noble_blood.core.sign(key, messages[0].view_of())?
     measure(1, plan.warm_up, plan.time, { _ => truth(noble_blood.core.verify<S>(public.view_of(), messages[0].view_of(), signature.view_of())) })
@@ -145,6 +149,7 @@ priv fn measure_case(plan: Plan, algorithm: str, what: str) -> str needs { std.s
         "ChaCha20-Poly1305" => measure_cipher<noble_blood.ciphers.ChaCha20Poly1305>(plan, len)?,
         "Ed25519" => measure_signer<noble_blood.curves.Ed25519>(plan, what, 7, 1)?,
         "ECDSA-P-256" => measure_signer<noble_blood.curves.P256Ecdsa>(plan, what, 7, 1)?,
+        "ECDSA-P-384" => measure_signer<noble_blood.curves.P384Ecdsa>(plan, what, 7, 1)?,
         "ECDSA-secp256k1" => measure_signer<noble_blood.curves.Secp256k1Ecdsa>(plan, what, 7, 1)?,
         "Schnorr" => measure_signer<noble_blood.curves.Secp256k1Schnorr>(plan, what, 7, 1)?,
         "Recovery" => measure_recovery(plan)?,

@@ -100,8 +100,12 @@ _Avoid_: Clear, erase, zeroize
 Random bytes that a caller may add to a signature. A signature without them is valid too.
 _Avoid_: Entropy, nonce, auxiliary data
 
+**Randomized signature**:
+A signature that the function `sign_randomized` makes. It does not promise the same bytes for the same input.
+_Avoid_: Fast signature, non-deterministic signature
+
 **Nonce**:
-A value that must never repeat under one secret key. The nonce of a cipher comes from the caller and is public. The nonce of ECDSA and of Schnorr is secret, and who learns it can compute the secret key.
+A value that must never repeat under one secret key. The nonce of a cipher comes from the caller and is public. The nonce of ECDSA and of Schnorr is secret, and who learns it can compute the secret key. It comes from the key and the message, or AWS-LC draws it for a randomized signature.
 _Avoid_: IV, ephemeral key, random number
 
 **Low `s`**:
@@ -109,7 +113,7 @@ The number `s` of an ECDSA signature when it is at most half of the order of the
 _Avoid_: Canonical, normalized
 
 **Compressed form**:
-A public key over secp256k1 or P-256 with 33 bytes: `2` or `3`, then the coordinate `x`. The uncompressed form has 65 bytes: `4`, then `x` and `y`.
+A public key over secp256k1 or P-256 with 33 bytes, or over P-384 with 49: `2` or `3`, then the coordinate `x`. The uncompressed form has 65 bytes, or 97: `4`, then `x` and `y`.
 _Avoid_: Short key, raw key
 
 **Recovery number**:

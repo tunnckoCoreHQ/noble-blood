@@ -1,0 +1,43 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+namespace noble_blood.curves
+
+/// ECDSA of FIPS 186-5 over the curve P-384, which is also called secp384r1, with SHA-384 of the message. The
+/// secret key has 48 bytes, the public key 49 in the compressed form, and the signature 96: the number `r`,
+/// then `s`.
+///
+/// The nonce is the one of RFC 6979, so the same input always gives the same signature. The 48 bytes of
+/// extra randomness go into it, as section 3.6 says. A new signature leaves only after a check, else signing
+/// fails.
+///
+/// A signature has two valid forms, with `s` and with the order minus `s`. Both are accepted, because other
+/// software sends both. So never take a signature for the name of what it signs.
+// @lat: [[overview#The curves#P-384]]
+@derive(Copy)
+pub struct P384Ecdsa {}
+
+impl noble_blood.core.Keyed for P384Ecdsa {
+    fn secret_key_len() -> u64 { 48 }
+
+    /// Refuses zero, and every number at or above the order of the curve.
+    fn check_secret_key(bytes: [u8]) fails { noble_blood.core.Error } { check_scalar_key<P384>(bytes)? }
+}
+
+impl noble_blood.core.Signer for P384Ecdsa {
+    fn algorithm() -> noble_blood.core.Algorithm { .P384Ecdsa }
+    fn public_key_len() -> u64 { 49 }
+    fn signature_len() -> u64 { 96 }
+    fn randomness_len() -> u64 { 48 }
+
+    fn write_public_key(key: noble_blood.core.SecretKey<Self>, mut out: [u8]) {
+        write_scalar_public_key<P384>(key.expose_bytes(), mut out)
+    }
+
+    fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
+        let _ = ecdsa_sign_message<P384>(key.expose_bytes(), message, randomness, mut out)?
+    }
+
+    fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
+        let digest = noble_blood.core.pure_hash<noble_blood.hashes.Sha384>(message)
+        ecdsa_verify<P384>(public_key, digest.view_of(), signature)
+    }
+}

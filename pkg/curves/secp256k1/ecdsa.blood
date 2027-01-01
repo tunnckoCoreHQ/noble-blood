@@ -31,24 +31,32 @@ pub struct Secp256k1RecoverableSignature {
 
 /// Signs as [[noble_blood.core.sign]], and gives the recovery number too.
 pub fn Secp256k1Ecdsa.sign_recoverable(key: noble_blood.core.SecretKey<Secp256k1Ecdsa>, message: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
-    Secp256k1RecoverableSignature.of(ecdsa_sign_message<Secp256k1>(key.expose_bytes(), message, [])?)
+    let signature = [0u8; 64]
+    let recovery_number = ecdsa_sign_message<Secp256k1>(key.expose_bytes(), message, [], mut signature)?
+    Secp256k1RecoverableSignature { signature, recovery_number }
 }
 
 /// Signs as [[noble_blood.core.sign_with_randomness]], and gives the recovery number too.
 pub fn Secp256k1Ecdsa.sign_recoverable_with_randomness(key: noble_blood.core.SecretKey<Secp256k1Ecdsa>, message: [u8], randomness: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
     noble_blood.core.check_length(randomness, 32)?
-    Secp256k1RecoverableSignature.of(ecdsa_sign_message<Secp256k1>(key.expose_bytes(), message, randomness)?)
+    let signature = [0u8; 64]
+    let recovery_number = ecdsa_sign_message<Secp256k1>(key.expose_bytes(), message, randomness, mut signature)?
+    Secp256k1RecoverableSignature { signature, recovery_number }
 }
 
 /// Signs as [[noble_blood.core.sign]], and gives the recovery number too.
 pub fn Secp256k1EcdsaDigest.sign_recoverable(key: noble_blood.core.SecretKey<Secp256k1EcdsaDigest>, digest: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
-    Secp256k1RecoverableSignature.of(ecdsa_sign_digest<Secp256k1>(key.expose_bytes(), digest, [])?)
+    let signature = [0u8; 64]
+    let recovery_number = ecdsa_sign_digest<Secp256k1>(key.expose_bytes(), digest, [], mut signature)?
+    Secp256k1RecoverableSignature { signature, recovery_number }
 }
 
 /// Signs as [[noble_blood.core.sign_with_randomness]], and gives the recovery number too.
 pub fn Secp256k1EcdsaDigest.sign_recoverable_with_randomness(key: noble_blood.core.SecretKey<Secp256k1EcdsaDigest>, digest: [u8], randomness: [u8]) -> Secp256k1RecoverableSignature fails { noble_blood.core.Error } {
     noble_blood.core.check_length(randomness, 32)?
-    Secp256k1RecoverableSignature.of(ecdsa_sign_digest<Secp256k1>(key.expose_bytes(), digest, randomness)?)
+    let signature = [0u8; 64]
+    let recovery_number = ecdsa_sign_digest<Secp256k1>(key.expose_bytes(), digest, randomness, mut signature)?
+    Secp256k1RecoverableSignature { signature, recovery_number }
 }
 
 /// The compressed public key for which the signature of 64 bytes is valid, or nothing when no key fits.
@@ -68,8 +76,27 @@ pub fn Secp256k1EcdsaDigest.recover_public_key(digest: [u8], signature: [u8], re
     .Some(out)
 }
 
-priv fn Secp256k1RecoverableSignature.of(made: EcdsaSigned) -> Secp256k1RecoverableSignature {
-    Secp256k1RecoverableSignature { signature: made.signature, recovery_number: made.recovery_number }
+/// The same signature with the low `s`, which is the only form that `verify` takes over secp256k1. It is for a signature of other
+/// software, because OpenSSL gives a high `s` for about half of them. A low one stays as it is. It gives nothing for another length
+/// than 64, and when `r` or `s` is zero or not below the order of the curve. It does not verify the signature.
+///
+/// Who takes both forms takes two signatures for one message, and anybody can make the second one of the first. So never
+/// use the signature as the name of a message.
+// @lat: [[overview#The curves#secp256k1#The low form of a foreign signature]]
+pub fn secp256k1_low_s(signature: [u8]) -> Option<[u8; 64]> {
+    if signature.len() != 64 {
+        return .None
+    }
+    let (r, r_valid) = read_scalar<Secp256k1>(signature[0..32])
+    let (s, s_valid) = read_scalar<Secp256k1>(signature[32..64])
+    if r_valid & s_valid == 0 {
+        return .None
+    }
+
+    let out = [0u8; 64]
+    modular_write(r, mut out, 0)
+    modular_write(modular_select(modular_is_high(s), modular_negate(s), s), mut out, 32)
+    .Some(out)
 }
 
 impl noble_blood.core.Keyed for Secp256k1Ecdsa {
@@ -90,8 +117,7 @@ impl noble_blood.core.Signer for Secp256k1Ecdsa {
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        let made = ecdsa_sign_message<Secp256k1>(key.expose_bytes(), message, randomness)?
-        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
+        let _ = ecdsa_sign_message<Secp256k1>(key.expose_bytes(), message, randomness, mut out)?
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -118,8 +144,7 @@ impl noble_blood.core.Signer for Secp256k1EcdsaDigest {
     }
 
     fn write_signature(key: noble_blood.core.SecretKey<Self>, message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        let made = ecdsa_sign_digest<Secp256k1>(key.expose_bytes(), message, randomness)?
-        let _ = std.slice.copy_bytes(mut out[0..64], made.signature)
+        let _ = ecdsa_sign_digest<Secp256k1>(key.expose_bytes(), message, randomness, mut out)?
     }
 
     fn check_signature(public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -140,8 +165,8 @@ priv fn secp256k1_recover(digest: [u8], signature: [u8], recovery_number: u8) ->
 
     let x = Modular<Coordinate<Secp256k1>> { limbs: r.limbs }
     if recovery_number >= 2 {
-        let (room, _) = limbs_sub(Secp256k1.coordinate_prime(), Secp256k1.order())
-        let (_, fits) = limbs_sub(r.limbs, room)
+        let (room, _) = limbs_sub(4, Secp256k1.coordinate_prime(), Secp256k1.order())
+        let (_, fits) = limbs_sub(4, r.limbs, room)
         if fits == 0 {
             return .None
         }

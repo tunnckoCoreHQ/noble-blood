@@ -1,0 +1,66 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+///
+/// The formulas for the curves with a = -3, which are P-256 and P-384. No function here branches on a value or
+/// picks a memory address with one.
+// @lat: [[overview#The curves#The shared code of the curves#The arithmetic]]
+namespace noble_blood.curves
+
+/// The value x^3 - 3 * x + b.
+priv fn y_squared_minus_three<C: Curve>(x: Modular<Coordinate<C>>, b: Modular<Coordinate<C>>) -> Modular<Coordinate<C>> {
+    let cube = modular_mul(modular_mul(x, x), x)
+    modular_add(modular_sub(cube, modular_triple(x)), b)
+}
+
+/// The sum of two points of a curve with a = -3. Algorithm 4 of Renes, Costello, and Batina, https://eprint.iacr.org/2015/1060.
+priv fn add_minus_three<C: Curve>(p: Point<C>, q: Point<C>, b: Modular<Coordinate<C>>) -> Point<C> {
+    let xx = modular_mul(p.x, q.x)
+    let yy = modular_mul(p.y, q.y)
+    let zz = modular_mul(p.z, q.z)
+    let xy = modular_mul(modular_add(p.x, p.y), modular_add(q.x, q.y))
+    xy = modular_sub(modular_sub(xy, xx), yy)
+    let yz = modular_mul(modular_add(p.y, p.z), modular_add(q.y, q.z))
+    yz = modular_sub(modular_sub(yz, yy), zz)
+    let xz = modular_mul(modular_add(p.x, p.z), modular_add(q.x, q.z))
+    xz = modular_sub(modular_sub(xz, xx), zz)
+
+    let zz3 = modular_triple(zz)
+    let slope = modular_sub(modular_triple(xx), zz3)
+    let middle = modular_triple(modular_sub(xz, modular_mul(zz, b)))
+    let outer = modular_triple(modular_sub(modular_sub(modular_mul(xz, b), zz3), xx))
+    let plus = modular_add(yy, middle)
+    let minus = modular_sub(yy, middle)
+
+    Point<C> {
+        x: modular_sub(modular_mul(xy, plus), modular_mul(yz, outer))
+        y: modular_add(modular_mul(plus, minus), modular_mul(slope, outer))
+        z: modular_add(modular_mul(yz, minus), modular_mul(xy, slope))
+    }
+}
+
+/// The point plus itself on a curve with a = -3. Algorithm 6 of the same paper.
+priv fn double_minus_three<C: Curve>(p: Point<C>, b: Modular<Coordinate<C>>) -> Point<C> {
+    let xx = modular_mul(p.x, p.x)
+    let yy = modular_mul(p.y, p.y)
+    let zz = modular_mul(p.z, p.z)
+    let xy = modular_mul(p.x, p.y)
+    let xy2 = modular_add(xy, xy)
+    let yz = modular_mul(p.y, p.z)
+    let yz2 = modular_add(yz, yz)
+    let xz = modular_mul(p.x, p.z)
+    let xz2 = modular_add(xz, xz)
+
+    let zz3 = modular_triple(zz)
+    let slope = modular_sub(modular_triple(xx), zz3)
+    let middle = modular_triple(modular_sub(xz2, modular_mul(zz, b)))
+    let outer = modular_triple(modular_sub(modular_sub(modular_mul(xz2, b), zz3), xx))
+    let plus = modular_add(yy, middle)
+    let minus = modular_sub(yy, middle)
+    let z = modular_mul(yz2, yy)
+    let z2 = modular_add(z, z)
+
+    Point<C> {
+        x: modular_sub(modular_mul(xy2, plus), modular_mul(yz2, outer))
+        y: modular_add(modular_mul(plus, minus), modular_mul(slope, outer))
+        z: modular_add(z2, z2)
+    }
+}

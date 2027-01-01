@@ -25,19 +25,23 @@ const truth = (value) => Uint8Array.of(value ? 1 : 0);
 
 // The time to sign with ML-DSA depends on the message, so only it takes all of them.
 const cycle = algorithm === "ML-DSA-65" && what === "sign" ? messages.length : 1;
-const signer = ({ publicKey, sign, verify }) => {
+const signer = ({ publicKey, sign, signRandomized, verify }) => {
   if (what === "sign") {
     return (i) => sign(messages[i % cycle]);
+  }
+  if (what === "sign_randomized") {
+    // The signature is another one each time, so the result that every run agrees on is only its length.
+    return () => Uint8Array.of(signRandomized(messages[0]).length);
   }
   const signature = sign(messages[0]);
   return () => truth(verify(signature, messages[0], publicKey));
 };
 
-const curveSigner = (curve, signOptions, verifyOptions) => {
-  const secret = filled(32, 7);
+const curveSigner = (curve, signOptions, verifyOptions, secret = filled(32, 7)) => {
   return signer({
     publicKey: curve.getPublicKey(secret),
     sign: (message) => curve.sign(message, secret, signOptions),
+    signRandomized: (message) => curve.sign(message, secret, { ...signOptions, extraEntropy: true }),
     verify: (signature, message, publicKey) => curve.verify(signature, message, publicKey, verifyOptions),
   });
 };
@@ -84,9 +88,10 @@ const cases = {
   },
   "AES-256-GCM": () => cipher("aes.js", "gcm"),
   "ChaCha20-Poly1305": () => cipher("chacha.js", "chacha20poly1305"),
-  // The rules of ours: no signature that only ZIP 215 allows, and `s` as RFC 6979 gives it over P-256.
+  // The rules of ours: no signature that only ZIP 215 allows, and `s` as RFC 6979 gives it over P-256 and P-384.
   Ed25519: async () => curveSigner((await noble("curves/ed25519.js")).ed25519, {}, { zip215: false }),
   "ECDSA-P-256": async () => curveSigner((await noble("curves/nist.js")).p256, { lowS: false }, { lowS: false }),
+  "ECDSA-P-384": async () => curveSigner((await noble("curves/nist.js")).p384, { lowS: false }, { lowS: false }, filled(48, 7)),
   "ECDSA-secp256k1": async () => curveSigner((await noble("curves/secp256k1.js")).secp256k1),
   // Ours signs with 32 zero bytes when it gets no randomness.
   Schnorr: async () => curveSigner((await noble("curves/secp256k1.js")).schnorr, filled(32, 0)),

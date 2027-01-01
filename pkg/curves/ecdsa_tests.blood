@@ -1,11 +1,21 @@
 /// The tests of the shared signer, for each curve that uses it.
 namespace noble_blood.curves
 
-fn test_scalar<C: Curve>(hex: str) -> Modular<Order<C>> fails { std.Malformed } {
+/// As many bytes as a scalar has: the 32 of `hex`, and its start again.
+fn test_bytes<C: Curve>(hex: str) -> Vec<u8> fails { std.Malformed } {
     let bytes = std.text.from_hex(hex)?
-    let (scalar, _) = modular_from_bytes<Order<C>>(bytes.view_of())
+    for i in 32..number_len<C>() { bytes.push(bytes[i - 32]) }
+    bytes
+}
+
+fn test_scalar<C: Curve>(hex: str) -> Modular<Order<C>> fails { std.Malformed } {
+    let (scalar, valid) = read_scalar<C>(test_bytes<C>(hex)?.view_of())
+    assert valid == 1
     scalar
 }
+
+/// Changes one bit of a number.
+fn flip<M: Modulus>(mut a: Modular<M>) { a.limbs[1] = a.limbs[1] ^ 4 }
 
 /// A digest that makes `z + r * d` zero needs the nonce first, so only this function can reach it.
 fn ecdsa_refuses_zero_s<C: Curve>() fails { std.Malformed } {
@@ -13,16 +23,17 @@ fn ecdsa_refuses_zero_s<C: Curve>() fails { std.Malformed } {
     let k = test_scalar<C>("a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60")?
     let (r, _) = ecdsa_x_scalar(point_mul(point_generator<C>(), k))
     let z = modular_negate(modular_mul(r, d))
-    let out = EcdsaSigned { signature: [0; 64], recovery_number: 0 }
-    assert !ecdsa_sign_with_nonce(d, z, k, mut out)
-    assert ecdsa_sign_with_nonce(d, r, k, mut out)
+    let (out, number) = ([0u8; 96], 0u8)
+    assert !ecdsa_sign_with_nonce(d, z, k, mut out, mut number)
+    assert ecdsa_sign_with_nonce(d, r, k, mut out, mut number)
 }
 
 /// Each line is a signature that a signer makes after one wrong bit. The ones with a wrong nonce are valid
 /// signatures. `sound` is what the check has to say.
 fn ecdsa_refuses_wrong_bits<C: Curve>() needs { std.test.Asserts } fails { std.Malformed } {
-    let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
-    let digest = noble_blood.core.pure_hash<noble_blood.hashes.Sha256>("sample")
+    let secret = test_bytes<C>("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+    let digest = C.digest("sample")
+    let len = number_len<C>()
     let (d, _) = read_scalar<C>(secret.view_of())
     let (z, _) = modular_from_bytes<Order<C>>(digest.view_of())
     let (k, _) = ecdsa_nonce<C>(secret.view_of(), digest.view_of(), [], 0)
@@ -33,41 +44,75 @@ fn ecdsa_refuses_wrong_bits<C: Curve>() needs { std.test.Asserts } fails { std.M
         let used_d = modular_copy(d)
         let used_z = modular_copy(z)
         let used_k = modular_copy(k)
-        if wrong == "the key" { used_d.limbs[1] = used_d.limbs[1] ^ 4 }
-        if wrong == "the digest" { used_z.limbs[1] = used_z.limbs[1] ^ 4 }
-        if wrong == "the nonce" { used_k.limbs[1] = used_k.limbs[1] ^ 4 }
-        let made = EcdsaSigned { signature: [0; 64], recovery_number: 0 }
-        assert ecdsa_sign_with_nonce(used_d, used_z, used_k, mut made)
-        if wrong == "r" { made.signature[9] = made.signature[9] ^ 4 }
-        if wrong == "s" { made.signature[41] = made.signature[41] ^ 4 }
-        if wrong == "the parity" { made.recovery_number = made.recovery_number ^ 1 }
-        if wrong == "the overflow" { made.recovery_number = made.recovery_number ^ 2 }
+        if wrong == "the key" { flip(mut used_d) }
+        if wrong == "the digest" { flip(mut used_z) }
+        if wrong == "the nonce" { flip(mut used_k) }
+        let (signature, number) = ([0u8; 96], 0u8)
+        assert ecdsa_sign_with_nonce(used_d, used_z, used_k, mut signature, mut number)
+        if wrong == "r" { signature[9] = signature[9] ^ 4 }
+        if wrong == "s" { signature[len + 9] = signature[len + 9] ^ 4 }
+        if wrong == "the parity" { number = number ^ 1 }
+        if wrong == "the overflow" { number = number ^ 2 }
 
-        if ecdsa_is_right(used_k, 0, secret.view_of(), digest.view_of(), [], made) != sound {
+        if ecdsa_is_right(used_k, 0, secret.view_of(), digest.view_of(), [], signature, number) != sound {
             std.r#test.fail_msg("the check is wrong about a signature with a change of $wrong")
         }
-        if wrong == "the nonce" { assert ecdsa_matches(owner, digest.view_of(), made.signature).0 == 1 }
+        if wrong == "the nonce" { assert ecdsa_matches(owner, digest.view_of(), signature).0 == 1 }
     }
 }
 
 fn ecdsa_keeps_wrong_signatures<C: Curve>() fails { std.Malformed } {
-    let secret = std.text.from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
-    // The digest changes between the signature and its check. No key can hold the secret key zero. The first
-    // signature over secp256k1 has the recovery number 1, so the test sees that it goes away.
-    for (bytes, again) in [(secret, [8u8; 32]), (Vec.filled(32, 0u8), [6u8; 32])] {
-        let out = EcdsaSigned { signature: [7; 64], recovery_number: 7 }
-        let made = try ecdsa_sign_and_check<C>(bytes.view_of(), [6u8; 32], again, [], mut out)
+    let secret = test_bytes<C>("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")?
+    let len = number_len<C>()
+    let digest = Vec.filled(len, 6u8)
+    // The digest changes between the signature and its check. No key can hold the secret key zero.
+    for (bytes, again) in [(secret, Vec.filled(len, 8u8)), (Vec.filled(len, 0u8), digest.clone())] {
+        let out = Vec.filled(2 * len, 7u8)
+        let made = try ecdsa_sign_and_check<C>(bytes.view_of(), digest.view_of(), again.view_of(), [], mut out.view_of_mut())
         assert made.err() == .Some(noble_blood.core.Error.SigningFailed)
-        assert out.signature == [0u8; 64]
-        assert out.recovery_number == 0
+        assert out == Vec.filled(2 * len, 0u8)
     }
 }
 
 test "ECDSA makes no signature when s is zero, over secp256k1" { ecdsa_refuses_zero_s<Secp256k1>()? }
 test "ECDSA makes no signature when s is zero, over P-256" { ecdsa_refuses_zero_s<P256>()? }
+test "ECDSA makes no signature when s is zero, over P-384" { ecdsa_refuses_zero_s<P384>()? }
 
 test "the check of the ECDSA signer refuses a wrong nonce, key, digest, r, s, and recovery number, over secp256k1" { ecdsa_refuses_wrong_bits<Secp256k1>()? }
 test "the check of the ECDSA signer refuses a wrong nonce, key, digest, r, s, and recovery number, over P-256" { ecdsa_refuses_wrong_bits<P256>()? }
+test "the check of the ECDSA signer refuses a wrong nonce, key, digest, r, s, and recovery number, over P-384" { ecdsa_refuses_wrong_bits<P384>()? }
 
 test "an ECDSA signature that is not valid does not leave the signer, over secp256k1" { ecdsa_keeps_wrong_signatures<Secp256k1>()? }
 test "an ECDSA signature that is not valid does not leave the signer, over P-256" { ecdsa_keeps_wrong_signatures<P256>()? }
+test "an ECDSA signature that is not valid does not leave the signer, over P-384" { ecdsa_keeps_wrong_signatures<P384>()? }
+
+/// Pure Blood has no random bytes of its own, so there it is the signature of `sign`.
+fn signs_randomized<S: noble_blood.core.Keyed + noble_blood.core.Signer>(message: [u8]) needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = Vec.filled(noble_blood.core.Keyed.secret_key_len<S>(), 7u8)
+    let key = noble_blood.core.SecretKey.from_mut<S>(mut secret.view_of_mut())?
+    defer key.wipe()
+    let public = noble_blood.core.public_key(key)
+    let (first, second) = (noble_blood.core.sign_randomized(key, message)?, noble_blood.core.sign_randomized(key, message)?)
+    assert noble_blood.core.verify<S>(public.view_of(), message, first.view_of())
+    assert noble_blood.core.verify<S>(public.view_of(), message, second.view_of())
+
+    let random = noble_blood.core.Crypto.runs(.SignRandomized, noble_blood.core.Signer.algorithm<S>())
+    assert (first != second) == random
+    assert (first == noble_blood.core.sign(key, message)?) == !random
+}
+
+test "a randomized signature is valid, and only AWS-LC makes another one each time" {
+    provide { noble_blood.core.PureBlood } {
+        signs_randomized<P256Ecdsa>("message")?
+        signs_randomized<P256EcdsaDigest>([7u8; 32])?
+        signs_randomized<P384Ecdsa>("message")?
+        signs_randomized<Secp256k1Ecdsa>("message")?
+        signs_randomized<Ed25519>("message")?
+
+        let secret = [7u8; 32]
+        let key = noble_blood.core.SecretKey.from_mut<P256EcdsaDigest>(mut secret)?
+        defer key.wipe()
+        let refused = try noble_blood.core.sign_randomized(key, [7u8; 31])
+        assert refused.err() == .Some(noble_blood.core.Error.WrongLength { want: 32, got: 31 })
+    }
+}

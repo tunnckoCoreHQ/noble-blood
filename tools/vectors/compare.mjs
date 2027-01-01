@@ -159,34 +159,51 @@ async function* compareEd25519(part) {
 }
 
 // Keys at both ends of the allowed range come first in each part, then random ones.
-const toBytes = (number) => Uint8Array.from(Buffer.from(number.toString(16).padStart(64, "0"), "hex"));
-const edgesBelow = (order) => [1n, 2n, 3n, order / 2n, order / 2n + 1n, order - 3n, order - 2n, order - 1n].map(toBytes);
+const toBytes = (number, length = 32) => Uint8Array.from(Buffer.from(number.toString(16).padStart(2 * length, "0"), "hex"));
+const edgesBelow = (order, length = 32) => [1n, 2n, 3n, order / 2n, order / 2n + 1n, order - 3n, order - 2n, order - 1n].map((number) => toBytes(number, length));
 const edges = edgesBelow(0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n);
 
-const weierstrass = async (name) => (name === "P-256" ? (await noble("curves/nist.js")).p256 : (await noble("curves/secp256k1.js")).secp256k1);
+const weierstrass = async (name) => (name === "secp256k1" ? (await noble("curves/secp256k1.js")).secp256k1 : (await noble("curves/nist.js"))[{ "P-256": "p256", "P-384": "p384" }[name]]);
 
-// By default, noble-curves makes and takes only the low `s`, also for P-256. We leave `s` as RFC 6979 gives it, and take
-// both forms, so the last call has the other form of the signature.
-async function* compareP256(part) {
-  const p256 = await weierstrass("P-256");
-  const { ORDER: order } = p256.Point.Fn;
-  const source = random(`ECDSA-P-256 ${part}`);
+const orElse = (refused, call) => {
+  try {
+    return toHex(call());
+  } catch {
+    return refused;
+  }
+};
+
+// By default, noble-curves makes and takes only the low `s`, also for the curves of NIST. We leave `s` as RFC 6979 gives it, and
+// take both forms, so one call has the other form of the signature. In the last one, noble-curves judges a signature of ours whose nonce
+// it cannot know.
+async function* compareNist(name, part) {
+  const curve = await weierstrass(name);
+  const { ORDER: order, BYTES: length } = curve.Point.Fn;
+  const algorithm = `ECDSA-${name}`;
+  const source = random(`${algorithm} ${part}`);
   for (let i = 0; i < 1500; i++) {
-    const digest = i % 2 === 0;
-    const type = digest ? "ECDSA-P-256-digest" : "ECDSA-P-256";
+    const digest = name === "P-256" && i % 2 === 0;
+    const type = digest ? `${algorithm}-digest` : algorithm;
     const theirs = {
-      publicKey: (secret) => p256.getPublicKey(secret),
-      sign: (message, secret, extraEntropy) => p256.sign(message, secret, { prehash: !digest, extraEntropy, lowS: false }),
-      verify: (signature, message, publicKey) => p256.verify(signature, message, publicKey, { prehash: !digest, lowS: false }),
+      publicKey: (secret) => curve.getPublicKey(secret),
+      sign: (message, secret, extraEntropy) => curve.sign(message, secret, { prehash: !digest, extraEntropy, lowS: false }),
+      verify: (signature, message, publicKey) => curve.verify(signature, message, publicKey, { prehash: !digest, lowS: false }),
     };
     const message = source.bytes(digest ? 32 : source.below(300));
-    const randomness = i % 4 < 2 ? source.bytes(32) : undefined;
-    const secret = edgesBelow(order)[i >> 2] ?? source.bytes(32);
-    const vector = signerVector("ECDSA-P-256", source, type, message, randomness, secret, theirs);
+    const randomness = i % 4 < 2 ? source.bytes(length) : undefined;
+    const secret = edgesBelow(order, length)[i >> 2] ?? source.bytes(length);
+    const vector = signerVector(algorithm, source, type, message, randomness, secret, theirs);
 
     const signature = theirs.sign(message, secret, randomness);
-    const other = Uint8Array.from([...signature.subarray(0, 32), ...toBytes(order - BigInt(`0x${toHex(signature.subarray(32))}`))]);
-    vector.calls.push([`verify ${type} ${hex(theirs.publicKey(secret))} ${hex(message)} ${hex(other)}`, `${theirs.verify(other, message, theirs.publicKey(secret))}`]);
+    const other = Uint8Array.from([...signature.subarray(0, length), ...toBytes(order - BigInt(`0x${toHex(signature.subarray(length))}`), length)]);
+    const publicKey = theirs.publicKey(secret);
+    vector.calls.push([`verify ${type} ${hex(publicKey)} ${hex(message)} ${hex(other)}`, `${theirs.verify(other, message, publicKey)}`]);
+    vector.calls.push([`sign_randomized ${type} ${hex(secret)} ${hex(message)}`, (made) => made.length === 4 * length && theirs.verify(Buffer.from(made, "hex"), message, publicKey)]);
+    // The point of a compressed key with a changed bit is on the curve in half of the cases.
+    const changed = flipped(publicKey, source.below(8 * publicKey.length));
+    for (const key of name === "P-384" ? [publicKey, changed] : []) {
+      vector.calls.push([`uncompressed ${name} ${hex(key)}`, orElse("none", () => curve.Point.fromBytes(key).toBytes(false))]);
+    }
     yield vector;
   }
 }
@@ -198,13 +215,6 @@ async function* compareEcdh(name, part) {
   const edges = edgesBelow(curve.Point.Fn.ORDER);
   const type = `ECDH-${name}`;
   const { bytes, below } = random(`${type} ${part}`);
-  const orElse = (refused, call) => {
-    try {
-      return toHex(call());
-    } catch {
-      return refused;
-    }
-  };
   // Without a number after the 2 or the 3, only one byte is left of the common point.
   const agree = (secret, key) => [`agree ${type} ${hex(secret)} ${hex(key)}`, orElse("!Error.InvalidPublicKey", () => curve.getSharedSecret(secret, key).subarray(1))];
   const convert = (key, compress) => [
@@ -256,7 +266,13 @@ async function* compareEcdsa(part) {
     };
     const message = source.bytes(digest ? 32 : source.below(300));
     const randomness = i % 4 < 2 ? source.bytes(32) : undefined;
-    yield signerVector("ECDSA", source, digest ? "ECDSA-digest" : "ECDSA", message, randomness, edges[i >> 2] ?? source.bytes(32), theirs);
+    const secret = edges[i >> 2] ?? source.bytes(32);
+    const vector = signerVector("ECDSA", source, digest ? "ECDSA-digest" : "ECDSA", message, randomness, secret, theirs);
+
+    // The same signature as OpenSSL would leave it, which has a high `s` in half of the cases.
+    const anyS = secp256k1.sign(message, secret, { prehash: !digest, extraEntropy: randomness, lowS: false });
+    vector.calls.push([`low_s secp256k1 ${hex(anyS)}`, toHex(theirs.sign(message, secret, randomness))]);
+    yield vector;
   }
 }
 
@@ -485,7 +501,8 @@ export const comparisons = {
   ...mlDsa,
   ...inParts("Schnorr", compareSchnorr),
   ...inParts("ECDSA", compareEcdsa),
-  ...inParts("ECDSA over P-256", compareP256),
+  ...inParts("ECDSA over P-256", (part) => compareNist("P-256", part)),
+  ...inParts("ECDSA over P-384", (part) => compareNist("P-384", part)),
   ...inParts("ECDH over P-256", (part) => compareEcdh("P-256", part)),
   ...inParts("ECDH over secp256k1", (part) => compareEcdh("secp256k1", part)),
   ...inParts("X25519", compareX25519),

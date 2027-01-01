@@ -102,8 +102,8 @@ check_divisions() {
       functions += inside
       lengths = name ~ /<(shake(128|256)_squeeze|noble_blood_sha2_blocks|anomaly_awslc_(SHAKE_Squeeze|HKDF_expand|OPENSSL_lh_retrieve|BN_div|bn_mod_u16_consttime|BN_mod_exp_mont_consttime|EVP_PBE_scrypt)|anomaly_argon2_(ctx|index_alpha|fill_segment))(\.part\.0)?>/ || name ~ /noble_blood\.rsa\.is_roca\$/
     }
-    # Our own: the settings of scrypt, and the sizes and the lane of Argon2.
-    inside && $2 ~ /^i?div/ && name ~ /<blood\$(noble_blood\.hashes_noble_blood\.hashes\.scrypt_|std\.crypto\.a2_core\$)/ { next }
+    # Our own: the settings of scrypt, and the sizes and the lane of Argon2, whose two functions the compiler often makes one of.
+    inside && $2 ~ /^i?div/ && name ~ /<blood\$(noble_blood\.hashes_noble_blood\.hashes\.scrypt_|std\.crypto\.a2_(core|run_with_mem)\$)/ { next }
     inside && $2 ~ /^i?div/ && name ~ /leak_by_division/ { planted++; next }
     inside && !lengths && $2 ~ /^i?div/ { print "error: a division in " name; divisions++ }
     END {

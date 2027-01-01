@@ -2,8 +2,8 @@
  * The calls of AWS-LC, and of the reference code of Argon2, for `noble_blood.awslc`. EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
  *
  * Every function gives NB_DONE, NB_REFUSED for an input that everybody can see is wrong, or NB_FAILED when AWS-LC
- * itself fails, such as without memory. It holds no state between two calls, draws no random bytes but for RSA, and clears the
- * error queue of AWS-LC, which could hold what an earlier call left. `sys.blood` declares the same functions.
+ * itself fails, such as without memory. It holds no state between two calls, draws no random bytes but for RSA and
+ * noble_blood_ecdsa_sign, and clears the error queue of AWS-LC, which could hold what an earlier call left. `sys.blood` declares the same functions.
  *
  * AWS-LC wipes what it allocates when it frees it. Each secret in a variable of this file is wiped here.
  */
@@ -40,9 +40,6 @@
 #define NB_REFUSED 0
 #define NB_FAILED (-1)
 
-#define NB_COORDINATE 32
-#define NB_COMPRESSED 33
-#define NB_SIGNATURE 64
 #define NB_ML_KEM_SEED 64
 #define NB_ML_KEM_RANDOMNESS 32
 #define NB_ML_KEM_SHARED 32
@@ -262,14 +259,20 @@ static const EC_GROUP *curve_of(uint32_t curve) {
     switch (curve) {
         case 1: return EC_group_p256();
         case 2: return EC_group_secp256k1();
+        case 3: return EC_group_p384();
         default: return NULL;
     }
 }
 
-/* The point of a compressed public key, or NULL. AWS-LC takes other forms too, but none of them has 33 bytes. */
+/* The bytes of a coordinate. On these curves a scalar has as many. */
+static size_t coordinate_len(const EC_GROUP *group) {
+    return (EC_GROUP_get_degree(group) + 7) / 8;
+}
+
+/* The point of a compressed public key, or NULL. AWS-LC takes other forms too, but none of them has this length. */
 static EC_POINT *read_point(const EC_GROUP *group, const uint8_t *public_key, size_t public_key_len, int32_t *status) {
     *status = NB_FAILED;
-    if (public_key_len != NB_COMPRESSED) return NULL;
+    if (public_key_len != 1 + coordinate_len(group)) return NULL;
     EC_POINT *point = EC_POINT_new(group);
     if (point == NULL) return NULL;
     *status = NB_REFUSED;
@@ -280,7 +283,7 @@ static EC_POINT *read_point(const EC_GROUP *group, const uint8_t *public_key, si
 
 /* The caller checked that the secret key is from 1 to the order minus 1, and AWS-LC checks it again. */
 static EC_KEY *read_secret_key(const EC_GROUP *group, const uint8_t *secret, size_t secret_len) {
-    if (secret_len != NB_COORDINATE) return NULL;
+    if (secret_len != coordinate_len(group)) return NULL;
     EC_KEY *key = EC_KEY_new();
     BIGNUM *number = BN_bin2bn(secret, secret_len, NULL);
     int ok = key != NULL && number != NULL && EC_KEY_set_group(key, group) == 1 && EC_KEY_set_private_key(key, number) == 1;
@@ -292,11 +295,11 @@ static EC_KEY *read_secret_key(const EC_GROUP *group, const uint8_t *secret, siz
 
 int32_t noble_blood_curve_public_key(uint32_t curve, const uint8_t *secret, size_t secret_len, uint8_t *out, size_t out_len) {
     const EC_GROUP *group = curve_of(curve);
-    if (group == NULL || out_len != NB_COMPRESSED) return NB_FAILED;
+    if (group == NULL || out_len != 1 + coordinate_len(group)) return NB_FAILED;
     EC_KEY *key = read_secret_key(group, secret, secret_len);
     EC_POINT *point = EC_POINT_new(group);
     int ok = key != NULL && point != NULL && EC_POINT_mul(group, point, EC_KEY_get0_private_key(key), NULL, NULL, NULL) == 1 &&
-             EC_POINT_point2oct(group, point, POINT_CONVERSION_COMPRESSED, out, out_len, NULL) == NB_COMPRESSED;
+             EC_POINT_point2oct(group, point, POINT_CONVERSION_COMPRESSED, out, out_len, NULL) == out_len;
     EC_POINT_free(point);
     EC_KEY_free(key);
     return finish(ok ? NB_DONE : NB_FAILED);
@@ -305,29 +308,45 @@ int32_t noble_blood_curve_public_key(uint32_t curve, const uint8_t *secret, size
 int32_t noble_blood_ecdh(uint32_t curve, const uint8_t *secret, size_t secret_len, const uint8_t *public_key, size_t public_key_len, uint8_t *out, size_t out_len) {
     const EC_GROUP *group = curve_of(curve);
     int32_t status = NB_FAILED;
-    if (group == NULL || out_len != NB_COORDINATE) return NB_FAILED;
+    if (group == NULL || out_len != coordinate_len(group)) return NB_FAILED;
     EC_POINT *point = read_point(group, public_key, public_key_len, &status);
     if (point == NULL) return finish(status);
     EC_KEY *key = read_secret_key(group, secret, secret_len);
-    int ok = key != NULL && ECDH_compute_key(out, out_len, point, key, NULL) == NB_COORDINATE;
+    int ok = key != NULL && ECDH_compute_key(out, out_len, point, key, NULL) == (int)out_len;
     EC_KEY_free(key);
     EC_POINT_free(point);
     return finish(ok ? NB_DONE : NB_FAILED);
 }
 
-/* Everything here is public. The digest has 32 bytes, and the signature is `r` and then `s`. */
+/*
+ * The signature is `r` and then `s`, and the digest is as long as each of them. AWS-LC draws the nonce itself, and mixes the secret key
+ * and the digest into the draw. It does not check the signature. It fails only without memory.
+ */
+int32_t noble_blood_ecdsa_sign(uint32_t curve, const uint8_t *secret, size_t secret_len, const uint8_t *digest, size_t digest_len, uint8_t *out, size_t out_len) {
+    const EC_GROUP *group = curve_of(curve);
+    if (group == NULL || digest_len != coordinate_len(group) || out_len != 2 * digest_len) return NB_FAILED;
+    EC_KEY *key = read_secret_key(group, secret, secret_len);
+    ECDSA_SIG *numbers = key == NULL ? NULL : ECDSA_do_sign(digest, digest_len, key);
+    int ok = numbers != NULL && BN_bn2bin_padded(out, digest_len, ECDSA_SIG_get0_r(numbers)) == 1 &&
+             BN_bn2bin_padded(out + digest_len, digest_len, ECDSA_SIG_get0_s(numbers)) == 1;
+    ECDSA_SIG_free(numbers);
+    EC_KEY_free(key);
+    return finish(ok ? NB_DONE : NB_FAILED);
+}
+
+/* Everything here is public. The signature is `r` and then `s`, and the digest is as long as each of them. */
 int32_t noble_blood_ecdsa_verify(uint32_t curve, const uint8_t *public_key, size_t public_key_len, const uint8_t *digest, size_t digest_len, const uint8_t *signature, size_t signature_len) {
     const EC_GROUP *group = curve_of(curve);
     int32_t status = NB_FAILED;
-    if (group == NULL || digest_len != 32 || signature_len != NB_SIGNATURE) return NB_FAILED;
+    if (group == NULL || digest_len != coordinate_len(group) || signature_len != 2 * digest_len) return NB_FAILED;
     EC_POINT *point = read_point(group, public_key, public_key_len, &status);
     if (point == NULL) return finish(status);
 
     status = NB_FAILED;
     EC_KEY *key = EC_KEY_new();
     ECDSA_SIG *numbers = ECDSA_SIG_new();
-    BIGNUM *r = BN_bin2bn(signature, NB_COORDINATE, NULL);
-    BIGNUM *s = BN_bin2bn(signature + NB_COORDINATE, NB_COORDINATE, NULL);
+    BIGNUM *r = BN_bin2bn(signature, digest_len, NULL);
+    BIGNUM *s = BN_bin2bn(signature + digest_len, digest_len, NULL);
     if (key != NULL && numbers != NULL && r != NULL && s != NULL && EC_KEY_set_group(key, group) == 1 && EC_KEY_set_public_key(key, point) == 1 &&
         ECDSA_SIG_set0(numbers, r, s) == 1) {
         r = NULL;
@@ -513,7 +532,7 @@ static int rsa_padding(EVP_PKEY_CTX *ctx, uint32_t padding, const EVP_MD *md) {
 }
 
 /*
- * These are the only calls where AWS-LC draws random bytes that change a result: the salt of PSS. It also draws the numbers that hide
+ * AWS-LC draws the salt of PSS here. It also draws the numbers that hide
  * the secret key from the time of a signature. In rsa_default_private_transform, it checks each signature with the public key,
  * and gives none that is wrong.
  */

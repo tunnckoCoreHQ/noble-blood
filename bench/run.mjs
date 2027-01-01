@@ -19,7 +19,9 @@ const time = 200;
 
 const lengths = [64, 1024, 16384, 1048576];
 const bulk = ["SHA-256", "SHA3-256", "AES-256-GCM", "ChaCha20-Poly1305"].flatMap((name) => lengths.map((length) => [name, `${length}`]));
-const signers = ["Ed25519", "ECDSA-P-256", "ECDSA-secp256k1", "Schnorr"].flatMap((name) => [[name, "sign"], [name, "verify"]]);
+const signers = ["Ed25519", "ECDSA-P-256", "ECDSA-P-384", "ECDSA-secp256k1", "Schnorr"].flatMap((name) =>
+  ["sign", ...(name.startsWith("ECDSA-P") ? ["sign_randomized"] : []), "verify"].map((what) => [name, what]),
+);
 const cases = [
   ...bulk,
   ["HMAC-SHA-256", "32"],

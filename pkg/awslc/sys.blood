@@ -27,6 +27,7 @@ pub shareable extern service Sys {
 
     priv fn curve_public_key(curve: u32, secret: [u8], mut out: [u8]) -> i32 = "noble_blood_curve_public_key"
     priv fn ecdh(curve: u32, secret: [u8], public_key: [u8], mut out: [u8]) -> i32 = "noble_blood_ecdh"
+    priv fn ecdsa_sign(curve: u32, secret: [u8], digest: [u8], mut out: [u8]) -> i32 = "noble_blood_ecdsa_sign"
     priv fn ecdsa_verify(curve: u32, public_key: [u8], digest: [u8], signature: [u8]) -> i32 = "noble_blood_ecdsa_verify"
 
     priv fn ml_kem_public_key(size: u32, seed: [u8], mut out: [u8]) -> i32 = "noble_blood_ml_kem_public_key"
