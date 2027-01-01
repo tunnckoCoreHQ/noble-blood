@@ -28,6 +28,7 @@ const packages = [
   { name: "hashes", label: "Hashes" },
   { name: "ciphers", label: "Ciphers" },
   { name: "pq", label: "Post-quantum" },
+  { name: "rsa", label: "RSA" },
   { name: "core", label: "Core" },
   { name: "awslc", label: "AWS-LC", flags: ["--allow-ffi"] },
 ].map(({ name, label, flags = [] }) => ({ name, label, options: [`--name=noble_blood.${name}`, `--path=pkg/${name}`, ...flags] }));
@@ -37,6 +38,7 @@ const api = [
   { name: "Ciphers", items: "AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305" },
   { name: "Curves", items: "Ed25519, X25519, P-256, secp256k1, Schnorr" },
   { name: "Post-quantum", items: "ML-KEM, X-Wing, ML-DSA, SLH-DSA" },
+  { name: "RSA", items: "PKCS#1 v1.5 and PSS, with AWS-LC only" },
   { name: "Runs on", items: "AWS-LC or pure Blood. One line picks." },
 ];
 

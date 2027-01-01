@@ -162,6 +162,19 @@ priv fn call_agreement<A: noble_blood.core.Keyed + noble_blood.core.KeyAgreement
     fail std.Malformed { at: 0 }
 }
 
+/// A public key is `n` and `e`, and a secret key has the format PKCS#8.
+priv fn call_rsa(v: [str], padding: noble_blood.rsa.Padding, hash: noble_blood.rsa.Hash) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
+    if v[0] == "verify" {
+        let key = noble_blood.rsa.PublicKey.from_numbers(bytes(v[2])?.view_of(), bytes(v[3])?.view_of())?
+        return "${key.verify(padding, hash, bytes(v[4])?.view_of(), bytes(v[5])?.view_of())?}"
+    }
+    if v[0] != "sign" { fail std.Malformed { at: 0 } }
+    let secret = bytes(v[2])?
+    let key = noble_blood.rsa.SecretKey.from_pkcs8_mut(mut secret.view_of_mut())?
+    defer key.wipe()
+    std.text.to_hex(key.sign(padding, hash, bytes(v[3])?.view_of())?)
+}
+
 priv fn call(line: str) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let v = line.split(" ")
     match v[1] {
@@ -210,6 +223,12 @@ priv fn call(line: str) -> str needs { noble_blood.core.Crypto } fails { noble_b
         "ML-DSA-44" => call_signer<noble_blood.pq.MlDsa44>(v)?,
         "ML-DSA-65" => call_signer<noble_blood.pq.MlDsa65>(v)?,
         "ML-DSA-87" => call_signer<noble_blood.pq.MlDsa87>(v)?,
+        "RSA-PKCS1-SHA-256" => call_rsa(v, .Pkcs1, .Sha256)?,
+        "RSA-PKCS1-SHA-384" => call_rsa(v, .Pkcs1, .Sha384)?,
+        "RSA-PKCS1-SHA-512" => call_rsa(v, .Pkcs1, .Sha512)?,
+        "RSA-PSS-SHA-256" => call_rsa(v, .Pss, .Sha256)?,
+        "RSA-PSS-SHA-384" => call_rsa(v, .Pss, .Sha384)?,
+        "RSA-PSS-SHA-512" => call_rsa(v, .Pss, .Sha512)?,
         _ => fail std.Malformed { at: 0 },
     }
 }

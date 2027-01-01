@@ -16,7 +16,7 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
     fn runs(task: noble_blood.core.Task, algorithm: noble_blood.core.Algorithm) -> bool {
         match task {
             // For ECDSA and ML-DSA, AWS-LC draws random bytes in each signature, and `sign` promises the same bytes each time.
-            .Sign => algorithm == .Ed25519,
+            .Sign => algorithm == .Ed25519 || rsa_padding_number(algorithm) != 0,
             // AWS-LC has no HMAC over Keccak-256.
             .Hmac => hash_number(algorithm) != 0 && algorithm != .Keccak256,
             .HashPassword => argon2_number(algorithm) != 0 || algorithm == .Scrypt,
@@ -82,10 +82,17 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
     }
 
     fn write_signature(algorithm: noble_blood.core.Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) fails { noble_blood.core.Error } {
-        assert algorithm == .Ed25519 && randomness.len() == 0
-        let status = Sys.ed25519_sign(secret_key, message, mut out)
+        assert randomness.len() == 0
+        let padding = rsa_padding_number(algorithm)
+        let status = if padding != 0 {
+            Sys.rsa_sign(padding, rsa_hash_number(algorithm), secret_key, message, mut out)
+        } else {
+            assert algorithm == .Ed25519
+            Sys.ed25519_sign(secret_key, message, mut out)
+        }
         noble_blood.core.wipe_stack()
-        assert status == DONE
+        assert status != FAILED
+        if status == REFUSED { fail .SigningFailed }
     }
 
     fn check_signature(algorithm: noble_blood.core.Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool {
@@ -93,6 +100,11 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
             .Ed25519 => ed25519_verify(public_key, message, signature),
             .MlDsa44 | .MlDsa65 | .MlDsa87 => {
                 let status = Sys.ml_dsa_verify(ml_dsa_size(algorithm), public_key, message, signature)
+                assert status != FAILED
+                status == DONE
+            },
+            .RsaPkcs1Sha256 | .RsaPkcs1Sha384 | .RsaPkcs1Sha512 | .RsaPssSha256 | .RsaPssSha384 | .RsaPssSha512 => {
+                let status = Sys.rsa_verify(rsa_padding_number(algorithm), rsa_hash_number(algorithm), public_key, message, signature)
                 assert status != FAILED
                 status == DONE
             },
@@ -144,6 +156,20 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
             if algorithm == .XWing { fail .InvalidCiphertext }
             fail .InvalidPublicKey
         }
+    }
+
+    fn read_rsa_pkcs8(der: [u8], mut out: [u8]) -> u64 {
+        let length = Sys.rsa_read_pkcs8(der, mut out)
+        noble_blood.core.wipe_stack()
+        assert length != FAILED
+        length.to_u64()
+    }
+
+    fn check_rsa_key(secret_key: [u8]) -> bool {
+        let status = Sys.rsa_check_key(secret_key)
+        noble_blood.core.wipe_stack()
+        assert status != FAILED
+        status == DONE
     }
 }
 
@@ -209,6 +235,23 @@ priv fn ml_dsa_size(algorithm: noble_blood.core.Algorithm) -> u32 {
         .MlDsa44 => 44,
         .MlDsa65 => 65,
         .MlDsa87 => 87,
+        _ => 0,
+    }
+}
+
+priv fn rsa_padding_number(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .RsaPkcs1Sha256 | .RsaPkcs1Sha384 | .RsaPkcs1Sha512 => 1,
+        .RsaPssSha256 | .RsaPssSha384 | .RsaPssSha512 => 2,
+        _ => 0,
+    }
+}
+
+priv fn rsa_hash_number(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .RsaPkcs1Sha256 | .RsaPssSha256 => hash_number(.Sha256),
+        .RsaPkcs1Sha384 | .RsaPssSha384 => hash_number(.Sha384),
+        .RsaPkcs1Sha512 | .RsaPssSha512 => hash_number(.Sha512),
         _ => 0,
     }
 }

@@ -2,7 +2,7 @@
 //
 // `vectors` of a source gives one object for each vector. It has the calls of the public API with the
 // results that they must have, or `leftOut` with the reason. A result is text, or a function that judges it.
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { download, readJson, readText, unzip } from "./fetch.mjs";
@@ -141,6 +141,81 @@ function x25519Vector(secret, publicKey, shared) {
   return { algorithm: "X25519", calls: [[`agree X25519 ${hex(secret)} ${hex(publicKey)}`, /^0+$/.test(shared) ? invalidPublicKey : lower(shared)]] };
 }
 
+const rsaHash = (name) => ["SHA-256", "SHA-384", "SHA-512"].find((hash) => name.replace(/^SHA(2-)?-?/, "SHA-") === hash);
+
+// Why we cannot run an RSA signature of a source, if so. `salt` has the length in bytes and the hash of the mask, and only PSS has it.
+function rsaLeftOut(padding, hash, modulus, exponent, salt) {
+  const e = BigInt(`0x${exponent}`);
+  if (!rsaHash(hash)) {
+    return "a hash that we do not have";
+  }
+  if (padding === "PSS" && (salt.length !== digestLengths[rsaHash(hash)] || rsaHash(salt.hash) !== rsaHash(hash))) {
+    return "PSS with a salt of another length, or a mask of another hash";
+  }
+  if (BigInt(`0x${modulus}`) < 1n << 2047n) {
+    return "an RSA key below 2048 bits";
+  }
+  return e < 65537n || e >= 1n << 33n ? "an RSA exponent below 65537, or above 33 bits" : undefined;
+}
+
+// Only AWS-LC runs it, and pure Blood has to say so. `secret` is a key in PKCS#8, and only PKCS#1 v1.5 gives the same signature each time.
+function rsaVector(padding, { hash, n, e, message, signature, valid, salt, secret }) {
+  const leftOut = rsaLeftOut(padding, hash, n, e, salt);
+  const algorithm = `RSA-${padding}-${rsaHash(hash) ?? "other"}`;
+  if (leftOut) {
+    return { algorithm, leftOut };
+  }
+  const calls = [[`verify ${algorithm} ${wholeBytes(hex(n))} ${wholeBytes(hex(e))} ${hex(message)} ${hex(signature)}`, `${valid}`]];
+  if (secret) {
+    calls.push([`sign ${algorithm} ${secret} ${hex(message)}`, lower(signature)]);
+  }
+  return { algorithm, calls, onlyAwsLc: true };
+}
+
+function powerOf(base, exponent, modulus) {
+  let result = 1n;
+  for (let b = base, e = exponent; e > 0n; e >>= 1n, b = (b * b) % modulus) {
+    result = e & 1n ? (result * b) % modulus : result;
+  }
+  return result;
+}
+
+function inverseOf(a, modulus) {
+  let [r, next, s, nextS] = [modulus, a % modulus, 0n, 1n];
+  while (next > 0n) {
+    const quotient = r / next;
+    [r, next, s, nextS] = [next, r - quotient * next, nextS, s - quotient * nextS];
+  }
+  return ((s % modulus) + modulus) % modulus;
+}
+
+// A key of NIST has no primes. The numbers `e` and `d` give them, as in appendix C of NIST SP 800-56B.
+function rsaPkcs8(...numbers) {
+  const [n, e, d] = numbers.map((number) => BigInt(`0x${number}`));
+  let odd = e * d - 1n;
+  while (odd % 2n === 0n) {
+    odd /= 2n;
+  }
+  for (let base = 2n; ; base++) {
+    let root = powerOf(base, odd, n);
+    let square = (root * root) % n;
+    while (root !== 1n && square !== 1n) {
+      [root, square] = [square, (square * square) % n];
+    }
+    if (root === 1n || root === n - 1n) {
+      continue;
+    }
+    let [p, rest] = [n, root - 1n];
+    while (rest > 0n) {
+      [p, rest] = [rest, p % rest];
+    }
+    const q = n / p;
+    const names = { n, e, d, p, q, dp: d % (p - 1n), dq: d % (q - 1n), qi: inverseOf(q, p) };
+    const members = Object.entries(names).map(([name, value]) => [name, Buffer.from(wholeBytes(value.toString(16)), "hex").toString("base64url")]);
+    return createPrivateKey({ key: { kty: "RSA", ...Object.fromEntries(members) }, format: "jwk" }).export({ type: "pkcs8", format: "der" }).toString("hex");
+  }
+}
+
 const expandedKey = "a secret key in the expanded form, without its seed";
 
 // The blocks `Name = value` of the files of NIST and the Keccak team. A line `[Name = value]` holds for all blocks after it.
@@ -194,6 +269,7 @@ async function* cavpVectors() {
   }
 
   yield* cavpCurveVectors();
+  yield* cavpRsaVectors();
 
   const gcm = await download(`${cavp}/mac/gcmtestvectors.zip`);
   for (const size of ["128", "192", "256"]) {
@@ -208,7 +284,7 @@ async function* cavpVectors() {
 // The files name the curve and the hash of a group in a line such as `[P-256,SHA-256]`.
 const withCurves = (text) => text.replace(/^\[([PBK]-\d+)(?:,(SHA-\d+))?\]/gm, (_, curve, hash) => `[curve = ${curve}]\n[hash = ${hash ?? ""}]`);
 
-// A number that is too large has 65 digits in these files.
+// A number that is too large for its curve has 65 digits in these files, and one of RSA can have a digit too few.
 const wholeBytes = (digits) => digits.padStart(digits.length + (digits.length % 2), "0");
 
 async function* cavpCurveVectors() {
@@ -243,6 +319,30 @@ async function* cavpCurveVectors() {
     const vector = ecdhVector("P-256", v.dIUT, `04${v.QCAVSx}${v.QCAVSy}`, v.ZIUT);
     vector.calls.push([`agreement_public_key ECDH-P-256 ${v.dIUT}`, compressed(`04${v.QIUTx}${v.QIUTy}`)]);
     yield vector;
+  }
+}
+
+// The numbers of a key are in blocks of their own, and hold for the signatures after them.
+async function* cavpRsaVectors() {
+  const rsa = await download(`${cavp}/dss/186-3rsatestvectors.zip`);
+  for (const [file, padding] of [["SigGen15", "PKCS1"], ["SigVer15", "PKCS1"], ["SigGenPSS", "PSS"], ["SigVerPSS", "PSS"]]) {
+    let key = {};
+    const text = unzip(rsa, `${file}_186-3.${file.startsWith("SigGen") ? "txt" : "rsp"}`);
+    // A line such as `EM with hash moved = ..` would end its block, because its name has spaces.
+    for (const v of responses(text.replace(/^EM with .*\r?\n/gm, ""))) {
+      if (!v.S) {
+        key = v.n ? v : { ...key, ...v };
+        if (file === "SigGen15" && key.d) {
+          key.secret = rsaPkcs8(key.n, key.e, key.d);
+        }
+        continue;
+      }
+      // Some numbers lost a zero in front.
+      yield rsaVector(padding, {
+        hash: v.SHAAlg, n: key.n, e: v.e ?? key.e, message: wholeBytes(v.Msg), signature: wholeBytes(v.S), valid: !v.Result?.startsWith("F"), secret: key.secret,
+        salt: { length: v.SaltVal === "00" ? 0 : (v.SaltVal ?? "").length / 2, hash: v.SHAAlg },
+      });
+    }
   }
 }
 
@@ -322,6 +422,17 @@ async function* acvpVectors() {
         } else {
           yield verifyVector("Ed25519", "Ed25519", t.q, t.message, t.signature, t.testPassed);
         }
+      }
+    }
+  }
+
+  for (const name of ["SigGen-FIPS186-4", "SigGen-FIPS186-5", "SigVer-FIPS186-2", "SigVer-FIPS186-4", "SigVer-FIPS186-5"]) {
+    for (const g of await read(`RSA-${name}`)) {
+      for (const t of g.tests) {
+        const mask = ["mgf1", undefined].includes(g.maskFunction) ? g.hashAlg : g.maskFunction;
+        yield g.sigType === "ansx9.31"
+          ? { algorithm: "RSA-X9.31", leftOut: "RSA with the padding of ANSI X9.31" }
+          : rsaVector(g.sigType === "pss" ? "PSS" : "PKCS1", { hash: g.hashAlg, n: g.n, e: g.e, message: t.message, signature: t.signature, valid: t.testPassed !== false, salt: { length: g.saltLen, hash: mask } });
       }
     }
   }
@@ -486,6 +597,19 @@ function pbkdf2Vector(hash, password, salt, iterations, output) {
   return { algorithm: `PBKDF2-${hash}`, calls: [[`pbkdf2 ${input} ${output.length / 2}`, output], [`verify_pbkdf2 ${input} ${output}`, "true"]] };
 }
 
+// Every file with our three hashes. The files `params` have the same signatures, and name the salt in the key.
+const wycheproofRsa = {
+  PKCS1: [
+    ...["1024", "1536", "2048", "3072", "4096"].map((size) => `pkcs1_${size}_sig_gen`),
+    ...["2048", "3072", "4096", "8192"].flatMap((size) => ["256", "384", "512"].map((hash) => `signature_${size}_sha${hash}`)),
+  ],
+  PSS: [
+    "2048_sha256_mgf1_0", "2048_sha256_mgf1_32", "2048_sha256_mgf1sha1_20", "2048_sha384_mgf1_48", "3072_sha256_mgf1_32", "4096_sha256_mgf1_32",
+    "4096_sha384_mgf1_48", "4096_sha512_mgf1_32", "4096_sha512_mgf1_64", "misc", "2048_sha256_mgf1_0_params", "2048_sha256_mgf1_32_params",
+    "2048_sha512_mgf1sha256_32_params", "3072_sha256_mgf1_32_params", "4096_sha512_mgf1_32_params", "4096_sha512_mgf1_64_params", "misc_params",
+  ].map((name) => `pss_${name}`),
+};
+
 async function* wycheproofVectors() {
   const read = async (name) => (await readJson(`${wycheproof}/${name}_test.json`)).testGroups.flatMap((g) => g.tests.map((t) => ({ ...t, group: g })));
 
@@ -542,6 +666,18 @@ async function* wycheproofVectors() {
   for (const file of ["x25519", "x25519_asn", "x25519_pem", "x25519_jwk"]) {
     for (const t of await read(file)) {
       yield wycheproofX25519(t);
+    }
+  }
+
+  for (const [padding, files] of Object.entries(wycheproofRsa)) {
+    for (const file of files) {
+      for (const t of await read(`rsa_${file}`)) {
+        const { modulus, publicExponent } = t.group.publicKey ?? t.group.privateKey;
+        yield rsaVector(padding, {
+          hash: t.group.sha, n: modulus, e: publicExponent, message: t.msg, signature: t.sig, valid: t.result === "valid",
+          secret: t.result === "valid" ? t.group.privateKeyPkcs8 : undefined, salt: { length: t.group.sLen, hash: t.group.mgfSha },
+        });
+      }
     }
   }
 

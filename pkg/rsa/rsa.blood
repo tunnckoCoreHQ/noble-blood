@@ -1,0 +1,220 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+// @lat: [[overview#RSA]]
+namespace noble_blood.rsa
+
+/// How the hash of the message becomes a number for RSA. The names are from RFC 8017, and JWT calls them `RS` and `PS`.
+@derive(Copy, Eq, Show)
+pub enum Padding {
+    /// RSASSA-PKCS1-v1_5. The same key and message always give the same signature.
+    Pkcs1,
+    /// RSASSA-PSS, with a salt as long as the hash, and with MGF1 over the same hash. AWS-LC draws the salt, so each signature is
+    /// another one.
+    Pss,
+}
+
+/// The hash of the message.
+@derive(Copy, Eq, Show)
+pub enum Hash { Sha256, Sha384, Sha512 }
+
+/// The name of RSA with this padding and hash, for [[noble_blood.core.supports]].
+pub fn algorithm(padding: Padding, hash: Hash) -> noble_blood.core.Algorithm {
+    match (padding, hash) {
+        (.Pkcs1, .Sha256) => .RsaPkcs1Sha256,
+        (.Pkcs1, .Sha384) => .RsaPkcs1Sha384,
+        (.Pkcs1, .Sha512) => .RsaPkcs1Sha512,
+        (.Pss, .Sha256) => .RsaPssSha256,
+        (.Pss, .Sha384) => .RsaPssSha384,
+        (.Pss, .Sha512) => .RsaPssSha512,
+    }
+}
+
+/// A public key of 2048 to 8192 bits, with an odd exponent from 65537 to 2^33 - 1.
+@derive(Eq, Show)
+pub struct PublicKey {
+    // The numbers `n` and `e`, each as long as `n`.
+    priv numbers: Vec<u8>,
+}
+
+/// Reads the two numbers of a public key, big-endian, such as `n` and `e` of a JWK. Zeros in front change nothing.
+///
+/// It refuses with `InvalidPublicKey` a size or an exponent that is not allowed, an even `n`, and a key from the broken generator of
+/// CVE-2017-15361, which is known as ROCA.
+pub fn PublicKey.from_numbers(n: [u8], e: [u8]) -> PublicKey fails { noble_blood.core.Error } {
+    let modulus = without_zeros(n)
+    let exponent = without_zeros(e)
+    if !is_allowed_modulus(modulus) || !is_allowed_exponent(exponent) || is_roca(modulus) { fail .InvalidPublicKey }
+
+    let numbers: Vec<u8> = Vec.filled(2 * modulus.len(), 0u8)
+    let _ = write_number(mut numbers.slice_mut(0, modulus.len()), modulus)
+    let _ = write_number(mut numbers.slice_mut(modulus.len(), 2 * modulus.len()), exponent)
+    PublicKey { numbers }
+}
+
+/// The number `n`, big-endian and without zeros in front. A signature has the same length.
+pub fn PublicKey.modulus(key: PublicKey) -> [u8] from { key } { key.numbers.view_of()[0..key.numbers.len() / 2] }
+
+/// The number `e`, big-endian and without zeros in front.
+pub fn PublicKey.exponent(key: PublicKey) -> [u8] from { key } {
+    without_zeros(key.numbers.view_of()[key.numbers.len() / 2..key.numbers.len()])
+}
+
+/// True only for a valid signature. A wrong length is false. The only failure is `Unsupported`, when the program picked an
+/// implementation without RSA.
+pub fn PublicKey.verify(key: PublicKey, padding: Padding, hash: Hash, message: [u8], signature: [u8]) -> bool needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let name = algorithm(padding, hash)
+    if !noble_blood.core.supports(name) { fail .Unsupported }
+    if signature.len() != key.modulus().len() { return false }
+    noble_blood.core.Crypto.check_signature(name, key.numbers.view_of(), message, signature)
+}
+
+/// A secret key. It is linear, as [[noble_blood.core.SecretKey]] is: the compiler refuses code that drops or copies it, so every path ends
+/// in [[SecretKey.wipe]]. Reading one checks its primes, which is slow, so read it one time and keep it.
+// @lat: [[0002-linear-secret-keys]]
+pub linear struct SecretKey {
+    // The eight numbers of RFC 8017, each as long as `n`.
+    priv numbers: std.crypto.Secret<Vec<u8>>,
+}
+
+/// Reads the numbers of a secret key, big-endian, as a JWK names them. Zeros in front change nothing. It leaves zeros in the six
+/// secret ones, also when it refuses the key.
+///
+/// It refuses with `InvalidSecretKey` all that [[PublicKey.from_numbers]] refuses, numbers that do not fit together, a prime that is
+/// none, and primes that are close together or differ by more than 16 bits in size.
+pub fn SecretKey.from_numbers_mut(n: [u8], e: [u8], mut d: [u8], mut p: [u8], mut q: [u8], mut dp: [u8], mut dq: [u8], mut qi: [u8]) -> SecretKey needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    defer {
+        noble_blood.core.wipe(mut d)
+        noble_blood.core.wipe(mut p)
+        noble_blood.core.wipe(mut q)
+        noble_blood.core.wipe(mut dp)
+        noble_blood.core.wipe(mut dq)
+        noble_blood.core.wipe(mut qi)
+    }
+    check_supported()?
+    let public = public_part(n, e)?
+
+    let len = public.modulus().len()
+    let numbers: Vec<u8> = Vec.filled(8 * len, 0u8)
+    defer noble_blood.core.wipe(mut numbers.view_of_mut())
+    let too_large = write_number(mut numbers.slice_mut(0, 2 * len), public.numbers.view_of())
+        | write_number(mut numbers.slice_mut(2 * len, 3 * len), d)
+        | write_number(mut numbers.slice_mut(3 * len, 4 * len), p)
+        | write_number(mut numbers.slice_mut(4 * len, 5 * len), q)
+        | write_number(mut numbers.slice_mut(5 * len, 6 * len), dp)
+        | write_number(mut numbers.slice_mut(6 * len, 7 * len), dq)
+        | write_number(mut numbers.slice_mut(7 * len, 8 * len), qi)
+    if too_large != 0 { fail .InvalidSecretKey }
+    checked(mut numbers.view_of_mut())?
+}
+
+/// Reads a secret key in PKCS#8, as DER and without a password. It leaves zeros in `der`, and refuses the same as
+/// [[SecretKey.from_numbers_mut]].
+pub fn SecretKey.from_pkcs8_mut(mut der: [u8]) -> SecretKey needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    defer noble_blood.core.wipe(mut der)
+    check_supported()?
+
+    let numbers: Vec<u8> = Vec.filled(8 * MAX_LEN, 0u8)
+    defer noble_blood.core.wipe(mut numbers.view_of_mut())
+    let len = noble_blood.core.Crypto.read_rsa_pkcs8(der, mut numbers.view_of_mut())
+    if len == 0 { fail .InvalidSecretKey }
+    let _ = public_part(numbers.view_of()[0..len], numbers.view_of()[len..2 * len])?
+    checked(mut numbers.slice_mut(0, 8 * len))?
+}
+
+pub fn SecretKey.public_key(key: SecretKey) -> PublicKey {
+    let numbers = key.numbers.expose_bytes()
+    PublicKey { numbers: numbers[0..numbers.len() / 4].to_vec() }
+}
+
+/// Signs `message`. The signature is as long as `n`, and AWS-LC checks it with the public key first. It fails with `SigningFailed`
+/// when that is wrong, because a wrong signature can give the secret key away.
+// @lat: [[overview#RSA#The signature is checked]]
+pub fn SecretKey.sign(key: SecretKey, padding: Padding, hash: Hash, message: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let name = algorithm(padding, hash)
+    if !noble_blood.core.supports(name) { fail .Unsupported }
+    let numbers = key.numbers.expose_bytes()
+    let out: Vec<u8> = Vec.filled(numbers.len() / 8, 0u8)
+    noble_blood.core.Crypto.write_signature(name, numbers, message, [], mut out.view_of_mut())?
+    out
+}
+
+/// Overwrites the key with zeros and ends it.
+pub fn SecretKey.wipe(move key: SecretKey) {
+    let SecretKey { numbers } = move key
+    numbers.wipe()
+}
+
+priv const MIN_LEN: u64 = 256
+priv const MAX_LEN: u64 = 1024
+
+/// An implementation has RSA with each padding and hash, or none of it.
+priv fn check_supported() needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    if !noble_blood.core.supports(.RsaPkcs1Sha256) { fail .Unsupported }
+}
+
+/// The caller reads a secret key, so a public number that is refused is an error of that one.
+priv fn public_part(n: [u8], e: [u8]) -> PublicKey fails { noble_blood.core.Error } {
+    PublicKey.from_numbers(n, e) catch { _ => fail .InvalidSecretKey }
+}
+
+/// The caller wipes `numbers`.
+priv fn checked(mut numbers: [u8]) -> SecretKey needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    if !noble_blood.core.Crypto.check_rsa_key(numbers) { fail .InvalidSecretKey }
+    let owned = numbers.to_vec()
+    SecretKey { numbers: std.crypto.Secret.from_mut(mut owned) }
+}
+
+/// Only for a public number, because its time tells how many zeros there are.
+priv fn without_zeros(bytes: [u8]) -> [u8] from { bytes } {
+    let at = 0u64
+    while at < bytes.len() && bytes[at] == 0 { at = at + 1 }
+    bytes[at..bytes.len()]
+}
+
+/// Writes a big-endian number to the end of `out`, which has zeros. Gives 0, or another byte when the number is too large. It branches
+/// only on the two lengths.
+priv fn write_number(mut out: [u8], bytes: [u8]) -> u8 {
+    let cut = bytes.len().saturating_sub(out.len())
+    let rest = 0u8
+    for i in 0..cut { rest = rest | bytes[i] }
+    let start = out.len() - (bytes.len() - cut)
+    for i in cut..bytes.len() { out[start + i - cut] = bytes[i] }
+    rest
+}
+
+priv fn is_allowed_modulus(n: [u8]) -> bool {
+    n.len() >= MIN_LEN && n.len() <= MAX_LEN && (n.len() > MIN_LEN || n[0] >= 0x80) && n[n.len() - 1] & 1 == 1
+}
+
+/// Odd, and from 65537 to 2^33 - 1. AWS-LC takes no larger one.
+priv fn is_allowed_exponent(e: [u8]) -> bool {
+    if e.len() > 5 { return false }
+    let value = 0u64
+    for b in e { value = value * 256 + b.to_u64() }
+    value >= 65537 && value < 1 << 33 && value & 1 == 1
+}
+
+/// The primes up to 167, without 2.
+priv const SMALL_PRIMES: [u64; 38] = [
+    3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
+    73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167,
+]
+
+/// Whether `n` has the mark of the broken generator of CVE-2017-15361: modulo each small prime, it is a power of 65537. Anybody can
+/// compute the secret key of such a number. One of about 2^28 other keys has this mark too.
+///
+/// It divides, and `n` is public. The check for timing leaks allows that only here, so this function keeps its name in the program.
+@inline(never)
+priv fn is_roca(n: [u8]) -> bool {
+    for prime in SMALL_PRIMES {
+        let rest = 0u64
+        for b in n { rest = (rest * 256 + b.to_u64()) % prime }
+        let power = 1u64
+        let found = false
+        for _ in 0..prime {
+            if power == rest { found = true }
+            power = power * 65537 % prime
+        }
+        if !found { return false }
+    }
+    true
+}

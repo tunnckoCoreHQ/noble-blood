@@ -11,7 +11,8 @@ trap 'rm -rf "$work"' EXIT
 cp -r "$root/pkg" "$root/workspace.blood" "$root/package.lock" "$work/"
 cd "$work"
 
-# The core has no algorithm, and `awslc` needs it, so its tests stay as they are.
+# The core has no algorithm, and `awslc` needs it, so its tests stay as they are. RSA runs with AWS-LC only, so its tests are in `awslc`,
+# and the ones in `rsa` say what pure Blood answers.
 for package in ciphers curves hashes pq; do
   manifest=pkg/$package/package.blood
   sed -i -E 's/^( *)deps: \[/\1ffi: Ffi {}\n&Dep { name: "noble_blood.awslc", caps: [], allow_ffi: true }, /' "$manifest"

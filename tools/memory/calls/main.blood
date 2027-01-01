@@ -10,6 +10,7 @@ extern service Memory {
     fn secret(name: [u8], mut out: [u8]) = "memory_secret";
     fn wipe(mut bytes: [u8]) = "memory_wipe";
     fn stop(after: [u8], held: [u8]) = "memory_stop";
+    fn rsa_value(name: [u8], mut out: [u8]) -> u64 = "memory_rsa_value";
 }
 
 priv fn secret(name: str, len: u64) -> Vec<u8> needs { Memory } {
@@ -230,6 +231,76 @@ priv fn call_kem<K: noble_blood.core.Keyed + noble_blood.core.Kem>() needs { Mem
     }
 }
 
+priv fn rsa_value(name: str) -> Vec<u8> needs { Memory } {
+    let none: [u8; 0] = []
+    let bytes: Vec<u8> = Vec.filled(Memory.rsa_value(name, mut none), 0u8)
+    let _ = Memory.rsa_value(name, mut bytes.view_of_mut())
+    bytes
+}
+
+/// Reads the key from its numbers. `changed` is added to the last one, so another one than 0 makes a key that is refused.
+priv fn rsa_key(changed: u8) -> noble_blood.rsa.SecretKey needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let (n, e) = (rsa_value("n"), rsa_value("e"))
+    let (d, p, q) = (rsa_value("d"), rsa_value("p"), rsa_value("q"))
+    let (dp, dq, qi) = (rsa_value("dp"), rsa_value("dq"), rsa_value("qi"))
+    qi[127] = qi[127] ^ changed
+    noble_blood.rsa.SecretKey.from_numbers_mut(
+        n.view_of(), e.view_of(), mut d.view_of_mut(), mut p.view_of_mut(), mut q.view_of_mut(),
+        mut dp.view_of_mut(), mut dq.view_of_mut(), mut qi.view_of_mut(),
+    )?
+}
+
+priv fn read_rsa_pkcs8(mut der: Vec<u8>) -> noble_blood.rsa.SecretKey needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    noble_blood.rsa.SecretKey.from_pkcs8_mut(mut der.view_of_mut())?
+}
+
+priv fn refuse_rsa(move made: Result<noble_blood.rsa.SecretKey, noble_blood.core.Error>, want: noble_blood.core.Error) {
+    match move made {
+        .Ok(wrong) => {
+            wrong.wipe()
+            assert false
+        },
+        .Err(e) => { assert e == want },
+    }
+}
+
+/// Pure Blood has no RSA. Then a key is refused, and nothing of it may stay either.
+priv fn run_rsa() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let want = if noble_blood.core.supports(.RsaPkcs1Sha256) { noble_blood.core.Error.InvalidSecretKey } else { noble_blood.core.Error.Unsupported }
+    refuse_rsa(try rsa_key(1), want)
+    Memory.stop("a refused key", "")
+    let der = rsa_value("PKCS#8")
+    let last = der.len() - 1
+    der[last] = der[last] ^ 1
+    refuse_rsa(try read_rsa_pkcs8(mut der), want)
+    Memory.stop("a refused key in PKCS#8", "")
+    if want == .Unsupported { return }
+
+    call_rsa()?
+    Memory.stop("the wipe of the key", "")
+}
+
+priv fn call_rsa() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let held = "d,p,q,dp,dq,qi"
+    let der = rsa_value("PKCS#8")
+    let other = read_rsa_pkcs8(mut der)?
+    Memory.stop("from_pkcs8_mut", held)
+    other.wipe()
+
+    let key = rsa_key(0)?
+    defer key.wipe()
+    Memory.stop("from_numbers_mut", held)
+    let public = key.public_key()
+    Memory.stop("public_key", held)
+    for padding in [noble_blood.rsa.Padding.Pkcs1, .Pss] {
+        for hash in [noble_blood.rsa.Hash.Sha256, .Sha384, .Sha512] {
+            let signature = key.sign(padding, hash, [7u8; 32])?
+            Memory.stop("sign", held)
+            assert public.verify(padding, hash, [7u8; 32], signature.view_of())?
+        }
+    }
+}
+
 priv fn refuse_short_key<S: noble_blood.core.Keyed>() needs { Memory } {
     let bytes = secret("key", S.secret_key_len() - 8)
     refuse_key<S>(mut bytes)
@@ -375,6 +446,7 @@ priv fn run(name: str) -> bool needs { Memory, noble_blood.core.Crypto } fails {
         "ML-DSA-44" => { run_signer<noble_blood.pq.MlDsa44>()? },
         "ML-DSA-65" => { run_signer<noble_blood.pq.MlDsa65>()? },
         "ML-DSA-87" => { run_signer<noble_blood.pq.MlDsa87>()? },
+        "RSA" => { run_rsa()? },
         _ => { return false },
     }
     true

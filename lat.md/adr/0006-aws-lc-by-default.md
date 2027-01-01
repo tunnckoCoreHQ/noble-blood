@@ -29,7 +29,7 @@ Blood sets one limit. Every function can `provide` a layer, so a dependency of a
 
 ## The pure-Blood code
 
-It is the methods of the traits, as before, and the layer `PureBlood` only says that nothing else runs. It stays complete, and it runs every test and every check that AWS-LC runs.
+It is the methods of the traits, as before, and the layer `PureBlood` only says that nothing else runs. It stays complete but for RSA, and it runs every other test and every other check that AWS-LC runs. [[0009-rsa-only-in-aws-lc]] is the exception.
 
 It is needed for WebAssembly and other targets without an archive, for projects that allow no C code, and to compare the two. An algorithm of a user is pure Blood too, because its traits allow nothing else.
 

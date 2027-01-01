@@ -2,7 +2,7 @@
  * The calls of AWS-LC, and of the reference code of Argon2, for `noble_blood.awslc`. EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
  *
  * Every function gives NB_DONE, NB_REFUSED for an input that everybody can see is wrong, or NB_FAILED when AWS-LC
- * itself fails, such as without memory. It holds no state between two calls, draws no random bytes, and clears the
+ * itself fails, such as without memory. It holds no state between two calls, draws no random bytes but for RSA, and clears the
  * error queue of AWS-LC, which could hold what an earlier call left. `sys.blood` declares the same functions.
  *
  * AWS-LC wipes what it allocates when it frees it. Each secret in a variable of this file is wiped here.
@@ -15,6 +15,7 @@
 #include <openssl/aead.h>
 #include <openssl/base.h>
 #include <openssl/bn.h>
+#include <openssl/bytestring.h>
 #include <openssl/curve25519.h>
 #include <openssl/digest.h>
 #include <openssl/ec.h>
@@ -28,6 +29,7 @@
 #include <openssl/hmac.h>
 #include <openssl/mem.h>
 #include <openssl/nid.h>
+#include <openssl/rsa.h>
 #include <openssl/sha.h>
 
 #ifndef OPENSSL_IS_AWSLC
@@ -426,5 +428,130 @@ int32_t noble_blood_ml_dsa_verify(uint32_t size, const uint8_t *public_key, size
     }
     EVP_MD_CTX_free(ctx);
     EVP_PKEY_free(key);
+    return finish(status);
+}
+
+/*
+ * An RSA key is some of its numbers in the order of RFC 8017: n, e, d, p, q, d mod (p - 1), d mod (q - 1), and the inverse of q
+ * modulo p. Each has as many bytes as n. A public key has the first two, and a secret key has all eight.
+ */
+#define NB_RSA_PUBLIC 2
+#define NB_RSA_SECRET 8
+#define NB_RSA_MIN_BYTES 256
+#define NB_RSA_MAX_BYTES 1024
+/* From FIPS 186-5, section A.1.3: the primes differ by more than 2^(nlen/2 - 100). */
+#define NB_RSA_CLOSE_BITS 100
+#define NB_RSA_SIZE_GAP_BITS 16
+
+/* This does not check the numbers, because a signature would take 1.5 times the time. noble_blood_rsa_check_key does, one time. */
+static RSA *read_rsa_key(const uint8_t *numbers, size_t numbers_len, size_t count, size_t each) {
+    BIGNUM *n[NB_RSA_SECRET] = {NULL};
+    RSA *key = RSA_new();
+    int ok = key != NULL && numbers_len == count * each && each >= NB_RSA_MIN_BYTES && each <= NB_RSA_MAX_BYTES;
+    for (size_t i = 0; ok && i < count; i++) ok = (n[i] = BN_bin2bn(numbers + i * each, each, NULL)) != NULL;
+    ok = ok && BN_num_bytes(n[0]) == each;
+
+    /* Each RSA_set0 takes its numbers, so they are not freed here after that. */
+    if (ok && (ok = RSA_set0_key(key, n[0], n[1], n[2]) == 1)) n[0] = n[1] = n[2] = NULL;
+    if (ok && count == NB_RSA_SECRET) {
+        if ((ok = RSA_set0_factors(key, n[3], n[4]) == 1)) n[3] = n[4] = NULL;
+        if (ok && (ok = RSA_set0_crt_params(key, n[5], n[6], n[7]) == 1)) n[5] = n[6] = n[7] = NULL;
+    }
+    for (size_t i = 0; i < count; i++) BN_clear_free(n[i]);
+    if (ok) return key;
+    RSA_free(key);
+    return NULL;
+}
+
+/* Gives how many bytes n has, or NB_REFUSED. It writes the eight numbers, and checks nothing but the format. */
+int32_t noble_blood_rsa_read_pkcs8(const uint8_t *der, size_t der_len, uint8_t *out, size_t out_len) {
+    int32_t status = NB_REFUSED;
+    CBS input;
+    CBS_init(&input, bytes_or_empty(der, der_len), der_len);
+    EVP_PKEY *pkey = EVP_parse_private_key(&input);
+    const RSA *key = pkey != NULL && CBS_len(&input) == 0 && EVP_PKEY_id(pkey) == EVP_PKEY_RSA ? EVP_PKEY_get0_RSA(pkey) : NULL;
+    size_t each = key == NULL ? 0 : RSA_size(key);
+    if (each >= NB_RSA_MIN_BYTES && each <= NB_RSA_MAX_BYTES && out_len >= NB_RSA_SECRET * each) {
+        const BIGNUM *n[NB_RSA_SECRET] = {
+            RSA_get0_n(key), RSA_get0_e(key), RSA_get0_d(key), RSA_get0_p(key), RSA_get0_q(key), RSA_get0_dmp1(key), RSA_get0_dmq1(key), RSA_get0_iqmp(key)};
+        int ok = 1;
+        for (size_t i = 0; ok && i < NB_RSA_SECRET; i++) ok = n[i] != NULL && BN_bn2bin_padded(out + i * each, each, n[i]) == 1;
+        if (ok) status = (int32_t)each;
+    }
+    EVP_PKEY_free(pkey);
+    return finish(status);
+}
+
+/* RSA_check_key of AWS-LC looks whether the numbers fit together. The rest is what it leaves out: the primes, and how far apart they are. */
+int32_t noble_blood_rsa_check_key(const uint8_t *numbers, size_t numbers_len) {
+    int32_t status = NB_REFUSED;
+    RSA *key = read_rsa_key(numbers, numbers_len, NB_RSA_SECRET, numbers_len / NB_RSA_SECRET);
+    BIGNUM *distance = BN_new();
+    if (distance == NULL) status = NB_FAILED;
+    if (key != NULL && distance != NULL && RSA_check_key(key) == 1) {
+        const BIGNUM *p = RSA_get0_p(key), *q = RSA_get0_q(key);
+        unsigned p_bits = BN_num_bits(p), q_bits = BN_num_bits(q);
+        unsigned gap = p_bits > q_bits ? p_bits - q_bits : q_bits - p_bits;
+        int p_is_prime = 0, q_is_prime = 0;
+        if (gap > NB_RSA_SIZE_GAP_BITS) status = NB_REFUSED;
+        else if (BN_sub(distance, p, q) != 1) status = NB_FAILED;
+        else if (BN_num_bits(distance) + NB_RSA_CLOSE_BITS <= RSA_bits(key) / 2) status = NB_REFUSED;
+        else if (BN_primality_test(&p_is_prime, p, BN_prime_checks_for_validation, NULL, 1, NULL) != 1 ||
+                 BN_primality_test(&q_is_prime, q, BN_prime_checks_for_validation, NULL, 1, NULL) != 1) status = NB_FAILED;
+        else status = p_is_prime && q_is_prime ? NB_DONE : NB_REFUSED;
+    }
+    BN_clear_free(distance);
+    RSA_free(key);
+    return finish(status);
+}
+
+/* The salt of PSS has the length of the hash, and its mask comes from the same hash. */
+static int rsa_padding(EVP_PKEY_CTX *ctx, uint32_t padding, const EVP_MD *md) {
+    if (padding == 1) return EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_PADDING) == 1;
+    return padding == 2 && EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_PSS_PADDING) == 1 &&
+           EVP_PKEY_CTX_set_rsa_pss_saltlen(ctx, RSA_PSS_SALTLEN_DIGEST) == 1 && EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, md) == 1;
+}
+
+/*
+ * These are the only calls where AWS-LC draws random bytes that change a result: the salt of PSS. It also draws the numbers that hide
+ * the secret key from the time of a signature. In rsa_default_private_transform, it checks each signature with the public key,
+ * and gives none that is wrong.
+ */
+int32_t noble_blood_rsa_sign(uint32_t padding, uint32_t hash, const uint8_t *numbers, size_t numbers_len, const uint8_t *message, size_t message_len, uint8_t *out, size_t out_len) {
+    const EVP_MD *md = hash_of(hash);
+    if (md == NULL || numbers_len != NB_RSA_SECRET * out_len) return NB_FAILED;
+    int32_t status = NB_REFUSED;
+    size_t written = out_len;
+    RSA *key = read_rsa_key(numbers, numbers_len, NB_RSA_SECRET, out_len);
+    EVP_PKEY *pkey = EVP_PKEY_new();
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pkey_ctx = NULL;
+    if (key != NULL && pkey != NULL && ctx != NULL && EVP_PKEY_set1_RSA(pkey, key) == 1 && EVP_DigestSignInit(ctx, &pkey_ctx, md, NULL, pkey) == 1 &&
+        rsa_padding(pkey_ctx, padding, md) && EVP_DigestSign(ctx, out, &written, bytes_or_empty(message, message_len), message_len) == 1 && written == out_len) {
+        status = NB_DONE;
+    }
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(pkey);
+    RSA_free(key);
+    if (status != NB_DONE) OPENSSL_cleanse(out, out_len);
+    return finish(status);
+}
+
+/* Everything here is public. */
+int32_t noble_blood_rsa_verify(uint32_t padding, uint32_t hash, const uint8_t *numbers, size_t numbers_len, const uint8_t *message, size_t message_len, const uint8_t *signature, size_t signature_len) {
+    const EVP_MD *md = hash_of(hash);
+    if (md == NULL || numbers_len != NB_RSA_PUBLIC * signature_len) return NB_FAILED;
+    int32_t status = NB_FAILED;
+    RSA *key = read_rsa_key(numbers, numbers_len, NB_RSA_PUBLIC, signature_len);
+    EVP_PKEY *pkey = EVP_PKEY_new();
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pkey_ctx = NULL;
+    if (key != NULL && pkey != NULL && ctx != NULL && EVP_PKEY_set1_RSA(pkey, key) == 1 && EVP_DigestVerifyInit(ctx, &pkey_ctx, md, NULL, pkey) == 1 &&
+        rsa_padding(pkey_ctx, padding, md)) {
+        status = EVP_DigestVerify(ctx, signature, signature_len, bytes_or_empty(message, message_len), message_len) == 1 ? NB_DONE : NB_REFUSED;
+    }
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(pkey);
+    RSA_free(key);
     return finish(status);
 }

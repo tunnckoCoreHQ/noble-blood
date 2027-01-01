@@ -30,4 +30,6 @@ The vectors come from the specification or from a public collection, and the tes
 
 The program picks AWS-LC or pure Blood for everything, in one place. [[0006-aws-lc-by-default]] decided that, and replaced the rule that we pick and that the API has no option.
 
+RSA runs with AWS-LC only, and [[0009-rsa-only-in-aws-lc]] says why.
+
 What we still pick is what runs behind each of the two, one algorithm at a time. A user cannot choose it for a single algorithm, because each user would then have to judge cryptography.

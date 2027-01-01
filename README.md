@@ -13,7 +13,7 @@ A crypto library for [Blood](https://blood-lang.org): hashes, signatures, encryp
 
 ## What is there
 
-Underneath runs [AWS-LC](docs/guide/implementations.md), the crypto library of Amazon Web Services, for all that it has, and pure Blood for the rest. Your program says so in one line, and another line switches everything to pure Blood:
+Underneath runs [AWS-LC](docs/guide/implementations.md), the crypto library of Amazon Web Services, for all that it has, and pure Blood for the rest. Your program says so in one line, and another line switches everything but RSA to pure Blood:
 
 ```rust
 pub fn main() {
@@ -23,7 +23,7 @@ pub fn main() {
 }
 ```
 
-There are six packages:
+There are seven packages:
 
 - `noble_blood.core` has the interfaces for hashes, signatures, ciphers, key agreement, and key encapsulation, the secret key, and the errors that the other packages share.
 - `noble_blood.awslc` runs the algorithms of the other packages with AWS-LC.
@@ -31,6 +31,7 @@ There are six packages:
 - `noble_blood.curves` has signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. It also has key agreement: X25519, and ECDH over P-256 and secp256k1.
 - `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. It also has password hashes: Argon2id, scrypt, and PBKDF2.
 - `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: ML-DSA-44, ML-DSA-65, and ML-DSA-87, and SLH-DSA in its twelve parameter sets.
+- `noble_blood.rsa` has RSA signatures with PKCS#1 v1.5 and PSS, as in JWT. They run with AWS-LC only.
 
 These pages say how to use them:
 
@@ -40,19 +41,20 @@ These pages say how to use them:
 - [Ciphers](docs/guide/ciphers.md): how to encrypt, and how to pick a nonce
 - [Curves](docs/guide/curves.md): what the signatures accept and refuse, and how two sides agree on a secret
 - [Post-quantum](docs/guide/post-quantum.md): how to send a secret to a public key, and how to sign
+- [RSA](docs/guide/rsa.md): how to sign and verify as JWT does with RS256 and PS256, and which keys are refused
 - [Hashes](docs/guide/hashes.md): how to use the hashes, HMAC, and HKDF
 - [Passwords](docs/guide/passwords.md): how to hash and check passwords, and with which settings
 - [Speed](docs/guide/speed.md): the numbers for each algorithm, and where noble-blood is slower
 
 ## Test vectors
 
-A test vector is an input with its published result. Our packages give the right result for each of these, with AWS-LC and with pure Blood:
+A test vector is an input with its published result. Our packages give the right result for each of these, with AWS-LC and with pure Blood. RSA runs with AWS-LC only, and pure Blood has to say so each time:
 
 | Source | Algorithms | Vectors |
 | --- | --- | ---: |
-| [NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) | SHA-2, SHA-3, AES-GCM, HMAC, ECDSA, ECDH | 4,135 |
-| [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, ECDSA, ML-KEM, ML-DSA, SLH-DSA, HMAC, HKDF, X25519 | 13,188 |
-| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, ECDH, X25519, ML-KEM, ML-DSA, HMAC, HKDF, PBKDF2, ChaCha20-Poly1305, XChaCha20-Poly1305 | 9,726 |
+| [NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) | SHA-2, SHA-3, RSA, AES-GCM, HMAC, ECDSA, ECDH | 4,377 |
+| [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, RSA, ECDSA, ML-KEM, ML-DSA, SLH-DSA, HMAC, HKDF, X25519 | 13,203 |
+| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, ECDH, X25519, RSA, ML-KEM, ML-DSA, HMAC, HKDF, PBKDF2, ChaCha20-Poly1305, XChaCha20-Poly1305 | 13,687 |
 | [Keccak team](https://keccak.team/archives.html) | Keccak-256 | 321 |
 | RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [6979](https://www.rfc-editor.org/rfc/rfc6979), [7748](https://www.rfc-editor.org/rfc/rfc7748), [7914](https://www.rfc-editor.org/rfc/rfc7914), [8032](https://www.rfc-editor.org/rfc/rfc8032), [8439](https://www.rfc-editor.org/rfc/rfc8439), and [9106](https://www.rfc-editor.org/rfc/rfc9106) | X25519, HMAC, HKDF, ECDSA, PBKDF2, scrypt, Argon2, Ed25519, ChaCha20-Poly1305 | 55 |
 | [XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03) | XChaCha20-Poly1305 | 1 |

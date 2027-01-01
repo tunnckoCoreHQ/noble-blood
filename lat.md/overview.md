@@ -20,6 +20,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. Key agreement: X25519, and ECDH over P-256 and secp256k1. |
 | `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash, and the password hashes Argon2, scrypt, and PBKDF2. |
 | `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation with ML-KEM and X-Wing, and post-quantum signatures with ML-DSA and SLH-DSA. |
+| `pkg/rsa` | The package `noble_blood.rsa`: RSA signatures, which run with AWS-LC only. It has no C code. |
 | `bench` | The benchmark, see [[development#The benchmark]]. |
 | `docs` | The documents for users and their agents. |
 | `site` | The site, which publishes `docs` under `/docs`. |
@@ -67,6 +68,7 @@ The service `Crypto` in [[pkg/core/crypto.blood]] is what a program provides. It
 - **It gets the name of the algorithm,** and not its type, because an operation of a service cannot be generic. The method `algorithm()` of each trait gives it, and an algorithm of a user has the name `Other`.
 - **It gets the lengths checked and the key as bytes.** In this library, only the free functions call it. But every program can call it directly, so the layer `AwsLc` and its C code check the lengths too, because a wrong one would be an error in memory there.
 - **`PureBlood` holds no code of an algorithm.** It answers `runs` with false, and each other function in it traps, because no caller gets there.
+- **`supports` is the question of a user.** `runs` is false for two reasons: the pure-Blood code does it, or nothing does. Only the second one is an error, `Unsupported`, and today only [[overview#RSA]] gives it.
 
 ### A running hash
 
@@ -153,7 +155,7 @@ The package `noble_blood.awslc` runs the algorithms with AWS-LC v5.19.0. The fil
 - **The archive is the one of Blood,** from its package `crypto.awslc`, with a prefix on each name. So a program that uses both links one library. [[tools/awslc-archives.sh]] compares them.
 - **Argon2 is a library of its own in that archive,** see [[0008-the-reference-code-of-argon2]].
 - **The C code is typed by the headers of AWS-LC.** Blood could call AWS-LC without it, but then no compiler would check the arguments.
-- **No state stays in C between two calls,** and nothing there draws random bytes.
+- **No state stays in C between two calls,** and nothing there but [[0009-rsa-only-in-aws-lc#Random bytes inside of AWS-LC|RSA]] draws random bytes.
 - **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages. After the key generation of ML-DSA it is `wipe_deep_stack`.
 
 The page [[docs/guide/implementations.md]] has the table of what runs on what, and the first test in [[pkg/awslc/awslc_tests.blood]] is the same table.
@@ -189,6 +191,8 @@ One report is about a memory address, in the addition of two points of secp256k1
 For ML-DSA, the entries are about the draws of the public matrix and of the small secret numbers. AWS-LC marks both in its source, with the reason that we give in [[overview#The post-quantum algorithms#ML-DSA#What a signature may show about its loops]].
 
 The function `public_status` in [[pkg/awslc/public_status.blood]] is our own mark, for whether X25519 gave zero.
+
+For RSA, AWS-LC treats the sizes of the secret numbers as public, and each loop over a number depends on them. So [[tools/ctgrind/shim.c]] takes the place of the three functions that give a size, and marks only that as public. What is left are branches on whether a key is right, and none on a memory address. The entries hold only inside of our functions for RSA.
 
 ## The curves
 
@@ -565,6 +569,46 @@ For ML-DSA they hold the hashes of [CCTV](https://github.com/C2SP/CCTV/tree/main
 For SLH-DSA they hold one signature of NIST for each fast set, as its SHA-256, and the public keys for the small ones. A test build signs too slowly with a small set, so only [[tools/vectors.sh]] does that.
 
 The files of NIST have few vectors for an empty context. All their other ones, 1,091 signatures with a context, with a hashed message, or for the inner function, passed once against `slh_sign` and `slh_verify`. An implementation that replaces this one has to pass them too.
+
+## RSA
+
+The package `noble_blood.rsa` in [[pkg/rsa/rsa.blood]] signs and verifies with RSA through the service `Crypto`. Why it has no pure-Blood code is in [[0009-rsa-only-in-aws-lc]].
+
+It does not use the trait `Signer`. The lengths of a key and of a signature depend on the key, and a trait gives one length for a type. So it has types of its own for the two keys, and the padding and the hash are arguments.
+
+### The form of an RSA key
+
+A key goes through the service as its numbers in the order of RFC 8017, each as long as `n`: two for a public key, and eight for a secret one. So the layer needs no format with lengths inside, and no length of a secret number shows.
+
+Users never see this form. They give the numbers of a JWK, or PKCS#8, which AWS-LC reads.
+
+### Who checks an RSA key
+
+`PublicKey.from_numbers` checks the public part, in Blood, and it is the same for a secret key. `noble_blood_rsa_check_key` in [[pkg/awslc/shim.c]] checks the rest, one time for each key that is read.
+
+| Check | Who |
+| --- | --- |
+| 2048 to 8192 bits, an odd `n`, and the exponent | Ours, in Blood |
+| The mark of CVE-2017-15361 | Ours, in Blood |
+| The product of the primes, `d`, and the three numbers after it | `RSA_check_key` of AWS-LC |
+| Whether `p` and `q` are prime, with 64 rounds | `BN_primality_test` of AWS-LC |
+| The sizes of the primes, and the distance between them | Ours, with the numbers of AWS-LC |
+
+A failure of AWS-LC in `RSA_check_key`, such as without memory, refuses the key and does not trap, because it gives no other answer for the two.
+
+A signature does not repeat these checks, because they take half as long as the signature itself. Code that calls the service with numbers that nobody checked gets an error or a wrong signature that AWS-LC holds back, and no error in memory.
+
+### The signature is checked
+
+AWS-LC signs with the two primes on their own and puts the halves together. One wrong half gives a prime away, so it verifies each signature with the public key before it gives it out, in `rsa_default_private_transform`.
+
+We do not repeat that. Any failure to sign becomes `SigningFailed`. A test in [[pkg/awslc/rsa_tests.blood]] changes one bit of each number that a signature uses, after the key was read, and no signature comes out.
+
+### The test vectors of RSA
+
+The tests are in `pkg/awslc`, because only that package may have C code. They hold the tokens of RFC 7515 and RFC 7520, which other programs made, and keys with one fault in each prime.
+
+The key of RFC 7515 comes with its eight numbers and a signature that is always the same. So one vector covers the reading, the signing, and the verification. The published files of NIST and Wycheproof run in [[tools/vectors.sh]].
 
 ## The hashes
 

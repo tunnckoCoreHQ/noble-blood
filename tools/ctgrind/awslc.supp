@@ -155,3 +155,133 @@
    Memcheck:Cond
    fun:ec_GFp_mont_point_get_affine_coordinates
 }
+# The next ones are RSA, where `ctgrind/shim.c` marks the sizes of the numbers as public. First a signature. The names are the ones of
+# AWS-LC, and each of these branches looks for a key that `noble_blood_rsa_check_key` refused before, or for an error of the computer.
+{
+   whether a prime is zero, even, negative, or too long
+   Memcheck:Cond
+   fun:bn_mont_ctx_set_N_and_n0
+   ...
+   fun:noble_blood_rsa_sign
+}
+{
+   how many words of a number are zero, which is its size
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_num_bits
+   ...
+   fun:noble_blood_rsa_sign
+}
+{
+   whether a prime is odd, and whether the hidden message is below it, which a reduction just before made true
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_mod_exp_mont_consttime*
+   ...
+   fun:noble_blood_rsa_sign
+}
+{
+   whether a number fits into the size of its prime
+   Memcheck:Cond
+   fun:anomaly_awslc_bn_resize_words
+   ...
+   fun:noble_blood_rsa_sign
+}
+{
+   whether the new signature is below n. It is no secret, because the check of it uses only the public key
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_mod_exp_mont
+   ...
+   fun:noble_blood_rsa_sign
+}
+{
+   whether the signature fits its public key, and whether its message is below n
+   Memcheck:Cond
+   fun:anomaly_awslc_rsa_default_private_transform*
+   ...
+   fun:noble_blood_rsa_sign
+}
+# Then the check of a new key, which runs one time. Its branches are on whether the key is right, on sizes, and on the number of a
+# try. For a right key, all of them are the same. The primality test says in its source how it hides the prime.
+{
+   whether the numbers fit together
+   Memcheck:Cond
+   fun:anomaly_awslc_RSA_check_key
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   whether p or q less 1 is zero
+   Memcheck:Cond
+   fun:anomaly_awslc_bn_div_consttime
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   how many words of a number are zero, which is its size
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_num_bits
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   which of the two primes is larger
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_sub
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   the same, and whether the larger one is
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_usub
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   whether a prime is zero, even, negative, or too long
+   Memcheck:Cond
+   fun:bn_mont_ctx_set_N_and_n0
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   whether the prime is 2 or 3
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_is_word
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   whether a number is even, has a small factor, or is no prime, and whether there were enough tries
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_primality_test
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   whether this try shows that the number is no prime
+   Memcheck:Cond
+   fun:anomaly_awslc_bn_miller_rabin_iteration
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   whether the prime is odd, and the number of the try below it
+   Memcheck:Cond
+   fun:anomaly_awslc_BN_mod_exp_mont_consttime*
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   whether the highest bit of the prime is set, which is its size
+   Memcheck:Cond
+   fun:anomaly_awslc_bn_one_to_montgomery
+   ...
+   fun:noble_blood_rsa_check_key
+}
+{
+   how many words the prime has
+   Memcheck:Cond
+   fun:bn_range_to_mask
+   ...
+   fun:noble_blood_rsa_check_key
+}

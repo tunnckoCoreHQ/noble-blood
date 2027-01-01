@@ -13,6 +13,9 @@ Package {
     deps: [
         Dep { name: "noble_blood.core", caps: [] },
     ]
+    test_deps: [
+        Dep { name: "noble_blood.rsa", caps: [] },
+    ]
     ffi: Ffi {
         symbols: ["noble_blood_*"]
         archives: [

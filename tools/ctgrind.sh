@@ -2,7 +2,8 @@
 # Looks for timing leaks with Valgrind: it marks the secret key, the message, and the randomness as
 # undefined memory, so Memcheck reports each branch and each memory address that depends on them. It runs all of it with
 # AWS-LC and with the pure-Blood code. The page lat.md/development.md says how it works, and the files `*.supp` beside the program
-# say why they allow each branch. It needs Valgrind with its headers, and objdump.
+# say why they allow each branch. The file `ctgrind/shim.c` marks the sizes of the numbers of RSA as public.
+# It needs Valgrind with its headers, and objdump.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -92,13 +93,14 @@ check_passwords() {
 # any package, so the scan covers all but the runtime of Blood. The planted one has to show up. In AWS-LC only these functions
 # divide: they work with lengths and with the public numbers of a curve. Argon2 also takes the lane of a block with a division. In Argon2id,
 # that lane comes from the password, and the address that it reads tells it anyway.
+# In our code for RSA, only the look for CVE-2017-15361 in the public `n` divides.
 check_divisions() {
   objdump -d --no-show-raw-insn "leaks-$1" | awk -v cpu="$1" '
     /^[0-9a-f]+ </ {
       name = $2
       inside = name !~ /blood\$std\.rt\.|<__blood_/
       functions += inside
-      lengths = name ~ /<(shake(128|256)_squeeze|noble_blood_sha2_blocks|anomaly_awslc_(SHAKE_Squeeze|HKDF_expand|OPENSSL_lh_retrieve|BN_div|bn_mod_u16_consttime|BN_mod_exp_mont_consttime|EVP_PBE_scrypt)|anomaly_argon2_(ctx|index_alpha|fill_segment))(\.part\.0)?>/
+      lengths = name ~ /<(shake(128|256)_squeeze|noble_blood_sha2_blocks|anomaly_awslc_(SHAKE_Squeeze|HKDF_expand|OPENSSL_lh_retrieve|BN_div|bn_mod_u16_consttime|BN_mod_exp_mont_consttime|EVP_PBE_scrypt)|anomaly_argon2_(ctx|index_alpha|fill_segment))(\.part\.0)?>/ || name ~ /noble_blood\.rsa\.is_roca\$/
     }
     # Our own: the settings of scrypt, and the sizes and the lane of Argon2.
     inside && $2 ~ /^i?div/ && name ~ /<blood\$(noble_blood\.hashes_noble_blood\.hashes\.scrypt_|std\.crypto\.a2_core\$)/ { next }
