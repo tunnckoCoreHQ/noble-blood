@@ -39,7 +39,56 @@ const api = [
   { name: "Curves", items: "Ed25519, X25519, P-256, P-384, secp256k1, Schnorr" },
   { name: "Post-quantum", items: "ML-KEM, X-Wing, ML-DSA, SLH-DSA" },
   { name: "RSA", items: "PKCS#1 v1.5 and PSS, with AWS-LC only" },
-  { name: "Runs on", items: "AWS-LC or pure Blood. One line picks." },
+];
+
+// The example of ML-DSA in `docs/guide/post-quantum.md`. A narrow screen gets the same code with shorter lines.
+const examples = [
+  {
+    width: "wide",
+    before: ` key = noble_blood.core.SecretKey.generate<noble_blood.pq.MlDsa65>({
+    n => std.sys.Random.bytes(n)?
+})?
+
+`,
+    after: `
+
+<i>let</i> public = noble_blood.core.public_key(key)
+<i>let</i> signature = noble_blood.core.sign(key, message)?
+
+noble_blood.core.verify&lt;noble_blood.pq.MlDsa65&gt;(
+    public.view_of(),
+    message,
+    signature.view_of(),
+)`,
+  },
+  {
+    width: "narrow",
+    before: ` key =
+    noble_blood.core.SecretKey.generate<
+        noble_blood.pq.MlDsa65
+    >({ n => std.sys.Random.bytes(n)? })?
+
+`,
+    after: `
+
+<i>let</i> public =
+    noble_blood.core.public_key(key)
+<i>let</i> signature =
+    noble_blood.core.sign(key, message)?
+
+noble_blood.core.verify&lt;
+    noble_blood.pq.MlDsa65
+&gt;(
+    public.view_of(),
+    message,
+    signature.view_of(),
+)`,
+  },
+];
+
+const implementations = [
+  { name: "AWS-LC", text: "The crypto library of Amazon Web Services.", line: "provide { noble_blood.awslc.AwsLc } {" },
+  { name: "Pure Blood", text: "No C code. Also for WebAssembly.", line: "provide { noble_blood.core.PureBlood } {" },
 ];
 
 // The column for AWS-LC in `docs/guide/speed.md`, always rounded down.
@@ -53,7 +102,7 @@ const numbers = [
 ];
 
 // A stamp is a flat red shape behind sharp text, and the filter roughens its edges like ink. Each seed gives another edge.
-const inks = [7, 19, 31];
+const inks = [7, 19, 31, 43];
 ---
 
 <PageLayout
@@ -94,8 +143,7 @@ const inks = [7, 19, 31];
       />
       <div class="intro">
         <h1>Noble<br />Blood</h1>
-        <p class="lead">Cryptography for the Blood language.</p>
-        <p class="lead"><span>No secret left in memory.</span> <span>Enforced at compile time.</span></p>
+        <p class="lead">Cryptography for the Blood language. No secret left in memory. Enforced at compile time.</p>
       </div>
       <a class="stamp button start" href="/docs/guide/install">Get started</a>
     </section>
@@ -137,10 +185,9 @@ const inks = [7, 19, 31];
       <div class="text">
         <h2>An iron grip <br />on every key.</h2>
         <p>A secret key must be wiped before it goes out of scope. Leave out the marked line, and the program does not build.</p>
-        <pre tabindex="0"><code><i>let</i>{` key = noble_blood.core.SecretKey
-    .from_mut<noble_blood.curves.Ed25519>(`}<span class="break">{"\n        "}</span><i>mut</i>{` secret`}<span class="break">{"\n    "}</span>{`)?
-`}<mark class="stamp">defer key.wipe()</mark>{`
-noble_blood.core.sign(key, message)?`}</code></pre>
+        {examples.map(({ width, before, after }) => (
+          <pre class={`code ${width}`}><code><i>let</i>{before}<mark class="stamp">defer key.wipe()</mark><Fragment set:html={after} /></code></pre>
+        ))}
       </div>
     </section>
 
@@ -165,6 +212,25 @@ noble_blood.core.sign(key, message)?`}</code></pre>
         alt=""
         loading="lazy"
       />
+    </section>
+
+    <section class="switch">
+      <h2>Switch with one line</h2>
+      <p>Your <code>main</code> picks what runs the algorithms. The rest of your code stays the same.</p>
+      <ul>
+        {implementations.map(({ name, text, line }) => (
+          <li>
+            <h3>{name}</h3>
+            <p>{text}</p>
+            <pre class="code"><code><i>pub fn</i>{` main() {
+    `}<mark class="stamp">{line}</mark>{`
+        run()
+    }
+}`}</code></pre>
+          </li>
+        ))}
+      </ul>
+      <p class="fine">With pure Blood, you also remove the <code>Dep</code> for AWS-LC. RSA runs with AWS-LC only. <a href="/docs/guide/implementations">What runs on what</a></p>
     </section>
 
     <section class="speed">
@@ -332,6 +398,10 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     overflow: clip;
   }
 
+  section + section {
+    margin-top: clamp(3rem, 5.5vw, 5.5rem);
+  }
+
   img {
     display: block;
     max-width: none;
@@ -445,16 +515,9 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     margin-top: min(2.4vw, 2.4rem);
     font-size: clamp(1.1rem, 1.5625vw, 1.5625rem);
     line-height: 1.4;
+    text-wrap: pretty;
   }
 
-  /* A line can end only between the two sentences. */
-  .lead span {
-    display: inline-block;
-  }
-
-  .lead + .lead {
-    margin-top: 0.3em;
-  }
 
   .start {
     margin-bottom: 1.25rem;
@@ -564,38 +627,121 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     line-height: 1.5;
   }
 
-  pre {
+  .code {
+    width: fit-content;
+    max-width: 100%;
+    padding: 1.5em 1.75em;
     overflow-x: auto;
+    border: 1px solid #2f1214;
+    background: #0f0607;
     font-family: var(--font-mono);
     font-size: clamp(0.82rem, 1.25vw, 1.25rem);
-    line-height: 1.8;
+    line-height: 1.7;
   }
 
-  pre i {
+  .code code {
+    display: block;
+    width: max-content;
+    font: inherit;
+  }
+
+  .code :global(i) {
     color: var(--red-text);
     font-style: normal;
   }
 
-  /* Only a phone needs the longest line in three parts. */
-  .break {
-    display: none;
+  .wide {
+    font-size: min(1.05vw, 1.05rem);
   }
 
+  .grip .narrow {
+    font-size: 0.9rem;
+  }
+
+  @media (min-width: 75rem) {
+    .narrow {
+      display: none;
+    }
+  }
+
+  @media (max-width: 74.99rem) {
+    .wide {
+      display: none;
+    }
+  }
+
+  /* The stamp is a little wider than its text, and the text keeps its column. */
   mark {
-    margin-left: -0.5em;
-    padding: 0.15em 0.5em;
+    margin-inline: -0.35em;
+    padding: 0.2em 0.35em;
   }
 
-  pre code {
-    display: block;
-    width: max-content;
-    padding-left: 1em;
-    font: inherit;
+  .switch {
+    padding: 0 clamp(1.25rem, 4vw, 4rem) clamp(3rem, 5.25vw, 5.25rem);
   }
 
-  /* The rough edge of the stamp needs room, because this box cuts off what sticks out. */
-  pre {
-    margin-left: -1em;
+  .switch h2 {
+    text-wrap: balance;
+  }
+
+  .switch > p {
+    max-width: 62rem;
+    text-wrap: pretty;
+    margin-top: 1.5rem;
+    color: #a88f8b;
+    font-size: clamp(1.1rem, 1.375vw, 1.375rem);
+    line-height: 1.5;
+  }
+
+  .switch p code {
+    color: #efe4e0;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  .switch ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem;
+    margin-top: clamp(1.75rem, 2.75vw, 2.75rem);
+  }
+
+  h3 {
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 2.125vw, 2.125rem);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  li p {
+    margin: 0.25rem 0 1.1rem;
+    color: #cdb5b0;
+    font-size: clamp(1rem, 1.3125vw, 1.3125rem);
+  }
+
+  .switch .code {
+    width: 100%;
+  }
+
+  li:last-child mark::before {
+    filter: url(#ink-4);
+  }
+
+  .switch .fine {
+    margin-top: 1.75rem;
+    font-size: clamp(0.95rem, 1.125vw, 1.125rem);
+  }
+
+  .fine a {
+    white-space: nowrap;
+    color: #efe4e0;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .fine a:hover {
+    color: var(--red-text);
   }
 
   dl {
@@ -737,13 +883,28 @@ noble_blood.core.sign(key, message)?`}</code></pre>
       font-size: min(3.4vw, 1.1rem);
     }
 
-    .break {
-      display: inline;
+    .code {
+      padding: 1.25em 1.25em;
+      font-size: min(3.25vw, 1.1rem);
+      line-height: 1.65;
     }
 
-    pre {
-      font-size: min(3.4vw, 1.1rem);
-      line-height: 1.65;
+    .grip .narrow {
+      font-size: min(3.25vw, 1.1rem);
+    }
+
+    .switch {
+      padding-top: 3rem;
+    }
+
+    .switch .code {
+      padding-inline: 1em;
+      font-size: min(3vw, 1.1rem);
+    }
+
+    .switch ul {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.75rem;
     }
   }
 
@@ -886,8 +1047,17 @@ noble_blood.core.sign(key, message)?`}</code></pre>
       font-size: 1rem;
     }
 
-    pre {
+    .grip .narrow {
       font-size: 0.82rem;
+    }
+
+    .switch ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .switch .code {
+      font-size: 0.72rem;
     }
 
     dl > div {

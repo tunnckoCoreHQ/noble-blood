@@ -4,7 +4,7 @@ The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume b
 
 The project is the folder `site`, with its own `package.json` and lockfile.
 
-- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, and six numbers of [[docs/guide/speed.md]]. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
+- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, the line that switches between AWS-LC and pure Blood, and six numbers of [[docs/guide/speed.md]]. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
 - A code block in Blood is written as `rust`, because no highlighter knows Blood. The file `site/theme.css` shows the label "Blood" on it.
 - Blume also writes a Markdown copy of each page and an `llms.txt` for agents. The text of `agents.llmsTxt.details` in [[site/blume.config.ts]] is the warning, which follows the description.
@@ -18,7 +18,8 @@ The brand is a knight's helmet in red light on black. The name in the logo and o
 - **The landing page is black** in the light theme too, with its header and footer. The docs follow the theme of the reader.
 - **The buttons and the marked line of code are stamps of ink,** like the highlights of [blood-lang.org](https://blood-lang.org): flat red, bold black text, and rough edges. An SVG filter roughens only the layer behind the text. Each stamp has its own seed, so no two have the same edge.
 - **On a phone, the pictures are behind the text.** Each picture fades to black where the text of its section starts, and a section fits in about one screen. The top fills the first screen. The browser can leave only 390 by 606 pixels for the page, so the heights are in `svh`.
-- **The top has only the name, two lines, and the button,** on a phone and on a desktop. The note "Early and not audited. Not for production." is in the footer of every page, beside the one about the noble libraries.
+- **The code is in panels, and no line scrolls.** The example of ML-DSA-65 is there two times, with long lines for a wide screen and short ones for a narrow screen. Check that each of them compiles, and that it does not without the marked line.
+- **The top has only the name, one paragraph, and the button,** on a phone and on a desktop. The note "Early and not audited. Not for production." is in the footer of every page, beside the one about the noble libraries.
 - **Nothing is see-through or blurred.** `site/theme.css` turns off the glass that Blume has in its header and its search.
 
 ### The pictures
