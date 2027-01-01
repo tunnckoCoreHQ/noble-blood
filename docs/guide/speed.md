@@ -12,7 +12,7 @@ These are the numbers of one computer, and yours gives others. Use them to compa
 
 ## The numbers
 
-One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1,000,000 bytes, and `calls/s` is calls in a second.
+One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. `MB/s` counts 1,000,000 bytes as one MB, and `calls/s` is calls in a second. In the name of a call, KB and MB mean 1,024 and 1,048,576 bytes.
 
 **The factor compares each call with the noble library in JavaScript.** At 38x, noble-blood is 38 times as fast. Below 1x, it is the slower one. Every factor is rounded down.
 
@@ -20,28 +20,28 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1
 
 | Call | AWS-LC | MB/s | pure Blood | MB/s | JavaScript, MB/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| SHA-256, 64 bytes | **4.7x** | 388 | **10x** | 830 | 82.1 |
-| SHA-256, 1,024 bytes | **9.2x** | 1,652 | **10x** | 1,922 | 178 |
-| SHA-256, 16,384 bytes | **9.9x** | 2,053 | **10x** | 2,085 | 207 |
-| SHA-256, 1,048,576 bytes | **9.7x** | 2,080 | **9.7x** | 2,087 | 214 |
-| SHA3-256, 64 bytes | **2.8x** | 163 | **3.9x** | 226 | 57.1 |
-| SHA3-256, 1,024 bytes | **3.7x** | 469 | **4.1x** | 520 | 126 |
-| SHA3-256, 16,384 bytes | **3.3x** | 536 | **3.5x** | 561 | 158 |
-| SHA3-256, 1,048,576 bytes | **3.2x** | 535 | **3.4x** | 562 | 163 |
-| HMAC-SHA-256, 32 bytes | **2.1x** | 22.7 | **2.3x** | 24.4 | 10.5 |
+| SHA-256, 64 B | **4.7x** | 388 | **10x** | 830 | 82.1 |
+| SHA-256, 1 KB | **9.2x** | 1,652 | **10x** | 1,922 | 178 |
+| SHA-256, 16 KB | **9.9x** | 2,053 | **10x** | 2,085 | 207 |
+| SHA-256, 1 MB | **9.7x** | 2,080 | **9.7x** | 2,087 | 214 |
+| SHA3-256, 64 B | **2.8x** | 163 | **3.9x** | 226 | 57.1 |
+| SHA3-256, 1 KB | **3.7x** | 469 | **4.1x** | 520 | 126 |
+| SHA3-256, 16 KB | **3.3x** | 536 | **3.5x** | 561 | 158 |
+| SHA3-256, 1 MB | **3.2x** | 535 | **3.4x** | 562 | 163 |
+| HMAC-SHA-256, 32 B | **2.1x** | 22.7 | **2.3x** | 24.4 | 10.5 |
 
 ### Ciphers
 
 | Call | AWS-LC | MB/s | pure Blood | MB/s | JavaScript, MB/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| AES-256-GCM, 64 bytes | **1.9x** | 46.3 | **1.7x** | 41.3 | 23.7 |
-| AES-256-GCM, 1,024 bytes | **7.3x** | 650 | **6.3x** | 565 | 88.3 |
-| AES-256-GCM, 16,384 bytes | **26x** | 3,469 | **23x** | 2,999 | 130 |
-| AES-256-GCM, 1,048,576 bytes | **38x** | 4,716 | **32x** | 4,024 | 123 |
-| ChaCha20-Poly1305, 64 bytes | **1.1x** | 48.1 | **1.2x** | 50.7 | 40.6 |
-| ChaCha20-Poly1305, 1,024 bytes | **2.6x** | 608 | **2.8x** | 647 | 227 |
-| ChaCha20-Poly1305, 16,384 bytes | **7.5x** | 2,392 | **8.6x** | 2,740 | 317 |
-| ChaCha20-Poly1305, 1,048,576 bytes | **8.6x** | 2,882 | **10x** | 3,444 | 333 |
+| AES-256-GCM, 64 B | **1.9x** | 46.3 | **1.7x** | 41.3 | 23.7 |
+| AES-256-GCM, 1 KB | **7.3x** | 650 | **6.3x** | 565 | 88.3 |
+| AES-256-GCM, 16 KB | **26x** | 3,469 | **23x** | 2,999 | 130 |
+| AES-256-GCM, 1 MB | **38x** | 4,716 | **32x** | 4,024 | 123 |
+| ChaCha20-Poly1305, 64 B | **1.1x** | 48.1 | **1.2x** | 50.7 | 40.6 |
+| ChaCha20-Poly1305, 1 KB | **2.6x** | 608 | **2.8x** | 647 | 227 |
+| ChaCha20-Poly1305, 16 KB | **7.5x** | 2,392 | **8.6x** | 2,740 | 317 |
+| ChaCha20-Poly1305, 1 MB | **8.6x** | 2,882 | **10x** | 3,444 | 333 |
 
 ### Signatures
 
