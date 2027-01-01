@@ -1,7 +1,7 @@
 /** Every color of the site that Blume has a setting for. `theme.css` derives the rest from them. */
 export const colors = {
-  accent: { light: "#b3131b", dark: "#ff4b45" },
-  action: "#ff3a35",
+  accent: { light: "#dc1f3a", dark: "#f4475f" },
+  action: "#dc1f3a",
   background: { light: "#fcf8f6", dark: "#060304" },
 };
 
@@ -45,7 +45,7 @@ export const codeThemes = {
   light: codeTheme("light", {
     text: "#1d0c0e",
     comment: "#7a6163",
-    keyword: "#b3131b",
+    keyword: "#dc1f3a",
     name: "#5c1a33",
     type: "#8a3d00",
     string: "#6b5200",
@@ -54,7 +54,7 @@ export const codeThemes = {
   dark: codeTheme("dark", {
     text: "#efe4e0",
     comment: "#a88f8b",
-    keyword: "#ff4b45",
+    keyword: "#f4475f",
     name: "#ffc2ba",
     type: "#f0a070",
     string: "#e2c26a",

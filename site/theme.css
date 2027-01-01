@@ -55,7 +55,7 @@ h4,
 
 ::selection {
   background: var(--blume-action);
-  color: #0b0304;
+  color: #090909;
 }
 
 /* Blume makes the header and the search a pane of blurred glass. */
@@ -91,7 +91,7 @@ h4,
 /* Blume marks the current sidebar page with a gray background only. Give it the accent color. */
 .blume-nav-link[aria-current="page"] {
   background: color-mix(in oklab, var(--color-accent) 10%, transparent);
-  color: var(--color-accent);
+  color: color-mix(in oklab, var(--color-accent) 85%, var(--blume-foreground));
 }
 
 .blume-nav-link[aria-current="page"] svg {
