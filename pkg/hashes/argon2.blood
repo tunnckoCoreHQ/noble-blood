@@ -1,0 +1,74 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+// @lat: [[overview#The hashes#The password hashes]]
+namespace noble_blood.hashes
+
+/// The most that one call may cost when the caller gives no other limits: 256 MiB, 16 passes, and 16 lanes.
+///
+/// The settings of a stored hash come from your database. Without a limit, one wrong row takes all memory of the server.
+pub const ARGON2_LIMITS: noble_blood.core.Argon2Settings = noble_blood.core.Argon2Settings { memory_kib: 262_144, passes: 16, lanes: 16 }
+
+/// Hashes a password with Argon2id of RFC 9106, version 0x13, to `len` bytes. Take it for new passwords, with a new random
+/// salt of 16 bytes for each. Store the salt and the settings beside the hash.
+///
+/// `secret` and `extra_data` are the two optional inputs of the RFC. A `secret` is the same for all passwords, and is not in
+/// the database.
+///
+/// Fails with `SettingOutOfRange` for settings outside of the RFC or above `limits`, for a salt of less than 8 bytes, and for a
+/// `len` outside of 4 to 65,536. It does so before it takes any memory.
+pub fn argon2id(password: [u8], salt: [u8], settings: noble_blood.core.Argon2Settings, len: u64, limits: noble_blood.core.Argon2Settings = ARGON2_LIMITS, secret: [u8] = [], extra_data: [u8] = []) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    argon2(.Argon2id, password, salt, settings, len, limits, secret, extra_data)?
+}
+
+/// True only when `hash` is the whole Argon2id hash of this password. The time does not depend on the bytes of `hash`.
+///
+/// Fails as [[argon2id]] does, and for a `hash` of less than 16 bytes, which a wrong password could match by chance.
+pub fn verify_argon2id(password: [u8], salt: [u8], settings: noble_blood.core.Argon2Settings, hash: [u8], limits: noble_blood.core.Argon2Settings = ARGON2_LIMITS, secret: [u8] = [], extra_data: [u8] = []) -> bool needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    check_stored_hash(hash)?
+    let expected = argon2id(password, salt, settings, hash.len(), limits, secret, extra_data)?
+    is_password_hash(move expected, hash)
+}
+
+/// Argon2i, as [[argon2id]]. No memory address in it depends on the password, but it needs more passes than Argon2id for the
+/// same strength. OWASP names at least 3.
+pub fn argon2i(password: [u8], salt: [u8], settings: noble_blood.core.Argon2Settings, len: u64, limits: noble_blood.core.Argon2Settings = ARGON2_LIMITS, secret: [u8] = [], extra_data: [u8] = []) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    argon2(.Argon2i, password, salt, settings, len, limits, secret, extra_data)?
+}
+
+/// Argon2d, as [[argon2id]]. Every memory address in it depends on the password, so another program on the same computer can
+/// learn about it. Never take it for passwords on a server.
+pub fn argon2d(password: [u8], salt: [u8], settings: noble_blood.core.Argon2Settings, len: u64, limits: noble_blood.core.Argon2Settings = ARGON2_LIMITS, secret: [u8] = [], extra_data: [u8] = []) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    argon2(.Argon2d, password, salt, settings, len, limits, secret, extra_data)?
+}
+
+priv fn argon2(algorithm: noble_blood.core.Algorithm, password: [u8], salt: [u8], settings: noble_blood.core.Argon2Settings, len: u64, limits: noble_blood.core.Argon2Settings, secret: [u8], extra_data: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    check_setting(.Lanes, settings.lanes.to_u64(), 1, std.num.min(limits.lanes.to_u64(), 0xff_ffff))?
+    check_setting(.Passes, settings.passes.to_u64(), 1, limits.passes.to_u64())?
+    check_setting(.Memory, settings.memory_kib.to_u64(), 8 * settings.lanes.to_u64(), limits.memory_kib.to_u64())?
+    check_setting(.Password, password.len(), 0, std.u32.MAX.to_u64())?
+    check_setting(.Salt, salt.len(), 8, std.u32.MAX.to_u64())?
+    check_setting(.Secret, secret.len(), 0, std.u32.MAX.to_u64())?
+    check_setting(.ExtraData, extra_data.len(), 0, std.u32.MAX.to_u64())?
+    check_setting(.Output, len, 4, MAX_PASSWORD_HASH_LEN)?
+
+    let out: Vec<u8> = Vec.filled(len, 0u8)
+    if noble_blood.core.Crypto.runs(.HashPassword, algorithm) {
+        noble_blood.core.Crypto.write_argon2(algorithm, password, salt, secret, extra_data, settings, mut out.view_of_mut())?
+    } else {
+        write_pure_argon2(algorithm, password, salt, settings, secret, extra_data, mut out.view_of_mut())
+        noble_blood.core.wipe_stack()
+    }
+    out
+}
+
+@inline(never)
+priv fn write_pure_argon2(algorithm: noble_blood.core.Algorithm, password: [u8], salt: [u8], settings: noble_blood.core.Argon2Settings, secret: [u8], extra_data: [u8], mut out: [u8]) {
+    let variant = match algorithm {
+        .Argon2d => std.crypto.Argon2Variant.Argon2d,
+        .Argon2i => std.crypto.Argon2Variant.Argon2i,
+        _ => std.crypto.Argon2Variant.Argon2id,
+    }
+    let params = std.crypto.Argon2Params { mem_kib: settings.memory_kib, iterations: settings.passes, parallelism: settings.lanes, variant }
+    // The caller checked all that it refuses.
+    let made = try std.crypto.argon2_into(password, salt, secret, extra_data, params, mut out)
+    assert made.is_ok()
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Looks for timing leaks with Valgrind: it marks the secret key, the message, and the randomness as
 # undefined memory, so Memcheck reports each branch and each memory address that depends on them. It runs all of it with
-# AWS-LC and with the pure-Blood code. The page lat.md/development.md says how it works, and `declassify.supp` and `awslc.supp`
+# AWS-LC and with the pure-Blood code. The page lat.md/development.md says how it works, and the files `*.supp` beside the program
 # say why they allow each branch. It needs Valgrind with its headers, and objdump.
 set -euo pipefail
 
@@ -15,12 +15,15 @@ find "$work/pkg" -name '*_tests.blood' -delete
 cp "$root/workspace.blood" "$root/package.lock" "$work/"
 cd "$work"
 
+# What one run allows beside the two lists of all runs.
+allowed=()
+
 # The arguments after the processor go to the program.
 run() {
   local cpu=$1
   shift
   BLOOD_RT_NOCACHE=1 BLOOD_RT_SCRUB=1 valgrind --error-exitcode=42 --track-origins=yes \
-    --suppressions="$root/tools/ctgrind/declassify.supp" --suppressions="$root/tools/ctgrind/awslc.supp" "./leaks-$cpu" "$@"
+    --suppressions="$root/tools/ctgrind/declassify.supp" --suppressions="$root/tools/ctgrind/awslc.supp" "${allowed[@]}" "./leaks-$cpu" "$@"
 }
 
 # When Valgrind misses a planted leak, it proves nothing about the rest. An error of another kind or in another function,
@@ -73,17 +76,32 @@ check_ciphers() {
   fi
 }
 
+# Argon2id and scrypt read memory in an order that depends on the password. `passwords.supp` allows that in the functions that do it,
+# and only in this run. When it allows nothing, the run did not reach them.
+check_passwords() {
+  local cpu=$1 implementation=$2 log=$1-$2-passwords.log
+  local allowed=(--suppressions="$root/tools/ctgrind/passwords.supp")
+  if ! run "$cpu" passwords "$implementation" > "$log" 2>&1 || ! grep -q 'ERROR SUMMARY: 0 errors .*(suppressed: [1-9]' "$log"; then
+    echo "error: a password hash leaks at another place than its design does, with $implementation, built for $cpu" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+}
+
 # Memcheck does not report a division, whose time depends on its numbers too. The compiler can move our code into a function of
 # any package, so the scan covers all but the runtime of Blood. The planted one has to show up. In AWS-LC only these functions
-# divide: they work with lengths and with the public numbers of a curve.
+# divide: they work with lengths and with the public numbers of a curve. Argon2 also takes the lane of a block with a division. In Argon2id,
+# that lane comes from the password, and the address that it reads tells it anyway.
 check_divisions() {
   objdump -d --no-show-raw-insn "leaks-$1" | awk -v cpu="$1" '
     /^[0-9a-f]+ </ {
       name = $2
       inside = name !~ /blood\$std\.rt\.|<__blood_/
       functions += inside
-      lengths = name ~ /<(shake(128|256)_squeeze|noble_blood_sha2_blocks|anomaly_awslc_(SHAKE_Squeeze|HKDF_expand|OPENSSL_lh_retrieve|BN_div|bn_mod_u16_consttime|BN_mod_exp_mont_consttime))(\.part\.0)?>/
+      lengths = name ~ /<(shake(128|256)_squeeze|noble_blood_sha2_blocks|anomaly_awslc_(SHAKE_Squeeze|HKDF_expand|OPENSSL_lh_retrieve|BN_div|bn_mod_u16_consttime|BN_mod_exp_mont_consttime|EVP_PBE_scrypt)|anomaly_argon2_(ctx|index_alpha|fill_segment))(\.part\.0)?>/
     }
+    # Our own: the settings of scrypt, and the sizes and the lane of Argon2.
+    inside && $2 ~ /^i?div/ && name ~ /<blood\$(noble_blood\.hashes_noble_blood\.hashes\.scrypt_|std\.crypto\.a2_core\$)/ { next }
     inside && $2 ~ /^i?div/ && name ~ /leak_by_division/ { planted++; next }
     inside && !lengths && $2 ~ /^i?div/ { print "error: a division in " name; divisions++ }
     END {
@@ -116,6 +134,7 @@ for cpu in $cpus; do
   for implementation in AWS-LC pure-Blood; do
     start check_all "$cpu" "$implementation"
     start check_ciphers "$cpu" "$implementation"
+    start check_passwords "$cpu" "$implementation"
   done
 done
 finish

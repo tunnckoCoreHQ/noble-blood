@@ -33,7 +33,7 @@ For many inputs with the same start, `Sha256.fork(state)` and `Sha512.fork(state
 
 A function of your own that works with any hash needs two bounds on its type parameter. The page [Interfaces](interfaces.md#hash) shows one.
 
-None of them is for passwords, and neither is HKDF. They are fast, so an attacker can guess a password fast.
+None of them is for passwords, and neither is HKDF. They are fast, so an attacker can guess a password fast. The page [Passwords](passwords.md) has the ones that are slow on purpose.
 
 ## HMAC
 

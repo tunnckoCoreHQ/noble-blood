@@ -16,9 +16,11 @@ extern service Memory {
 }
 
 /// The names are the ones of the program `calls`.
-priv const CALLS: [str; 38] = [
+priv const CALLS: [str; 45] = [
     "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
-    "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
+    "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "PBKDF2 over SHA-256",
+    "PBKDF2 over SHA-256, long password", "PBKDF2 over SHA-512", "PBKDF2 over SHA3-256", "Argon2id", "Argon2id, two lanes", "scrypt",
+    "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
     "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ECDSA over P-256",
     "ECDSA over P-256 of a digest", "ECDH over P-256", "ECDH over secp256k1", "X25519", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
     "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
@@ -79,6 +81,159 @@ priv fn add_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { 
     Memory.add("output", blocks.view_of()[0..2 * digest_len + 8])
     Memory.add("rest of the last block of HKDF", blocks.view_of()[2 * digest_len + 8..3 * digest_len])
     add_hmac<H>("key between the steps of HKDF", middle.view_of(), "info\u{1}")
+}
+
+/// Every code of HMAC between the iterations. Who has one can check a guess of the password with one iteration.
+priv fn add_pbkdf2<H: noble_blood.core.Hash + std.Storable>(len: u64) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let password = secret("password", len)
+    let digest_len = noble_blood.core.Hash.digest_len<H>()
+    let whole: Vec<u8> = []
+    for number in 1u8..4 {
+        let input: Vec<u8> = bytes_of("somesalt")
+        for byte in [0u8, 0, 0, number] { input.push(byte) }
+        let block: Vec<u8> = Vec.filled(digest_len, 0u8)
+        for iteration in 1u64..4 {
+            add_hmac<H>("password", password.view_of(), input.view_of())
+            input = noble_blood.hashes.hmac<H>(password.view_of(), input.view_of())
+            Memory.add("code $iteration of block $number", input.view_of())
+            for i in 0..digest_len { block[i] = block[i] ^ input[i] }
+        }
+        for byte in block { whole.push(byte) }
+    }
+    let output_len = 2 * digest_len + 8
+    let output = noble_blood.hashes.pbkdf2<H>(password.view_of(), "somesalt", 3, output_len)?
+    assert whole.view_of()[0..output_len] == output.view_of()
+    Memory.add("output", output.view_of())
+    Memory.add("rest of the last block", whole.view_of()[output_len..whole.len()])
+}
+
+priv fn bytes_of(text: str) -> Vec<u8> {
+    let bytes: [u8] = text
+    bytes.to_vec()
+}
+
+priv fn blake2b(data: [u8]) -> Vec<u8> {
+    let state = std.crypto.Blake2b.new()
+    state.update(data)
+    state.finish().to_vec()
+}
+
+priv fn push_number(mut bytes: Vec<u8>, number: u32) {
+    let four = [0u8; 4]
+    std.bytes.store_u32_le_slice(mut four, 0, number)
+    for byte in four { bytes.push(byte) }
+}
+
+priv struct Argon2Input { password: Vec<u8>, salt: Vec<u8>, secret: Vec<u8>, extra_data: Vec<u8>, memory_kib: u32, passes: u32, lanes: u32 }
+
+/// The digest `H_0` of RFC 9106, section 3.2, for Argon2id with a tag of 32 bytes.
+priv fn argon2id_start(input: Argon2Input) -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    for number in [input.lanes, 32, input.memory_kib, input.passes, 0x13, 2] { push_number(mut bytes, number) }
+    for part in [input.password.clone(), input.salt.clone(), input.secret.clone(), input.extra_data.clone()] {
+        push_number(mut bytes, part.len().to_u32())
+        for byte in part { bytes.push(byte) }
+    }
+    blake2b(bytes.view_of())
+}
+
+/// The function `H'` of section 3.3 for one of the first two blocks of a lane.
+priv fn argon2_first_block(start: [u8], column: u32, lane: u32) -> Vec<u8> {
+    let input: Vec<u8> = []
+    push_number(mut input, 1024)
+    for byte in start { input.push(byte) }
+    push_number(mut input, column)
+    push_number(mut input, lane)
+    let block: Vec<u8> = []
+    for step in 1u64..32 {
+        input = blake2b(input.view_of())
+        let take = if step == 31 { 64u64 } else { 32 }
+        for byte in input.view_of()[0..take] { block.push(byte) }
+    }
+    block
+}
+
+/// The digest at the start and the first two blocks of each lane. Who has one of them can check a guess of the password without the
+/// memory and the passes.
+priv fn add_argon2id(lanes: u32) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
+    // The values have to be right, so the vector of RFC 9106 checks the two functions.
+    let vector = argon2id_start(Argon2Input { password: Vec.filled(32, 1u8), salt: Vec.filled(16, 2u8), secret: Vec.filled(8, 3u8), extra_data: Vec.filled(12, 4u8), memory_kib: 32, passes: 3, lanes: 4 })
+    assert vector == std.text.from_hex("2889de487eb42ae500c0007ed9252f1069eadec40d5765b485de6dc2437a67b8546a2f0acc1a0882db8fcf74714b472e94df421a5da1112ffa11434370a1e997")?
+    assert std.bytes.load_u64_le(argon2_first_block(vector.view_of(), 0, 0).view_of(), 0) == 0x6b2e_09f1_0671_bd43
+
+    let password = secret("password", 32)
+    let start = argon2id_start(Argon2Input { password: password.clone(), salt: bytes_of("somesalt"), secret: [], extra_data: [], memory_kib: 64, passes: 2, lanes })
+    Memory.add("first digest", start.view_of())
+    for lane in 0..lanes {
+        for column in 0u32..2 { Memory.add("block $column of lane $lane", argon2_first_block(start.view_of(), column, lane).view_of()) }
+    }
+    let settings = noble_blood.core.Argon2Settings { memory_kib: 64, passes: 2, lanes }
+    Memory.add("output", noble_blood.hashes.argon2id(password.view_of(), "somesalt", settings, 32)?.view_of())
+}
+
+/// The function `scryptBlockMix` of RFC 7914, section 4, for a block size of 2.
+@overflow(wrap)
+priv fn scrypt_mix(words: [u32; 64]) -> [u32; 64] {
+    let out = [0u32; 64]
+    let x = [0u32; 16]
+    for i in 0u64..16 { x[i] = words[48 + i] }
+    for block in 0u64..4 {
+        for i in 0u64..16 { x[i] = x[i] ^ words[16 * block + i] }
+        let before = x
+        for _ in 0u64..4 {
+            for (a, b, c, d) in [(0u64, 4u64, 8u64, 12u64), (5, 9, 13, 1), (10, 14, 2, 6), (15, 3, 7, 11), (0, 1, 2, 3), (5, 6, 7, 4), (10, 11, 8, 9), (15, 12, 13, 14)] {
+                x[b] = x[b] ^ (x[a] + x[d]).rotate_left(7)
+                x[c] = x[c] ^ (x[b] + x[a]).rotate_left(9)
+                x[d] = x[d] ^ (x[c] + x[b]).rotate_left(13)
+                x[a] = x[a] ^ (x[d] + x[c]).rotate_left(18)
+            }
+        }
+        for i in 0u64..16 {
+            x[i] = x[i] + before[i]
+            out[16 * (block / 2 + 2 * (block % 2)) + i] = x[i]
+        }
+    }
+    out
+}
+
+priv fn add_words(name: str, words: [u32; 64]) needs { Memory } {
+    let bytes = [0u8; 256]
+    for i in 0u64..64 { std.bytes.store_u32_le_slice(mut bytes, 4 * i, words[i]) }
+    Memory.add(name, bytes)
+}
+
+/// All blocks of both halves of scrypt, and the two calls of PBKDF2 around them, for 2^4 blocks of size 2 and two lanes.
+priv fn add_scrypt() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let password = secret("password", 32)
+    let blocks = noble_blood.hashes.pbkdf2<noble_blood.hashes.Sha256>(password.view_of(), "somesalt", 1, 512)?
+    add_hmac<noble_blood.hashes.Sha256>("password", password.view_of(), "")
+    Memory.add("lanes before the mixing", blocks.view_of())
+    for lane in 0u64..2 {
+        let x = [0u32; 64]
+        for i in 0u64..64 { x[i] = std.bytes.load_u32_le(blocks.view_of(), 256 * lane + 4 * i) }
+        let kept: Vec<[u32; 64]> = []
+        for _ in 0u64..16 {
+            kept.push(x)
+            x = scrypt_mix(x)
+            add_words("kept block", x)
+        }
+        for _ in 0u64..16 {
+            let other = kept[(x[48] & 15).to_u64()]
+            for i in 0u64..64 { x[i] = x[i] ^ other[i] }
+            add_words("mixed block before the function", x)
+            x = scrypt_mix(x)
+            add_words("mixed block", x)
+        }
+        for i in 0u64..64 {
+            let four = [0u8; 4]
+            std.bytes.store_u32_le_slice(mut four, 0, x[i])
+            for j in 0u64..4 { blocks[256 * lane + 4 * i + j] = four[j] }
+        }
+    }
+    Memory.add("lanes after the mixing", blocks.view_of())
+    let output = noble_blood.hashes.pbkdf2<noble_blood.hashes.Sha256>(password.view_of(), blocks.view_of(), 1, 32)?
+    assert output == noble_blood.hashes.scrypt(password.view_of(), "somesalt", noble_blood.core.ScryptSettings { cost_log2: 4, block_size: 2, lanes: 2 }, 32)?
+    Memory.add("output", output.view_of())
 }
 
 /// The message, and the bytes that the cipher adds to it with XOR. Who has them has the message too.
@@ -312,7 +467,7 @@ priv fn add_ml_dsa<S: noble_blood.core.Keyed + noble_blood.core.Signer>(name: st
     }
 }
 
-priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     match call {
         "SHA-256" => { add_hash<noble_blood.hashes.Sha256>(32)? },
         "SHA-256, long key" => { add_hash<noble_blood.hashes.Sha256>(200)? },
@@ -325,6 +480,13 @@ priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails {
         "SHA3-512" => { add_hash<noble_blood.hashes.Sha3_512>(32)? },
         "Keccak-256" => { add_hash<noble_blood.hashes.Keccak256>(32)? },
         "Keccak-256, long key" => { add_hash<noble_blood.hashes.Keccak256>(200)? },
+        "PBKDF2 over SHA-256" => { add_pbkdf2<noble_blood.hashes.Sha256>(32)? },
+        "PBKDF2 over SHA-256, long password" => { add_pbkdf2<noble_blood.hashes.Sha256>(200)? },
+        "PBKDF2 over SHA-512" => { add_pbkdf2<noble_blood.hashes.Sha512>(32)? },
+        "PBKDF2 over SHA3-256" => { add_pbkdf2<noble_blood.hashes.Sha3_256>(32)? },
+        "Argon2id" => { add_argon2id(1)? },
+        "Argon2id, two lanes" => { add_argon2id(2)? },
+        "scrypt" => { add_scrypt()? },
         "AES-128-GCM" => { add_aes<noble_blood.ciphers.Aes128Gcm>()? },
         "AES-256-GCM" => { add_aes<noble_blood.ciphers.Aes256Gcm>()? },
         "ChaCha20-Poly1305" => { add_chacha20_poly1305()? },

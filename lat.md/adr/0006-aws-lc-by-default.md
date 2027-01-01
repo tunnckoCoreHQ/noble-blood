@@ -21,7 +21,7 @@ We tried shorter forms on Blood 0.0.28, in projects outside of the repo that fet
 A call that runs in AWS-LC never runs other code for the same task because it failed or because a target has no archive.
 
 - **`Crypto.runs(task, algorithm)` is the only place that decides.** Its answer depends on nothing else, and a test holds the whole table.
-- **A failure inside of AWS-LC traps.** It happens without memory, and nothing goes on with the other code.
+- **A failure inside of AWS-LC traps.** It happens without memory, and nothing goes on with the other code. Argon2 and scrypt need so much memory that they give an error in place of the trap, see [[0008-the-reference-code-of-argon2]].
 - **A target without an archive does not build,** and the error of Blood names `noble_blood.awslc`.
 - **`Hash.start` is now `Hash.start_pure`.** It ran the code of Blood, and it would still compile and do so in a program with AWS-LC. Now such code does not compile, and the new name says what it is. `Hasher` takes its place.
 

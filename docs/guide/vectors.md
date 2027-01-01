@@ -41,6 +41,7 @@ A script makes random input and gives it to our packages and to the noble librar
 The seeds are fixed, so each run has the same input. One input is one of these:
 
 - **A hash, HMAC, or HKDF:** both sides give the same bytes. The messages for the hashes have every length up to 600 bytes. For HMAC, a code with a changed bit is refused.
+- **A password hash:** random settings with a small memory. Both sides give the same bytes. Ours accepts them as the stored hash, and refuses them with a changed bit.
 - **A signature:** a new key and message, sometimes with extra randomness. Both sides give the same public key and the same signature, and the same answer for that signature, for one with a changed bit, and for another message. For ML-DSA and SLH-DSA, also the same answer for random bytes in place of the signature and for a changed public key, and a signature that is too short or too long is refused. For ML-DSA, also the same answer for seven signatures with malformed hints, such as two in the wrong order. Over P-256, both sides also accept the other form of the signature. For that, noble-curves runs with `lowS: false`, which is not its default.
 - **A key agreement:** two new key pairs. Both sides give the same public keys and the same shared secret, from each of the two sides. For ECDH they also agree on a changed public key, and on both forms of a public key. For X25519 they also agree on random bytes as the public key.
 - **A recovery:** a new key and message, sometimes with extra randomness. Both sides give the same signature with its number, the same uncompressed public key, and the same recovered public key. They also agree on a signature with a chosen `r` for the numbers 2 and 3, which a signer almost never makes.
@@ -84,13 +85,13 @@ These vectors are in the files that the command reads, and it does not run them:
 | Keccak team | 2,240 | A message that ends inside of a byte |
 | Keccak team | 100 | Monte Carlo, a chain of 1,000 hashes |
 | Keccak team | 1 | A message of gigabytes |
-| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 11 | A hash that we do not have |
-| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 20 | DSA |
-| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 140 | A curve that we do not have |
-| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 2 | A chain of 1,000 or 1,000,000 key agreements |
-| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 7 | X448 |
-| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 5 | Ed25519 with a context or a hashed message |
-| RFC 4231, 5869, 6979, 7748, 8032, and 8439 | 11 | Ed448 |
+| RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106 | 11 | A hash that we do not have |
+| RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106 | 20 | DSA |
+| RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106 | 140 | A curve that we do not have |
+| RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106 | 2 | A chain of 1,000 or 1,000,000 key agreements |
+| RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106 | 7 | X448 |
+| RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106 | 5 | Ed25519 with a context or a hashed message |
+| RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106 | 11 | Ed448 |
 | XChaCha draft | 1 | HChaCha20, a step inside of the algorithm |
 | noble-secp256k1 | 11 | A public key that is not compressed |
 | noble-secp256k1 | 6 | The same input as another vector |

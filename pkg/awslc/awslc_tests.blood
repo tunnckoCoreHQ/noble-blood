@@ -24,7 +24,12 @@ test "AWS-LC runs all that it has, and leaves the rest to the pure-Blood code" {
             assert noble_blood.core.Crypto.runs(.PublicKey, algorithm)
             assert noble_blood.core.Crypto.runs(.Encapsulate, algorithm)
         }
-        for task in [noble_blood.core.Task.Hash, .Hmac, .PublicKey, .Sign, .Verify, .Encrypt, .Encapsulate, .Agree] {
+        for algorithm in [noble_blood.core.Algorithm.Argon2d, .Argon2i, .Argon2id, .Scrypt] {
+            assert noble_blood.core.Crypto.runs(.HashPassword, algorithm)
+            assert !noble_blood.core.Crypto.runs(.Hash, algorithm)
+        }
+        assert !noble_blood.core.Crypto.runs(.HashPassword, .Sha256)
+        for task in [noble_blood.core.Task.Hash, .Hmac, .PublicKey, .Sign, .Verify, .Encrypt, .Encapsulate, .Agree, .HashPassword] {
             assert !noble_blood.core.Crypto.runs(task, .Other)
         }
     }

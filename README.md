@@ -29,7 +29,7 @@ There are six packages:
 - `noble_blood.awslc` runs the algorithms of the other packages with AWS-LC.
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
 - `noble_blood.curves` has signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. It also has key agreement: X25519, and ECDH over P-256 and secp256k1.
-- `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
+- `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. It also has password hashes: Argon2id, scrypt, and PBKDF2.
 - `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: ML-DSA-44, ML-DSA-65, and ML-DSA-87, and SLH-DSA in its twelve parameter sets.
 
 These pages say how to use them:
@@ -41,6 +41,7 @@ These pages say how to use them:
 - [Curves](docs/guide/curves.md): what the signatures accept and refuse, and how two sides agree on a secret
 - [Post-quantum](docs/guide/post-quantum.md): how to send a secret to a public key, and how to sign
 - [Hashes](docs/guide/hashes.md): how to use the hashes, HMAC, and HKDF
+- [Passwords](docs/guide/passwords.md): how to hash and check passwords, and with which settings
 - [Speed](docs/guide/speed.md): the numbers for each algorithm, and where noble-blood is slower
 
 ## Test vectors
@@ -51,9 +52,9 @@ A test vector is an input with its published result. Our packages give the right
 | --- | --- | ---: |
 | [NIST CAVP](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) | SHA-2, SHA-3, AES-GCM, HMAC, ECDSA, ECDH | 4,135 |
 | [NIST ACVP](https://github.com/usnistgov/ACVP-Server) | SHA-2, SHA-3, AES-GCM, Ed25519, ECDSA, ML-KEM, ML-DSA, SLH-DSA, HMAC, HKDF, X25519 | 13,188 |
-| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, ECDH, X25519, ML-KEM, ML-DSA, HMAC, HKDF, ChaCha20-Poly1305, XChaCha20-Poly1305 | 9,550 |
+| [Wycheproof](https://github.com/C2SP/wycheproof) | AES-GCM, Ed25519, ECDSA, ECDH, X25519, ML-KEM, ML-DSA, HMAC, HKDF, PBKDF2, ChaCha20-Poly1305, XChaCha20-Poly1305 | 9,726 |
 | [Keccak team](https://keccak.team/archives.html) | Keccak-256 | 321 |
-| RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [6979](https://www.rfc-editor.org/rfc/rfc6979), [7748](https://www.rfc-editor.org/rfc/rfc7748), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439) | X25519, HMAC, HKDF, ECDSA, Ed25519, ChaCha20-Poly1305 | 46 |
+| RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [6979](https://www.rfc-editor.org/rfc/rfc6979), [7748](https://www.rfc-editor.org/rfc/rfc7748), [7914](https://www.rfc-editor.org/rfc/rfc7914), [8032](https://www.rfc-editor.org/rfc/rfc8032), [8439](https://www.rfc-editor.org/rfc/rfc8439), and [9106](https://www.rfc-editor.org/rfc/rfc9106) | X25519, HMAC, HKDF, ECDSA, PBKDF2, scrypt, Argon2, Ed25519, ChaCha20-Poly1305 | 55 |
 | [XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03) | XChaCha20-Poly1305 | 1 |
 | [BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki) | Schnorr | 19 |
 | [ed25519-speccheck](https://github.com/novifinancial/ed25519-speccheck) | Ed25519 | 12 |
@@ -68,7 +69,7 @@ They also give the same results as the noble libraries for random input:
 | Library | Algorithms | Random inputs |
 | --- | --- | ---: |
 | [noble-curves 2.5.2](https://github.com/paulmillr/noble-curves) | Schnorr, ECDSA, ECDH, X25519, Public key recovery, Ed25519 | 48,000 |
-| [noble-hashes 2.5.1](https://github.com/paulmillr/noble-hashes) | SHA-2, SHA-3, Keccak-256, HMAC, HKDF | 72,000 |
+| [noble-hashes 2.5.1](https://github.com/paulmillr/noble-hashes) | SHA-2, SHA-3, Keccak-256, HMAC, HKDF, PBKDF2, scrypt, Argon2 | 78,200 |
 | [noble-ciphers 2.5.0](https://github.com/paulmillr/noble-ciphers) | AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 | 24,000 |
 | [noble-post-quantum 0.8.1](https://github.com/paulmillr/noble-post-quantum) | SLH-DSA, ML-DSA, ML-KEM, X-Wing | 10,866 |
 
@@ -116,4 +117,4 @@ Without Nix, install Clang 16 or newer and the version of Blood that [workspace.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE), and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for AWS-LC, blood-nix, blood-pq, and the test vectors.
+Apache-2.0. See [LICENSE](LICENSE), and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for AWS-LC, Argon2, blood-nix, blood-pq, and the test vectors.

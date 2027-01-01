@@ -1,0 +1,80 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+// @lat: [[overview#The hashes#The password hashes]]
+namespace noble_blood.hashes
+
+/// The most iterations of one call when the caller gives no other limit.
+pub const PBKDF2_MAX_ITERATIONS: u32 = 10_000_000
+
+/// Hashes a password with PBKDF2 of RFC 8018, over HMAC with the hash `H`, to `len` bytes. It needs no memory, so graphics
+/// cards guess fast. Take it only when a rule or an old system asks for it, and [[argon2id]] for all else.
+///
+/// Each password needs a new random salt of 16 bytes. OWASP names at least 600,000 iterations for SHA-256, and 220,000 for SHA-512.
+///
+/// Fails with `SettingOutOfRange` for 0 iterations or more than `max_iterations`, and for a `len` outside of 1 to 65,536.
+pub fn pbkdf2<H: noble_blood.core.Hash + std.Storable>(password: [u8], salt: [u8], iterations: u32, len: u64, max_iterations: u32 = PBKDF2_MAX_ITERATIONS) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    check_setting(.Iterations, iterations.to_u64(), 1, max_iterations.to_u64())?
+    check_setting(.Output, len, 1, MAX_PASSWORD_HASH_LEN)?
+
+    let out: Vec<u8> = Vec.filled(len, 0u8)
+    let algorithm = noble_blood.core.Hash.algorithm<H>()
+    if noble_blood.core.Crypto.runs(.Hmac, algorithm) {
+        noble_blood.core.Crypto.write_pbkdf2(algorithm, password, salt, iterations, mut out.view_of_mut())
+    } else {
+        write_pure_pbkdf2<H>(password, salt, iterations, mut out.view_of_mut())
+        noble_blood.core.wipe_stack()
+    }
+    out
+}
+
+/// True only when `hash` is the whole PBKDF2 hash of this password. The time does not depend on the bytes of `hash`.
+///
+/// Fails as [[pbkdf2]] does, and for a `hash` of less than 16 bytes, which a wrong password could match by chance.
+pub fn verify_pbkdf2<H: noble_blood.core.Hash + std.Storable>(password: [u8], salt: [u8], iterations: u32, hash: [u8], max_iterations: u32 = PBKDF2_MAX_ITERATIONS) -> bool needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    check_stored_hash(hash)?
+    let expected = pbkdf2<H>(password, salt, iterations, hash.len(), max_iterations)?
+    is_password_hash(move expected, hash)
+}
+
+/// The native code has SHA-256 and SHA-512, and keeps the state of the key between two iterations. The trait of a hash has no
+/// copy of a state, so every other hash starts again with the key, and takes more than twice the time.
+@inline(never)
+priv fn write_pure_pbkdf2<H: noble_blood.core.Hash + std.Storable>(password: [u8], salt: [u8], iterations: u32, mut out: [u8]) {
+    match noble_blood.core.Hash.algorithm<H>() {
+        .Sha256 => {
+            let made = try std.crypto.pbkdf2_hmac_sha256_into(password, salt, iterations, mut out)
+            assert made.is_ok()
+            return
+        },
+        .Sha512 => {
+            let made = try std.crypto.pbkdf2_hmac_sha512_into(password, salt, iterations, mut out)
+            assert made.is_ok()
+            return
+        },
+        _ => {},
+    }
+
+    let digest_len = noble_blood.core.Hash.digest_len<H>()
+    let code: Vec<u8> = Vec.filled(digest_len, 0u8)
+    defer wipe(mut code)
+    let block: Vec<u8> = Vec.filled(digest_len, 0u8)
+    defer wipe(mut block)
+    let number = 0u32
+    let counter = [0u8; 4]
+    let at = 0u64
+    while at < out.len() {
+        number = number + 1
+        std.bytes.store_u32_be_slice(mut counter, 0, number)
+        write_pure_hmac<H>(password, [salt, counter], mut block.view_of_mut())
+        for i in 0..digest_len { code[i] = block[i] }
+        for _ in 1..iterations {
+            let previous = code.clone()
+            write_pure_hmac<H>(password, [previous.view_of()], mut code.view_of_mut())
+            wipe(mut previous)
+            for i in 0..digest_len { block[i] = block[i] ^ code[i] }
+        }
+
+        let end = std.num.min(at + digest_len, out.len())
+        for i in at..end { out[i] = block[i - at] }
+        at = end
+    }
+}

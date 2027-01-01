@@ -1,5 +1,5 @@
 /*
- * The calls of AWS-LC for `noble_blood.awslc`. EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+ * The calls of AWS-LC, and of the reference code of Argon2, for `noble_blood.awslc`. EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
  *
  * Every function gives NB_DONE, NB_REFUSED for an input that everybody can see is wrong, or NB_FAILED when AWS-LC
  * itself fails, such as without memory. It holds no state between two calls, draws no random bytes, and clears the
@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <argon2.h>
 #include <openssl/aead.h>
 #include <openssl/base.h>
 #include <openssl/bn.h>
@@ -133,6 +134,43 @@ int32_t noble_blood_hkdf_expand(uint32_t hash, const uint8_t *key, size_t key_le
     if (md == NULL) return NB_FAILED;
     int ok = HKDF_expand(out, out_len, md, bytes_or_empty(key, key_len), key_len, bytes_or_empty(info, info_len), info_len);
     return finish(ok == 1 ? NB_DONE : NB_FAILED);
+}
+
+int32_t noble_blood_pbkdf2(uint32_t hash, const uint8_t *password, size_t password_len, const uint8_t *salt, size_t salt_len, uint32_t iterations, uint8_t *out, size_t out_len) {
+    const EVP_MD *md = hash_of(hash);
+    if (md == NULL || iterations == 0) return NB_FAILED;
+    int ok = PKCS5_PBKDF2_HMAC((const char *)bytes_or_empty(password, password_len), password_len, bytes_or_empty(salt, salt_len), salt_len, iterations, md, out_len, out);
+    return finish(ok == 1 ? NB_DONE : NB_FAILED);
+}
+
+/* The numbers are the ones of `argon2_number` in awslc.blood. All lanes run in this thread, one after the other. */
+int32_t noble_blood_argon2(uint32_t kind, const uint8_t *password, size_t password_len, const uint8_t *salt, size_t salt_len, const uint8_t *secret, size_t secret_len, const uint8_t *extra, size_t extra_len, uint32_t memory_kib, uint32_t passes, uint32_t lanes, uint8_t *out, size_t out_len) {
+    static const argon2_type types[] = {Argon2_d, Argon2_i, Argon2_id};
+    if (kind < 1 || kind > 3) return NB_FAILED;
+    if (password_len > UINT32_MAX || salt_len > UINT32_MAX || secret_len > UINT32_MAX || extra_len > UINT32_MAX || out_len > UINT32_MAX) return NB_FAILED;
+
+    /* The pointers of the context are not const, but without a flag to wipe the input nothing writes to them. */
+    argon2_context context = {
+        .out = out, .outlen = (uint32_t)out_len,
+        .pwd = (uint8_t *)bytes_or_empty(password, password_len), .pwdlen = (uint32_t)password_len,
+        .salt = (uint8_t *)bytes_or_empty(salt, salt_len), .saltlen = (uint32_t)salt_len,
+        .secret = (uint8_t *)bytes_or_empty(secret, secret_len), .secretlen = (uint32_t)secret_len,
+        .ad = (uint8_t *)bytes_or_empty(extra, extra_len), .adlen = (uint32_t)extra_len,
+        .t_cost = passes, .m_cost = memory_kib, .lanes = lanes, .threads = 1,
+        .version = ARGON2_VERSION_13, .flags = ARGON2_DEFAULT_FLAGS,
+    };
+    int status = argon2_ctx(&context, types[kind - 1]);
+    if (status == ARGON2_OK) return NB_DONE;
+    return status == ARGON2_MEMORY_ALLOCATION_ERROR ? NB_REFUSED : NB_FAILED;
+}
+
+/* Of all that AWS-LC refuses here, only the missing memory is no bug of the caller. */
+int32_t noble_blood_scrypt(const uint8_t *password, size_t password_len, const uint8_t *salt, size_t salt_len, uint32_t cost_log2, uint32_t block_size, uint32_t lanes, uint8_t *out, size_t out_len) {
+    if (cost_log2 > 63) return NB_FAILED;
+    ERR_clear_error();
+    int ok = EVP_PBE_scrypt((const char *)bytes_or_empty(password, password_len), password_len, bytes_or_empty(salt, salt_len), salt_len, UINT64_C(1) << cost_log2, block_size, lanes, SIZE_MAX, out, out_len);
+    if (ok == 1) return finish(NB_DONE);
+    return finish(ERR_GET_REASON(ERR_peek_last_error()) == ERR_R_MALLOC_FAILURE ? NB_REFUSED : NB_FAILED);
 }
 
 /* The numbers are the ones of `cipher_number` in awslc.blood. */

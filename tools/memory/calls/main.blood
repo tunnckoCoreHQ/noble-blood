@@ -45,6 +45,41 @@ priv fn run_hash<H: noble_blood.core.Hash + std.Storable>(key_len: u64) needs { 
     Memory.stop("the end", "")
 }
 
+priv fn run_pbkdf2<H: noble_blood.core.Hash + std.Storable>(len: u64) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let password = secret("password", len)
+    let output = noble_blood.hashes.pbkdf2<H>(password.view_of(), "somesalt", 3, 2 * noble_blood.core.Hash.digest_len<H>() + 8)?
+    Memory.stop("pbkdf2", "password,output")
+    assert noble_blood.hashes.verify_pbkdf2<H>(password.view_of(), "somesalt", 3, output.view_of())?
+    Memory.stop("verify_pbkdf2", "password,output")
+    end_password(mut password, mut output)
+}
+
+priv fn run_argon2id(lanes: u32) needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let settings = noble_blood.core.Argon2Settings { memory_kib: 64, passes: 2, lanes }
+    let password = secret("password", 32)
+    let output = noble_blood.hashes.argon2id(password.view_of(), "somesalt", settings, 32)?
+    Memory.stop("argon2id", "password,output")
+    assert noble_blood.hashes.verify_argon2id(password.view_of(), "somesalt", settings, output.view_of())?
+    Memory.stop("verify_argon2id", "password,output")
+    end_password(mut password, mut output)
+}
+
+priv fn run_scrypt() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let settings = noble_blood.core.ScryptSettings { cost_log2: 4, block_size: 2, lanes: 2 }
+    let password = secret("password", 32)
+    let output = noble_blood.hashes.scrypt(password.view_of(), "somesalt", settings, 32)?
+    Memory.stop("scrypt", "password,output")
+    assert noble_blood.hashes.verify_scrypt(password.view_of(), "somesalt", settings, output.view_of())?
+    Memory.stop("verify_scrypt", "password,output")
+    end_password(mut password, mut output)
+}
+
+priv fn end_password(mut password: Vec<u8>, mut output: Vec<u8>) needs { Memory } {
+    Memory.wipe(mut password.view_of_mut())
+    Memory.wipe(mut output.view_of_mut())
+    Memory.stop("the end", "")
+}
+
 priv fn run_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>() needs { Memory, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     refuse_short_key<C>()
     call_cipher<C>()?
@@ -287,6 +322,13 @@ priv fn run(name: str) -> bool needs { Memory, noble_blood.core.Crypto } fails {
         "SHA3-512" => { run_hash<noble_blood.hashes.Sha3_512>(32)? },
         "Keccak-256" => { run_hash<noble_blood.hashes.Keccak256>(32)? },
         "Keccak-256, long key" => { run_hash<noble_blood.hashes.Keccak256>(200)? },
+        "PBKDF2 over SHA-256" => { run_pbkdf2<noble_blood.hashes.Sha256>(32)? },
+        "PBKDF2 over SHA-256, long password" => { run_pbkdf2<noble_blood.hashes.Sha256>(200)? },
+        "PBKDF2 over SHA-512" => { run_pbkdf2<noble_blood.hashes.Sha512>(32)? },
+        "PBKDF2 over SHA3-256" => { run_pbkdf2<noble_blood.hashes.Sha3_256>(32)? },
+        "Argon2id" => { run_argon2id(1)? },
+        "Argon2id, two lanes" => { run_argon2id(2)? },
+        "scrypt" => { run_scrypt()? },
         "AES-128-GCM" => { run_cipher<noble_blood.ciphers.Aes128Gcm>()? },
         "AES-256-GCM" => { run_cipher<noble_blood.ciphers.Aes256Gcm>()? },
         "ChaCha20-Poly1305" => { run_cipher<noble_blood.ciphers.ChaCha20Poly1305>()? },

@@ -616,6 +616,21 @@
       "failed": 0,
       "leftOut": {}
     },
+    "PBKDF2-SHA-256": {
+      "passed": 60,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA-384": {
+      "passed": 58,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA-512": {
+      "passed": 58,
+      "failed": 0,
+      "leftOut": {}
+    },
     "ChaCha20-Poly1305": {
       "passed": 325,
       "failed": 0,
@@ -638,7 +653,7 @@
       }
     }
   },
-  "RFC 4231, 5869, 6979, 7748, 8032, and 8439": {
+  "RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106": {
     "HMAC": {
       "passed": 0,
       "failed": 0,
@@ -725,6 +740,31 @@
     },
     "ECDSA-P-256": {
       "passed": 10,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA-256": {
+      "passed": 2,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "scrypt": {
+      "passed": 4,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Argon2d": {
+      "passed": 1,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Argon2i": {
+      "passed": 1,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Argon2id": {
+      "passed": 1,
       "failed": 0,
       "leftOut": {}
     },
@@ -1075,6 +1115,66 @@
     },
     "HKDF-Keccak-256": {
       "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA-256": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA-384": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA-512": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA3-224": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA3-256": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA3-384": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-SHA3-512": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "PBKDF2-Keccak-256": {
+      "passed": 500,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "scrypt": {
+      "passed": 1000,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Argon2d": {
+      "passed": 400,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Argon2i": {
+      "passed": 400,
+      "failed": 0,
+      "leftOut": {}
+    },
+    "Argon2id": {
+      "passed": 400,
       "failed": 0,
       "leftOut": {}
     }

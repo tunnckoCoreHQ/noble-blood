@@ -121,7 +121,7 @@ So a moving tag is only for trying something out. A project that you keep needs 
 | `noble_blood.awslc` | [AWS-LC](implementations.md) for the algorithms of the other packages |
 | `noble_blood.ciphers` | [Ciphers](ciphers.md) that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 |
 | `noble_blood.curves` | Signatures over elliptic curves: [Ed25519](curves.md#ed25519), [ECDSA over P-256](curves.md#ecdsa-over-p-256), [ECDSA over secp256k1](curves.md#ecdsa-over-secp256k1) with [public key recovery](curves.md#recover-the-public-key), and [Schnorr over secp256k1](curves.md#schnorr-over-secp256k1). [Key agreement](curves.md#key-agreement): X25519, and ECDH over P-256 and secp256k1 |
-| `noble_blood.hashes` | [Hashes](hashes.md): SHA-2, SHA-3, and Keccak-256, and HMAC and HKDF over any of them |
+| `noble_blood.hashes` | [Hashes](hashes.md): SHA-2, SHA-3, and Keccak-256, and HMAC and HKDF over any of them. [Passwords](passwords.md): Argon2id, scrypt, and PBKDF2 |
 | `noble_blood.pq` | [Post-quantum](post-quantum.md) key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: ML-DSA-44, ML-DSA-65, and ML-DSA-87, and [SLH-DSA](post-quantum.md#signatures) in its twelve parameter sets |
 
 A call that refuses its input fails with `noble_blood.core.Error`:

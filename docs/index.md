@@ -16,7 +16,7 @@ noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, sig
 - `noble_blood.awslc` runs the algorithms of the other packages with AWS-LC.
 - `noble_blood.ciphers` has ciphers that encrypt and authenticate: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305.
 - `noble_blood.curves` has signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. It also has key agreement: X25519, and ECDH over P-256 and secp256k1.
-- `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash.
+- `noble_blood.hashes` has SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. It also has password hashes: Argon2id, scrypt, and PBKDF2.
 - `noble_blood.pq` has post-quantum key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing, and post-quantum signatures: ML-DSA-44, ML-DSA-65, and ML-DSA-87, and SLH-DSA in its twelve parameter sets.
 
 ## The pages
@@ -28,6 +28,7 @@ noble-blood is a crypto library for [Blood](https://blood-lang.org): hashes, sig
 - [Curves](guide/curves.md): Ed25519, ECDSA over P-256 and secp256k1, Schnorr, which signatures they refuse, and key agreement with X25519 and ECDH
 - [Post-quantum](guide/post-quantum.md): X-Wing and ML-KEM, how to agree on a secret, what a forged ciphertext gives, and signatures with ML-DSA and SLH-DSA
 - [Hashes](guide/hashes.md): the hashes, HMAC with its check, and HKDF
+- [Passwords](guide/passwords.md): Argon2id, scrypt, and PBKDF2, with good settings and limits
 - [Test vectors](guide/vectors.md): the published vectors that noble-blood passes, and how to run them
 - [Speed](guide/speed.md): how fast each algorithm is with AWS-LC and in pure Blood, and how to measure it
 - [Glossary](reference/glossary.md): the terms, one meaning each

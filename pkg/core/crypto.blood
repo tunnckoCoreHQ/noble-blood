@@ -12,13 +12,14 @@ pub enum Algorithm {
     X25519, P256Ecdh, Secp256k1Ecdh,
     MlKem512, MlKem768, MlKem1024, XWing,
     MlDsa44, MlDsa65, MlDsa87,
+    Argon2d, Argon2i, Argon2id, Scrypt,
 }
 
 /// What an implementation is asked to do with an algorithm.
 @derive(Copy, Eq, Show)
 pub enum Task {
     Hash,
-    /// HMAC and HKDF over a hash.
+    /// HMAC, HKDF, and PBKDF2 over a hash.
     Hmac,
     PublicKey, Sign, Verify,
     /// Encrypt and decrypt.
@@ -26,6 +27,8 @@ pub enum Task {
     /// Encapsulate and decapsulate.
     Encapsulate,
     Agree,
+    /// Hash a password with an algorithm that needs much memory.
+    HashPassword,
 }
 
 /// The implementation that runs the algorithms. A program picks it one time in `main`: `noble_blood.awslc.AwsLc`, or
@@ -48,6 +51,11 @@ pub shareable service Crypto {
     fn write_hmac(algorithm: Algorithm, key: [u8], data: [u8], mut out: [u8]);
     /// The second step of HKDF.
     fn write_hkdf(algorithm: Algorithm, key: [u8], info: [u8], mut out: [u8]);
+    fn write_pbkdf2(algorithm: Algorithm, password: [u8], salt: [u8], iterations: u32, mut out: [u8]);
+
+    /// Fails only with `NotEnoughMemory`, as [[Crypto.write_scrypt]].
+    fn write_argon2(algorithm: Algorithm, password: [u8], salt: [u8], secret: [u8], extra_data: [u8], settings: Argon2Settings, mut out: [u8]) fails { Error };
+    fn write_scrypt(password: [u8], salt: [u8], settings: ScryptSettings, mut out: [u8]) fails { Error };
 
     /// The public key of a signature algorithm, a key agreement, or a key encapsulation.
     fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]);
@@ -78,6 +86,9 @@ pub layer PureBlood: Crypto {
     fn finish_hash(algorithm: Algorithm, move state: Vec<u8>, mut out: [u8]) { not_here() }
     fn write_hmac(algorithm: Algorithm, key: [u8], data: [u8], mut out: [u8]) { not_here() }
     fn write_hkdf(algorithm: Algorithm, key: [u8], info: [u8], mut out: [u8]) { not_here() }
+    fn write_pbkdf2(algorithm: Algorithm, password: [u8], salt: [u8], iterations: u32, mut out: [u8]) { not_here() }
+    fn write_argon2(algorithm: Algorithm, password: [u8], salt: [u8], secret: [u8], extra_data: [u8], settings: Argon2Settings, mut out: [u8]) { not_here() }
+    fn write_scrypt(password: [u8], salt: [u8], settings: ScryptSettings, mut out: [u8]) { not_here() }
     fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]) { not_here() }
     fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) { not_here() }
     fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool {

@@ -49,8 +49,10 @@ This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBloo
 | --- | --- | --- |
 | SHA-256, SHA-384, SHA-512 | All | |
 | SHA3-224, SHA3-256, SHA3-384, SHA3-512 | All | |
-| Keccak-256 | The hash | HMAC and HKDF over it, which AWS-LC does not have |
-| HMAC and HKDF over SHA-2 and SHA-3 | All | |
+| Keccak-256 | The hash | HMAC, HKDF, and PBKDF2 over it, which AWS-LC does not have |
+| HMAC, HKDF, and PBKDF2 over SHA-2 and SHA-3 | All | |
+| scrypt | All | |
+| Argon2id, Argon2i, Argon2d | All, in the reference C code of Argon2 | |
 | AES-128-GCM, AES-256-GCM | All | |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | All | |
 | Ed25519 | Public key, `sign`, `verify` | A second `verify`, for the keys that AWS-LC takes and we refuse |
@@ -64,6 +66,10 @@ This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBloo
 | SLH-DSA, with the hashes in it | | All |
 
 These parts are pure Blood with both: the check of a new [secret key](interfaces.md#secret-keys), the wipes, and the functions that change the [form of a public key](curves.md#the-forms-of-a-public-key). So are the functions `pure_hash` and `pure_hmac`, as their names say.
+
+### Argon2 is not from AWS-LC
+
+AWS-LC has no Argon2. The archive that Blood builds also has the [reference C code](https://github.com/P-H-C/phc-winner-argon2) of the authors of Argon2, and `noble_blood.awslc` runs that one. It is a separate library with its own license.
 
 ### Why ECDSA and ML-DSA sign in pure Blood
 
