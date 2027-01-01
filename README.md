@@ -18,7 +18,8 @@ Underneath runs [AWS-LC](docs/guide/implementations.md), the crypto library of A
 ```rust
 pub fn main() {
     provide { noble_blood.awslc.AwsLc } {
-        // Everything in here runs with AWS-LC. The other line is `provide { noble_blood.core.PureBlood }`.
+        // Everything in here runs with AWS-LC. The other line is
+        // `provide { noble_blood.core.PureBlood }`.
     }
 }
 ```
@@ -112,8 +113,10 @@ nix develop -c bash bench/run.sh
 nix develop
 blood check
 blood lint
-blood test                # with pure Blood
-bash tools/test-awslc.sh  # with AWS-LC
+
+# The tests with pure Blood, and then with AWS-LC
+blood test
+bash tools/test-awslc.sh
 ```
 
 Without Nix, install Clang 16 or newer and the version of Blood that [workspace.blood](workspace.blood) names. CI tests on Linux only.

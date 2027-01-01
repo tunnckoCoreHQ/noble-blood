@@ -22,16 +22,36 @@ The functions `argon2i` and `argon2d` are there too, for data that uses them. Ne
 ## Hash and check
 
 ```rust
-pub struct StoredPassword { salt: Vec<u8>, hash: Vec<u8> }
+pub struct StoredPassword {
+    salt: Vec<u8>,
+    hash: Vec<u8>,
+}
 
-pub fn store(password: str) -> StoredPassword needs { noble_blood.core.Crypto, std.sys.Random } fails { noble_blood.core.Error, std.os.Errno } {
+pub fn store(password: str) -> StoredPassword
+    needs { noble_blood.core.Crypto, std.sys.Random }
+    fails { noble_blood.core.Error, std.os.Errno }
+{
     let salt = std.sys.Random.bytes(16)?
-    let hash = noble_blood.hashes.argon2id(password, salt.view_of(), noble_blood.core.Argon2Settings {}, 32)?
+    let hash = noble_blood.hashes.argon2id(
+        password,
+        salt.view_of(),
+        noble_blood.core.Argon2Settings {},
+        32,
+    )?
+
     StoredPassword { salt, hash }
 }
 
-pub fn is_right(password: str, stored: StoredPassword) -> bool needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
-    noble_blood.hashes.verify_argon2id(password, stored.salt.view_of(), noble_blood.core.Argon2Settings {}, stored.hash.view_of())?
+pub fn is_right(password: str, stored: StoredPassword) -> bool
+    needs { noble_blood.core.Crypto }
+    fails { noble_blood.core.Error }
+{
+    noble_blood.hashes.verify_argon2id(
+        password,
+        stored.salt.view_of(),
+        noble_blood.core.Argon2Settings {},
+        stored.hash.view_of(),
+    )?
 }
 ```
 
@@ -71,8 +91,19 @@ The settings of a stored hash come from your database. One wrong row could ask f
 A call with more fails with `SettingOutOfRange` before it takes any memory. The error names the setting, the least, the most, and what it got. The last argument changes the limits, in both directions:
 
 ```rust
-let most = noble_blood.core.Argon2Settings { memory_kib: 65_536, passes: 4, lanes: 4 }
-noble_blood.hashes.verify_argon2id(password, salt, settings, hash, most)?
+let most = noble_blood.core.Argon2Settings {
+    memory_kib: 65_536,
+    passes: 4,
+    lanes: 4,
+}
+
+noble_blood.hashes.verify_argon2id(
+    password,
+    salt,
+    settings,
+    hash,
+    most,
+)?
 ```
 
 A call at the limits takes seconds. On a server, set them to what your own hashes use.

@@ -1,5 +1,6 @@
 import { defineConfig } from "blume";
 import { cloudflare } from "blume/deploy";
+import { codeWrap } from "./code-wrap.ts";
 import { speedTables } from "./speed-tables.ts";
 import { codeThemes, colors, ogPalette } from "./theme.ts";
 
@@ -35,7 +36,20 @@ export default defineConfig({
   markdown: {
     code: { theme: codeThemes },
   },
-  integrations: [speedTables],
+  integrations: [
+    speedTables,
+    {
+      name: codeWrap.name,
+      hooks: {
+        // Blume has no setting for a transformer of Shiki. Astro keeps rendered pages until its config changes as JSON,
+        // which has no functions, so their text goes in too.
+        "astro:config:setup": ({ updateConfig }) => {
+          const source = `${codeWrap.span}${codeWrap.line}`;
+          updateConfig({ markdown: { shikiConfig: { transformers: [{ ...codeWrap, source }] } } });
+        },
+      },
+    },
+  ],
   navigation: {
     actions: [{ href: "/", label: "Docs" }],
   },

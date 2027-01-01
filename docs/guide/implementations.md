@@ -20,13 +20,16 @@ Both take the same input, give the same bytes, and refuse the same. Every [test 
 The line `provide` in `main` is for everything that runs inside of it and picks nothing itself:
 
 ```rust
-pub fn code_for(key: [u8], message: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } {
+pub fn code_for(key: [u8], message: [u8]) -> Vec<u8>
+    needs { noble_blood.core.Crypto }
+{
     noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(key, message)
 }
 
 pub fn main() needs { std.sys.Stdio } {
     provide { noble_blood.awslc.AwsLc } {
-        std.sys.Stdio.eprintln(std.text.to_hex(code_for("key", "message")))
+        let code = code_for("key", "message")
+        std.sys.Stdio.eprintln(std.text.to_hex(code))
     }
 }
 ```
@@ -80,7 +83,9 @@ RSA has no pure-Blood code. Code that keeps an RSA key secret is long and easy t
 The function `supports` says whether the picked implementation has an algorithm. Ask it at the start of your program, so that nobody finds out later:
 
 ```rust
-pub fn can_read_rs256() -> bool needs { noble_blood.core.Crypto } {
+pub fn can_read_rs256() -> bool
+    needs { noble_blood.core.Crypto }
+{
     noble_blood.core.supports(.RsaPkcs1Sha256)
 }
 ```

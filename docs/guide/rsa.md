@@ -17,8 +17,17 @@ The package `noble_blood.rsa` signs and verifies with RSA, as [RFC 8017](https:/
 A public key comes from its two numbers `n` and `e`, big-endian. In a JWK, they are in base64url:
 
 ```rust
-pub fn is_from_issuer(n: [u8], e: [u8], signed: [u8], signature: [u8]) -> bool needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+pub fn is_from_issuer(
+    n: [u8],
+    e: [u8],
+    signed: [u8],
+    signature: [u8],
+) -> bool
+    needs { noble_blood.core.Crypto }
+    fails { noble_blood.core.Error }
+{
     let key = noble_blood.rsa.PublicKey.from_numbers(n, e)?
+
     key.verify(.Pkcs1, .Sha256, signed, signature)?
 }
 ```
@@ -39,9 +48,13 @@ This is `RS256` of JWT, where `signed` is the header, a dot, and the payload. Th
 A secret key comes from PKCS#8, or from the eight numbers of a JWK:
 
 ```rust
-pub fn sign_token(mut pkcs8: [u8], signed: [u8]) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+pub fn sign_token(mut pkcs8: [u8], signed: [u8]) -> Vec<u8>
+    needs { noble_blood.core.Crypto }
+    fails { noble_blood.core.Error }
+{
     let key = noble_blood.rsa.SecretKey.from_pkcs8_mut(mut pkcs8)?
     defer key.wipe()
+
     key.sign(.Pss, .Sha256, signed)?
 }
 ```

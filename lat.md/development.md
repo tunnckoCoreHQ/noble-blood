@@ -11,6 +11,7 @@ The pages of `lat.md/` follow the lat.md format, and `pnpm lat` in `site` runs `
 - A link to a page, a file, or a symbol is a wiki link, such as `[[overview#The parts]]`.
 - A comment `// @lat: [[section]]` in the code links to the section that explains that code.
 - A page of `docs/` starts with frontmatter that has a `description`, and then the title as a `#` heading. A `title` in the frontmatter too would show it two times. It names only what a user types or sees.
+- A code block in `docs/` or the README has at most 80 characters in a line, which `bash tools/code-width.sh` checks. Blood has no formatter, so break a long signature as the source of Blood does: one parameter on each line, then `needs`, `fails`, and `{` on lines of their own.
 
 ## The version of Blood
 

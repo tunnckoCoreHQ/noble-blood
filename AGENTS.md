@@ -22,6 +22,7 @@ blood lint
 blood test                # with pure Blood
 bash tools/test-awslc.sh  # the same tests with AWS-LC
 bash tools/awslc-archives.sh
+bash tools/code-width.sh  # the code blocks of the README and docs
 bash tools/ctgrind.sh  # a change to code that handles a secret
 bash tools/memory.sh   # a change to code that handles a secret
 bash tools/vectors.sh  # a change to an algorithm, or to its test vectors
