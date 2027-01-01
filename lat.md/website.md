@@ -17,7 +17,8 @@ The brand is a knight's helmet in red light on black. The name in the logo and o
 - **The fonts** are Marcellus for headings, Geist for text, and Geist Mono for code. Marcellus has only one weight, so no heading is bold.
 - **The landing page is black** in the light theme too, with its header and footer. The docs follow the theme of the reader.
 - **The buttons and the marked line of code are stamps of ink,** like the highlights of [blood-lang.org](https://blood-lang.org): flat red, bold black text, and rough edges. An SVG filter roughens only the layer behind the text. Each stamp has its own seed, so no two have the same edge.
-- **The first screen of a phone says what this is.** The name, the two sentences, the warning, and the button fit there without a scroll, above the start of the install command. The browser can leave only 390 by 606 pixels for the page, so the heights are in `svh`.
+- **On a phone, the pictures are behind the text.** Each picture fades to black where the text of its section starts, and a section fits in about one screen. The top fills the first screen. The browser can leave only 390 by 606 pixels for the page, so the heights are in `svh`.
+- **The top has only the name, two lines, and the button,** on a phone and on a desktop. The note "Early and not audited. Not for production." is in the footer of every page, beside the one about the noble libraries.
 - **Nothing is see-through or blurred.** `site/theme.css` turns off the glass that Blume has in its header and its search.
 
 ### The pictures

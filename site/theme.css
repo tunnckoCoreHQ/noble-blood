@@ -107,3 +107,11 @@ h4,
 .prose pre[data-language="rust" i]::after {
   content: none;
 }
+
+/* The notes in the footer are longer than one line on a tablet. Without this, the line pushes the icon out of the page. */
+@media (min-width: 48rem) {
+  [data-blume-footer] > div {
+    grid-template-columns: minmax(2.25rem, 1fr) minmax(0, auto) minmax(2.25rem, 1fr);
+    text-align: center;
+  }
+}

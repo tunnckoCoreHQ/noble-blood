@@ -2,7 +2,7 @@ import { defineConfig } from "blume";
 import { cloudflare } from "blume/deploy";
 import { codeThemes, colors, ogPalette } from "./theme.ts";
 
-const description = "A crypto library for Blood: hashes, signatures, encryption, key derivation, and post-quantum key exchange.";
+const description = "Cryptography for the Blood language: hashes, ciphers, signatures, and post-quantum. No secret left in memory, enforced at compile time.";
 const warning =
   "Do not use it in production: Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC. Inspired by the noble libraries, not affiliated with Paul Miller.";
 
@@ -38,7 +38,7 @@ export default defineConfig({
     actions: [{ href: "/", label: "Docs" }],
   },
   footer: {
-    copyright: "Inspired by the noble libraries, not affiliated with Paul Miller. Released under the Apache-2.0 License.",
+    copyright: "Early and not audited. Not for production. Inspired by the noble libraries, not affiliated with Paul Miller. Released under the Apache-2.0 License.",
   },
   agents: {
     llmsTxt: {
