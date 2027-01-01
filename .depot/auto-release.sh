@@ -64,7 +64,7 @@ plan() {
 open() {
   local escaped=${OLD//./\\.} files
   sed -i -E "s/^( *version: )\"$escaped\"/\1\"$VERSION\"/" pkg/*/package.blood
-  sed -i -E "s/(tag: \"|--tag )v$escaped\b/\1v$VERSION/g" README.md docs/guide/*.md
+  sed -i -E "s/(tag: \"|--tag |noble-blood@)v$escaped\b/\1v$VERSION/g" README.md docs/guide/*.md
   mapfile -t files < <(git diff --name-only)
 
   cat > "$body" << BODY

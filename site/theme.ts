@@ -1,16 +1,16 @@
 /** Every color of the site that Blume has a setting for. `theme.css` derives the rest from them. */
 export const colors = {
-  accent: { light: "#a50f1f", dark: "#f04848" },
-  action: "#9b1022",
-  background: { light: "#fffbfa", dark: "#140708" },
+  accent: { light: "#b3131b", dark: "#ff4b45" },
+  action: "#ff3a35",
+  background: { light: "#fcf8f6", dark: "#060304" },
 };
 
 export const ogPalette = {
-  accent: "#ffffff",
-  background: colors.action,
-  foreground: "#ffffff",
-  muted: "#ffd5d1",
-  border: "#c04452",
+  accent: colors.action,
+  background: colors.background.dark,
+  foreground: "#efe4e0",
+  muted: "#cdb5b0",
+  border: "#4a1b1d",
 };
 
 interface CodeColors {
@@ -43,18 +43,18 @@ function codeTheme(type: "light" | "dark", code: CodeColors) {
 
 export const codeThemes = {
   light: codeTheme("light", {
-    text: "#2b1517",
+    text: "#1d0c0e",
     comment: "#7a6163",
-    keyword: "#a50f1f",
+    keyword: "#b3131b",
     name: "#5c1a33",
     type: "#8a3d00",
     string: "#6b5200",
     number: "#6b5200",
   }),
   dark: codeTheme("dark", {
-    text: "#f3e4e2",
-    comment: "#a68f8f",
-    keyword: "#ff6b66",
+    text: "#efe4e0",
+    comment: "#a88f8b",
+    keyword: "#ff4b45",
     name: "#ffc2ba",
     type: "#f0a070",
     string: "#e2c26a",

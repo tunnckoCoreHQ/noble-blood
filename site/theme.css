@@ -1,7 +1,7 @@
 /* The colors are in `theme.ts`. This file mixes the tokens that Blume has no setting for from them, and replaces every blue of Blume. */
 :root,
 :root[data-theme="dark"] {
-  --blume-foreground: #2b1517;
+  --blume-foreground: #1d0c0e;
   --blume-muted: color-mix(in oklab, var(--blume-foreground) 5%, var(--blume-background));
   --blume-muted-foreground: color-mix(in oklab, var(--blume-foreground) 74%, var(--blume-background));
   --blume-border: color-mix(in oklab, var(--blume-foreground) 16%, var(--blume-background));
@@ -15,7 +15,7 @@
 }
 
 :root[data-theme="dark"] {
-  --blume-foreground: #f6e9e7;
+  --blume-foreground: #efe4e0;
 }
 
 /* An error is orange, so it does not look like a link. The info colors are neutral. */
@@ -39,20 +39,14 @@
   --color-violet-700: oklch(0.45 0.15 350);
 }
 
-/* Blume tightens every heading by 0.05em, which is for a sans serif. */
+/* Blume tightens every heading by 0.05em, which is for a sans serif. Marcellus has one weight. */
 h1,
 h2,
 h3,
-h4 {
+h4,
+.prose :where(h1, h2, h3, h4) {
+  font-weight: 400;
   letter-spacing: -0.02em;
-}
-
-.prose :where(h1) {
-  font-weight: 900;
-}
-
-.prose :where(h2, h3, h4) {
-  font-weight: 600;
 }
 
 .prose :where(p, li, td) :where(a) {
@@ -61,21 +55,25 @@ h4 {
 
 ::selection {
   background: var(--blume-action);
-  color: #fff;
+  color: #0b0304;
+}
+
+/* Blume makes the header and the search a pane of blurred glass. */
+[data-blume-header],
+[data-blume-header] dialog {
+  background: var(--blume-background);
+  backdrop-filter: none;
 }
 
 [data-blume-header] a[href="/"] {
   font-family: var(--font-display);
-  font-weight: 900;
+  font-size: 1.25rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
 }
 
 [data-blume-header] a[href="/"] svg {
-  color: var(--blume-accent);
-}
-
-/* On the red start of the landing page, the logo and the focus ring are white. */
-[data-blume-header-transparent]:not([data-blume-header-scrolled]) {
-  --blume-accent: #fff;
+  color: var(--blume-action);
 }
 
 /* Blume stretches the layout to the full screen width, so the sidebar and the table of contents sit at the screen edges. Cap the layout width and center it. The header and footer contents line up with it. */

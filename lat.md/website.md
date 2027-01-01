@@ -4,15 +4,38 @@ The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume b
 
 The project is the folder `site`, with its own `package.json` and lockfile.
 
-- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: how to install it, one example with the line that picks AWS-LC, and what is in it. How the library is built stays in the docs and here. The page reads the version of its `Dep` from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
+- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, and two numbers of [[docs/guide/speed.md]]. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
-- The logo is `site/public/logo.svg`, a crown in vertical bars, which is how an engraving shows the color red. The favicon `site/public/icon.svg` is the same crown without the bars, because they vanish at that size.
 - A code block in Blood is written as `rust`, because no highlighter knows Blood. The file `site/theme.css` shows the label "Blood" on it.
 - Blume also writes a Markdown copy of each page and an `llms.txt` for agents. The text of `agents.llmsTxt.details` in [[site/blume.config.ts]] is the warning, which follows the description.
 
+## Brand
+
+The brand is a knight's helmet in red light on black. The name in the logo and on the landing page is "Noble Blood". The packages, the repo, and the text of the docs keep "noble-blood".
+
+- **The logo** is `site/public/logo.svg`, a mask. The favicon `site/public/icon.svg` is the same mask in black on red.
+- **The fonts** are Marcellus for headings, Geist for text, and Geist Mono for code. Marcellus has only one weight, so no heading is bold.
+- **The landing page is black** in the light theme too, with its header and footer. The docs follow the theme of the reader.
+- **Nothing is see-through or blurred.** `site/theme.css` turns off the glass that Blume has in its header and its search.
+
+### The pictures
+
+The red pictures in `site/public/brand` are finished files, and nothing colors them in the browser. Each has two widths. The CSS of the landing page fades their edges into the black, because the fade depends on the width of the window.
+
+The photos are from the Cleveland Museum of Art, under CC0. Their brightness picks a color between black, red, and a light skin tone.
+
+| File | Photo |
+| --- | --- |
+| `helmet` | [Savoyard Helmet (Todenkopf)](https://clevelandart.org/art/2013.50) |
+| `gauntlet` | [Gothic Mitten Gauntlet for the Right Hand](https://clevelandart.org/art/1916.2081) |
+| `visor` | [Close Helmet in Maximilian Style](https://clevelandart.org/art/1916.1855) |
+| `steel` | [Close Helmet for the Field](https://clevelandart.org/art/1916.1946.a) |
+
+The file `site/public/social.jpg` is the image for social media of the landing page. Blume draws the ones of the docs, in the same colors and fonts.
+
 ## Colors
 
-The site is blood red, and it has no blue and no cyan. [[site/theme.ts]] holds every color that Blume has a setting for, also those of the code and of the images for social media.
+The site is red on black, or on a warm white in light docs, and it has no blue and no cyan. [[site/theme.ts]] holds every color that Blume has a setting for, also those of the code and of the images for social media.
 
 The file `site/theme.css` mixes the other ones from them, and replaces the blues that Blume has by default.
 
