@@ -16,6 +16,7 @@ The brand is a knight's helmet in red light on black. The name in the logo and o
 - **The logo** is `site/public/logo.svg`, a mask. The favicon `site/public/icon.svg` is the same mask in black on red.
 - **The fonts** are Marcellus for headings, Geist for text, and Geist Mono for code. Marcellus has only one weight, so no heading is bold.
 - **The landing page is black** in the light theme too, with its header and footer. The docs follow the theme of the reader.
+- **The buttons and the marked line of code are stamps of ink,** like the highlights of [blood-lang.org](https://blood-lang.org): flat red, bold black text, and rough edges. An SVG filter roughens only the layer behind the text. Each stamp has its own seed, so no two have the same edge.
 - **Nothing is see-through or blurred.** `site/theme.css` turns off the glass that Blume has in its header and its search.
 
 ### The pictures
@@ -35,11 +36,13 @@ The file `site/public/social.jpg` is the image for social media of the landing p
 
 ## Colors
 
+The red is `#dc1f3a`, the one of blood-lang.org. On black it is too dark for small text, which is `#f4475f` there.
+
 The site is red on black, or on a warm white in light docs, and it has no blue and no cyan. [[site/theme.ts]] holds every color that Blume has a setting for, also those of the code and of the images for social media.
 
 The file `site/theme.css` mixes the other ones from them, and replaces the blues that Blume has by default.
 
-An error is orange, because red is the color of a link. A new color needs a contrast of 4.5 to 1 against its background, in light and in dark.
+An error is orange, because red is the color of a link. A new color needs a contrast of 4.5 to 1 against its background, in light and in dark. The stamps are the exception: their black on red has 4.1 to 1, as on blood-lang.org.
 
 ## Build
 

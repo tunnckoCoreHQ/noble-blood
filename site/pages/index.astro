@@ -41,9 +41,12 @@ const api = [
 ];
 
 const numbers = [
-  { value: "4.7 GB/s", text: "AES-256-GCM on one laptop core" },
-  { value: "68,000", text: "Ed25519 signatures a second" },
+  { value: "4.7 GB/s", text: "AES-256-GCM on one core" },
+  { value: "68,000", text: "Ed25519 signatures a second on one core" },
 ];
+
+// A stamp is a flat red shape behind sharp text, and the filter roughens its edges like ink. Each seed gives another edge.
+const inks = [7, 19, 31];
 ---
 
 <PageLayout
@@ -63,6 +66,14 @@ const numbers = [
   page={{ title, description: config.description }}
 >
   <div class="landing">
+    <svg class="inks" width="0" height="0" aria-hidden="true">
+      {inks.map((seed, index) => (
+        <filter id={`ink-${index + 1}`} x="-12%" y="-25%" width="124%" height="150%" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.055 0.085" numOctaves="2" seed={seed} result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      ))}
+    </svg>
     <section class="hero">
       <img
         class="helmet"
@@ -79,7 +90,7 @@ const numbers = [
         <p class="lead">Cryptography for the Blood language. Forget to wipe a key, and the compiler refuses your code.</p>
         <p class="warning">Early and not audited. Not for production.</p>
       </div>
-      <a class="button start" href="/docs/guide/install">Get started</a>
+      <a class="stamp button start" href="/docs/guide/install">Get started</a>
     </section>
 
     <section class="install">
@@ -102,7 +113,7 @@ const numbers = [
             <code>blood pkg add <span>{source}</span> <span class="options">{options.map((option) => <><span>{option}</span>{" "}</>)}</span></code>
           </div>
         ))}
-        <button type="button" class="button copy"><span aria-live="polite">Copy</span></button>
+        <button type="button" class="stamp button copy"><span aria-live="polite">Copy</span></button>
       </div>
     </section>
 
@@ -121,7 +132,7 @@ const numbers = [
         <p>A secret key must be wiped before it goes out of scope. Leave out the marked line, and the program does not build.</p>
         <pre tabindex="0"><code><i>let</i>{` key = noble_blood.core.SecretKey
     .from_mut<noble_blood.curves.Ed25519>(`}<i>mut</i>{` secret)?
-`}<mark>defer key.wipe()</mark>{`
+`}<mark class="stamp">defer key.wipe()</mark>{`
 noble_blood.core.sign(key, message)?`}</code></pre>
       </div>
     </section>
@@ -239,6 +250,8 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     --blume-foreground: #efe4e0;
     --blume-muted-foreground: #cdb5b0;
     --blume-border: #4a1b1d;
+    /* The red of the brand is too dark for small text on black. */
+    --red-text: #f4475f;
     --gutter: max(clamp(1.25rem, 4vw, 4rem), (100vw - 1600px) / 2 + 4rem);
     color-scheme: dark;
   }
@@ -274,7 +287,7 @@ noble_blood.core.sign(key, message)?`}</code></pre>
   }
 
   body:has(.landing) [data-blume-header] > div:last-child > a:hover {
-    color: #ff4b45;
+    color: var(--red-text);
   }
 
   body:has(.landing) [data-blume-header] [data-blume-theme-toggle] {
@@ -332,20 +345,59 @@ noble_blood.core.sign(key, message)?`}</code></pre>
     font-size: clamp(2.6rem, 4.875vw, 4.875rem);
   }
 
+  .inks {
+    position: absolute;
+  }
+
+  /* Only the layer behind the text has the filter, so the letters stay sharp. */
+  .stamp {
+    position: relative;
+    z-index: 0;
+    background: none;
+    color: #090909;
+    font-weight: 700;
+  }
+
+  .stamp::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 2px;
+    background: var(--blume-action);
+    filter: url(#ink-1);
+    transition: background-color 150ms;
+  }
+
+  .copy::before {
+    filter: url(#ink-2);
+  }
+
+  mark::before {
+    filter: url(#ink-3);
+  }
+
   .button {
     flex: none;
-    padding: 0.9em 1.7em;
-    background: #ff3a35;
-    color: #0b0304;
+    padding: 0.9em calc(1.7em - 0.04em) 0.9em 1.7em;
     font-size: clamp(1rem, 1.25vw, 1.25rem);
-    font-weight: 800;
     line-height: 1.5;
+    letter-spacing: 0.04em;
     text-align: center;
+    text-transform: uppercase;
     cursor: pointer;
   }
 
-  .button:hover {
-    background: #efe4e0;
+  .button:hover::before {
+    background: var(--red-text);
+  }
+
+  .button:active {
+    top: 1px;
+  }
+
+  .button:active::before {
+    background: #c0182f;
   }
 
   .hero {
@@ -395,7 +447,6 @@ noble_blood.core.sign(key, message)?`}</code></pre>
   }
 
   .start {
-    position: relative;
     margin-bottom: 1.25rem;
   }
 
@@ -425,7 +476,7 @@ noble_blood.core.sign(key, message)?`}</code></pre>
   [role="tab"][aria-selected="true"] {
     color: #efe4e0;
     font-weight: 800;
-    box-shadow: 0 4px #ff3a35;
+    box-shadow: 0 4px var(--blume-action);
   }
 
   .command {
@@ -511,26 +562,25 @@ noble_blood.core.sign(key, message)?`}</code></pre>
   }
 
   pre i {
-    color: #ff4b45;
+    color: var(--red-text);
     font-style: normal;
   }
 
   mark {
     margin-left: -0.5em;
     padding: 0.15em 0.5em;
-    background: #ff4b45;
-    color: #060304;
   }
 
   pre code {
     display: block;
     width: max-content;
-    padding-left: 0.5em;
+    padding-left: 1em;
     font: inherit;
   }
 
+  /* The rough edge of the stamp needs room, because this box cuts off what sticks out. */
   pre {
-    margin-left: -0.5em;
+    margin-left: -1em;
   }
 
   dl {
@@ -600,7 +650,7 @@ noble_blood.core.sign(key, message)?`}</code></pre>
   }
 
   .speed a:hover {
-    color: #ff4b45;
+    color: var(--red-text);
   }
 
   @media (max-width: 56rem) {
