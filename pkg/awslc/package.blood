@@ -8,7 +8,7 @@
 /// This is the only package of noble-blood with C code, so your `Dep` for it needs `allow_ffi: true`.
 Package {
     name: "noble_blood.awslc"
-    version: "0.5.0"
+    version: "0.5.1"
     caps: []
     deps: [
         Dep { name: "noble_blood.core", caps: [] },

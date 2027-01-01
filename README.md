@@ -28,17 +28,17 @@ You need Clang 16 or newer. Each package is one command. The [example](#example)
 
 ```sh
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.core \
   --path=pkg/core
 
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.pq \
   --path=pkg/pq
 
 blood pkg add \
-  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+  github:tunnckoCoreHQ/noble-blood@v0.5.1 \
   --name=noble_blood.awslc \
   --path=pkg/awslc --allow-ffi
 ```

@@ -2,7 +2,7 @@
 /// itself has no C code.
 Package {
     name: "noble_blood.rsa"
-    version: "0.5.0"
+    version: "0.5.1"
     caps: []
     deps: [
         Dep { name: "noble_blood.core", caps: [] },
