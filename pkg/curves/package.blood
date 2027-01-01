@@ -1,7 +1,7 @@
 /// `noble_blood.curves`: signatures and key agreement over elliptic curves.
 Package {
     name: "noble_blood.curves"
-    version: "0.4.1"
+    version: "0.4.2"
     caps: []
     deps: [
         Dep { name: "noble_blood.core", caps: [] },
