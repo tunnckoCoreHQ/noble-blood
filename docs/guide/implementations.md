@@ -20,16 +20,22 @@ Both take the same input, give the same bytes, and refuse the same. Every [test 
 The line `provide` in `main` is for everything that runs inside of it and picks nothing itself:
 
 ```rust
-pub fn code_for(key: [u8], message: [u8]) -> Vec<u8>
+pub fn code_for(
+    key: [u8],
+    message: [u8],
+) -> Vec<u8>
     needs { noble_blood.core.Crypto }
 {
-    noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(key, message)
+    noble_blood.hashes.hmac<
+        noble_blood.hashes.Sha256
+    >(key, message)
 }
 
 pub fn main() needs { std.sys.Stdio } {
     provide { noble_blood.awslc.AwsLc } {
         let code = code_for("key", "message")
-        std.sys.Stdio.eprintln(std.text.to_hex(code))
+        let hex = std.text.to_hex(code)
+        std.sys.Stdio.eprintln(hex)
     }
 }
 ```

@@ -18,8 +18,9 @@ Underneath runs [AWS-LC](docs/guide/implementations.md), the crypto library of A
 ```rust
 pub fn main() {
     provide { noble_blood.awslc.AwsLc } {
-        // Everything in here runs with AWS-LC. The other line is
-        // `provide { noble_blood.core.PureBlood }`.
+        // Everything in here runs with AWS-LC.
+        // The other line provides
+        // `noble_blood.core.PureBlood`.
     }
 }
 ```

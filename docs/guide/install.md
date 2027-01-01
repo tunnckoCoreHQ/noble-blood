@@ -13,7 +13,8 @@ You need Clang 16 or newer, and the version of [Blood](https://blood-lang.org) t
 One command adds a package to your project. This one adds the [curves](curves.md):
 
 ```sh
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
   --name=noble_blood.curves \
   --path=pkg/curves
 ```
@@ -23,27 +24,33 @@ Run it in the folder of your `package.blood`. It writes a `Dep` with the tag of 
 These are the other packages:
 
 ```sh
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
   --name=noble_blood.core \
   --path=pkg/core
 
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
   --name=noble_blood.hashes \
   --path=pkg/hashes
 
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
   --name=noble_blood.ciphers \
   --path=pkg/ciphers
 
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
   --name=noble_blood.pq \
   --path=pkg/pq
 
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
   --name=noble_blood.rsa \
   --path=pkg/rsa
 
-blood pkg add github:tunnckoCoreHQ/noble-blood@v0.5.0 \
+blood pkg add \
+  github:tunnckoCoreHQ/noble-blood@v0.5.0 \
   --name=noble_blood.awslc \
   --path=pkg/awslc --allow-ffi
 ```
@@ -119,13 +126,16 @@ One line in `main` says what runs the algorithms, for the whole program. A funct
 pub fn digest_of(data: [u8]) -> Vec<u8>
     needs { noble_blood.core.Crypto }
 {
-    noble_blood.core.hash<noble_blood.hashes.Sha256>(data)
+    noble_blood.core.hash<
+        noble_blood.hashes.Sha256
+    >(data)
 }
 
 pub fn main() needs { std.sys.Stdio } {
     provide { noble_blood.awslc.AwsLc } {
         let digest = digest_of("noble blood")
-        std.sys.Stdio.eprintln(std.text.to_hex(digest))
+        let hex = std.text.to_hex(digest)
+        std.sys.Stdio.eprintln(hex)
     }
 }
 ```

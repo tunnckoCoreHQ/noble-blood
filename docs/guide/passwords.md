@@ -28,8 +28,14 @@ pub struct StoredPassword {
 }
 
 pub fn store(password: str) -> StoredPassword
-    needs { noble_blood.core.Crypto, std.sys.Random }
-    fails { noble_blood.core.Error, std.os.Errno }
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails {
+        noble_blood.core.Error,
+        std.os.Errno,
+    }
 {
     let salt = std.sys.Random.bytes(16)?
     let hash = noble_blood.hashes.argon2id(
@@ -42,7 +48,10 @@ pub fn store(password: str) -> StoredPassword
     StoredPassword { salt, hash }
 }
 
-pub fn is_right(password: str, stored: StoredPassword) -> bool
+pub fn is_right(
+    password: str,
+    stored: StoredPassword,
+) -> bool
     needs { noble_blood.core.Crypto }
     fails { noble_blood.core.Error }
 {

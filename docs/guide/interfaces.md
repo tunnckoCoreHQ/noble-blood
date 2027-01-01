@@ -15,13 +15,16 @@ Each function that runs an algorithm needs `noble_blood.core.Crypto`, which says
 The function `noble_blood.core.hash<H>(data)` gives the digest. For input in parts, use a `Hasher`:
 
 ```rust
-pub fn hash_two<H: noble_blood.core.Hash + std.Storable>(
+pub fn hash_two<
+    H: noble_blood.core.Hash + std.Storable,
+>(
     first: [u8],
     second: [u8],
 ) -> Vec<u8>
     needs { noble_blood.core.Crypto }
 {
-    let hasher = noble_blood.core.Hasher.start<H>()
+    let hasher =
+        noble_blood.core.Hasher.start<H>()
     hasher.update(first)
     hasher.update(second)
     hasher.finish()
@@ -54,14 +57,20 @@ Call `hash` and `Hasher`, not these methods. A trait of Blood cannot ask for `no
 The type `SecretKey<S>` is a secret key of the algorithm `S`. It must end in `wipe()` on every path, or the code does not compile. Write `defer key.wipe()` where you take the key, and a call that fails wipes it too:
 
 ```rust
-pub fn sign_once<S: noble_blood.core.Keyed + noble_blood.core.Signer>(
+pub fn sign_once<
+    S: noble_blood.core.Keyed
+        + noble_blood.core.Signer,
+>(
     mut secret: [u8],
     message: [u8],
 ) -> Vec<u8>
     needs { noble_blood.core.Crypto }
     fails { noble_blood.core.Error }
 {
-    let key = noble_blood.core.SecretKey.from_mut<S>(mut secret)?
+    let key: noble_blood.core.SecretKey<S> =
+        noble_blood.core.SecretKey.from_mut(
+            mut secret,
+        )?
     defer key.wipe()
 
     noble_blood.core.sign(key, message)?
@@ -94,14 +103,23 @@ An algorithm supplies the methods of the trait `Keyed`:
 The call `SecretKey.generate` makes a key from random bytes. You hand it the source, so `noble_blood.core` itself has no access to randomness:
 
 ```rust
-pub fn new_public_key<S: noble_blood.core.Keyed + noble_blood.core.Signer>()
-    -> Vec<u8>
-    needs { noble_blood.core.Crypto, std.sys.Random }
-    fails { noble_blood.core.Error, std.os.Errno }
+pub fn new_public_key<
+    S: noble_blood.core.Keyed
+        + noble_blood.core.Signer,
+>() -> Vec<u8>
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails {
+        noble_blood.core.Error,
+        std.os.Errno,
+    }
 {
-    let key = noble_blood.core.SecretKey.generate<S>({
-        n => std.sys.Random.bytes(n)?
-    })?
+    let key: noble_blood.core.SecretKey<S> =
+        noble_blood.core.SecretKey.generate({
+            n => std.sys.Random.bytes(n)?
+        })?
     defer key.wipe()
 
     noble_blood.core.public_key(key)
@@ -155,7 +173,9 @@ Call the functions and not these methods, because the functions check the length
 Never use a nonce twice with one key. The page [Ciphers](ciphers.md#the-nonce) says what happens then, and how to pick one.
 
 ```rust
-pub fn read_and_forget<C: noble_blood.core.Aead>(
+pub fn read_and_forget<
+    C: noble_blood.core.Aead,
+>(
     move key: noble_blood.core.SecretKey<C>,
     nonce: [u8],
     ciphertext: [u8],
@@ -165,7 +185,12 @@ pub fn read_and_forget<C: noble_blood.core.Aead>(
 {
     defer key.wipe()
 
-    noble_blood.core.decrypt(key, nonce, [], ciphertext)?
+    noble_blood.core.decrypt(
+        key,
+        nonce,
+        [],
+        ciphertext,
+    )?
 }
 ```
 
@@ -193,7 +218,9 @@ Two sides agree on a secret. Each has a key pair, and sends its public key to th
 Both sides get the same `SharedSecret`. **It is not a key.** Its bits are not evenly random, so derive a key from it with [hkdf](hashes.md#hkdf):
 
 ```rust
-pub fn session_key<A: noble_blood.core.KeyAgreement>(
+pub fn session_key<
+    A: noble_blood.core.KeyAgreement,
+>(
     key: noble_blood.core.SecretKey<A>,
     their_public_key: [u8],
     info: [u8],
@@ -201,15 +228,15 @@ pub fn session_key<A: noble_blood.core.KeyAgreement>(
     needs { noble_blood.core.Crypto }
     fails { noble_blood.core.Error }
 {
-    let secret = noble_blood.core.agree(key, their_public_key)?
+    let secret = noble_blood.core.agree(
+        key,
+        their_public_key,
+    )?
     defer secret.wipe()
 
-    noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>(
-        [],
-        secret.expose_bytes(),
-        info,
-        32,
-    )?
+    noble_blood.hashes.hkdf<
+        noble_blood.hashes.Sha256
+    >([], secret.expose_bytes(), info, 32)?
 }
 ```
 
@@ -245,20 +272,25 @@ pub fn new_session<K: noble_blood.core.Kem>(
     public_key: [u8],
     info: [u8],
 ) -> (Vec<u8>, Vec<u8>)
-    needs { noble_blood.core.Crypto, std.sys.Random }
-    fails { noble_blood.core.Error, std.os.Errno }
+    needs {
+        noble_blood.core.Crypto,
+        std.sys.Random,
+    }
+    fails {
+        noble_blood.core.Error,
+        std.os.Errno,
+    }
 {
-    let (ciphertext, secret) = noble_blood.core.encapsulate<K>(public_key, {
-        n => std.sys.Random.bytes(n)?
-    })?
+    let (ciphertext, secret) =
+        noble_blood.core.encapsulate<K>(
+            public_key,
+            { n => std.sys.Random.bytes(n)? },
+        )?
     defer secret.wipe()
 
-    let session_key = noble_blood.hashes.hkdf<noble_blood.hashes.Sha256>(
-        [],
-        secret.expose_bytes(),
-        info,
-        32,
-    )?
+    let session_key = noble_blood.hashes.hkdf<
+        noble_blood.hashes.Sha256
+    >([], secret.expose_bytes(), info, 32)?
 
     (ciphertext, session_key)
 }
