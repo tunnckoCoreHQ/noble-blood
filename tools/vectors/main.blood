@@ -13,11 +13,42 @@ priv fn length(text: str) -> u64 fails { std.Malformed } {
     try { std.num.parse_u64(text)? } catch { _ => fail std.Malformed { at: 0 } }
 }
 
+priv fn number(text: str) -> u32 fails { std.Malformed } { length(text)?.to_u32() }
+
 priv fn call_hash<H: noble_blood.core.Hash + std.Storable>(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     if v[0] == "hash" { return std.text.to_hex(noble_blood.core.hash<H>(bytes(v[2])?.view_of())) }
     if v[0] == "hmac" { return std.text.to_hex(noble_blood.hashes.hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of())) }
     if v[0] == "verify_hmac" { return "${noble_blood.hashes.verify_hmac<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of())}" }
     if v[0] == "hkdf" { return std.text.to_hex(noble_blood.hashes.hkdf<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), bytes(v[4])?.view_of(), length(v[5])?)?) }
+    if v[0] == "pbkdf2" { return std.text.to_hex(noble_blood.hashes.pbkdf2<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), number(v[4])?, length(v[5])?)?) }
+    if v[0] == "verify_pbkdf2" { return "${noble_blood.hashes.verify_pbkdf2<H>(bytes(v[2])?.view_of(), bytes(v[3])?.view_of(), number(v[4])?, bytes(v[5])?.view_of())?}" }
+    fail std.Malformed { at: 0 }
+}
+
+/// The password, the salt, the secret, the extra data, the three settings, and then the length or the hash.
+priv fn call_argon2(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
+    let (password, salt, secret, extra_data) = (bytes(v[2])?, bytes(v[3])?, bytes(v[4])?, bytes(v[5])?)
+    let settings = noble_blood.core.Argon2Settings { memory_kib: number(v[6])?, passes: number(v[7])?, lanes: number(v[8])? }
+    let limits = noble_blood.hashes.ARGON2_LIMITS
+    if v[0] == "verify_password" && v[1] == "Argon2id" {
+        return "${noble_blood.hashes.verify_argon2id(password.view_of(), salt.view_of(), settings, bytes(v[9])?.view_of(), limits, secret.view_of(), extra_data.view_of())?}"
+    }
+    if v[0] != "hash_password" { fail std.Malformed { at: 0 } }
+    let len = length(v[9])?
+    std.text.to_hex(match v[1] {
+        "Argon2d" => noble_blood.hashes.argon2d(password.view_of(), salt.view_of(), settings, len, limits, secret.view_of(), extra_data.view_of())?,
+        "Argon2i" => noble_blood.hashes.argon2i(password.view_of(), salt.view_of(), settings, len, limits, secret.view_of(), extra_data.view_of())?,
+        _ => noble_blood.hashes.argon2id(password.view_of(), salt.view_of(), settings, len, limits, secret.view_of(), extra_data.view_of())?,
+    })
+}
+
+/// The password, the salt, the three settings, and then the length or the hash. One vector of RFC 7914 needs 1 GiB.
+priv fn call_scrypt(v: [str]) -> str needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
+    let (password, salt) = (bytes(v[2])?, bytes(v[3])?)
+    let settings = noble_blood.core.ScryptSettings { cost_log2: number(v[4])?, block_size: number(v[5])?, lanes: number(v[6])? }
+    let limits = noble_blood.hashes.ScryptLimits { memory_kib: 1_100_000, lanes: 16 }
+    if v[0] == "verify_password" { return "${noble_blood.hashes.verify_scrypt(password.view_of(), salt.view_of(), settings, bytes(v[7])?.view_of(), limits)?}" }
+    if v[0] == "hash_password" { return std.text.to_hex(noble_blood.hashes.scrypt(password.view_of(), salt.view_of(), settings, length(v[7])?, limits)?) }
     fail std.Malformed { at: 0 }
 }
 
@@ -142,6 +173,8 @@ priv fn call(line: str) -> str needs { noble_blood.core.Crypto } fails { noble_b
         "SHA3-384" => call_hash<noble_blood.hashes.Sha3_384>(v)?,
         "SHA3-512" => call_hash<noble_blood.hashes.Sha3_512>(v)?,
         "Keccak-256" => call_hash<noble_blood.hashes.Keccak256>(v)?,
+        "Argon2d" | "Argon2i" | "Argon2id" => call_argon2(v)?,
+        "scrypt" => call_scrypt(v)?,
         "Ed25519" => call_signer<noble_blood.curves.Ed25519>(v)?,
         "ECDSA" => call_signer<noble_blood.curves.Secp256k1Ecdsa>(v)?,
         "ECDSA-digest" => call_signer<noble_blood.curves.Secp256k1EcdsaDigest>(v)?,

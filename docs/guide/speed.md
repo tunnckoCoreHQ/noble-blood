@@ -31,6 +31,9 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1
 | ChaCha20-Poly1305 | 16,384 bytes | 2,398 MB/s ±2.1% | 2,681 MB/s ±2.3% | 317 MB/s ±3.6% |
 | ChaCha20-Poly1305 | 1,048,576 bytes | 2,926 MB/s ±7.6% | 3,368 MB/s ±2.9% | 331 MB/s ±4.0% |
 | HMAC-SHA-256 | 32 bytes | 722,746/s ±1.2% | 765,350/s ±0.7% | 323,051/s ±1.9% |
+| Argon2id | hash | 56.3/s ±24% | 46.7/s ±24% | 10.7/s ±63% |
+| scrypt | hash | 3.54/s ±38% | 3.11/s ±44% | 2.62/s ±11% |
+| PBKDF2-SHA-256 | hash | 16.4/s ±42% | 16.7/s ±17% | 1.93/s ±69% |
 | Ed25519 | sign | 68,030/s ±0.6% | 57,226/s ±1.4% | 2,074/s ±2.1% |
 | Ed25519 | verify | 15,462/s ±0.9% | 30,412/s ±2.5% | 923/s ±1.9% |
 | ECDSA-P-256 | sign | 1,856/s ±1.3% | 1,871/s ±1.4% | 2,624/s ±1.5% |
@@ -58,6 +61,7 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1
 - **Short messages cost more for each byte.** Each call of a cipher also wipes the stack that it used, and that time is the same for 64 bytes and for 16 KB.
 - **AWS-LC is not always the faster one.** Its `verify` of Ed25519 is slower here, because we run a second one for [the keys that AWS-LC takes and we refuse](implementations.md#what-runs-on-what). Pure Blood is also faster for short hashes, SHA3-256, ChaCha20-Poly1305, and `verify` over secp256k1.
 - **Some rows are the same code in both columns.** Signing with ECDSA and ML-DSA, Schnorr, public key recovery, and SLH-DSA run in [pure Blood](implementations.md#what-runs-on-what) with both.
+- **A password hash is slow on purpose.** The three rows use the least that OWASP names, which are [the defaults](passwords.md#settings). One call of Argon2id takes about 20 milliseconds, and one of scrypt about 300. These rows are from another run than the rest. Other programs ran at the same time in three of its seven rounds, so the numbers after ± are large.
 
 ### Where noble-blood is slower
 
@@ -93,7 +97,7 @@ In a checkout of [the repo](https://github.com/tunnckoCoreHQ/noble-blood), on Li
 nix develop -c bash bench/run.sh
 ```
 
-It takes about seven minutes, and prints the tables of this page. Close other programs first: a build on the other cores heats the processor, and the numbers then drop by a tenth to a third. The first line of the output says how busy the other cores were.
+It takes about eight minutes, and prints the tables of this page. Close other programs first: a build on the other cores heats the processor, and the numbers then drop by a tenth to a third. The first line of the output says how busy the other cores were.
 
 It gets the noble libraries at the versions that the [test vectors](vectors.md#random-input) use. The variable `BENCH_CORE` picks another core, and `BENCH_ROUNDS` another number of rounds. With the name of a file after the command, it also writes every round into that file as JSON.
 

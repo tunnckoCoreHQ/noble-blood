@@ -36,6 +36,26 @@ _Avoid_: Checksum, hash value
 The bytes that HMAC gives for a key and its input. Who has the key can check them.
 _Avoid_: MAC, signature
 
+**Password hash**:
+The bytes that an algorithm gives for a password and a salt, slowly on purpose. Argon2id, scrypt, and PBKDF2 are such algorithms.
+_Avoid_: Encrypted password, tag, derived key
+
+**Salt**:
+Random bytes that are stored beside a password hash, so that the same password gives another hash for each user. It is no secret. The salt of HKDF is an optional public input.
+_Avoid_: Nonce, pepper
+
+**Settings**:
+The numbers that say how much time and memory a password hash costs, such as the passes of Argon2. They are stored beside the hash.
+_Avoid_: Parameters, cost factor, work factor
+
+**Limits**:
+The most that the settings of one call may ask for.
+_Avoid_: Quota, maximum cost
+
+**Lane**:
+A part of the work of Argon2 or scrypt that could run in parallel. Here the lanes run one after the other.
+_Avoid_: Thread, parallelism, degree of parallelism
+
 **Secret key**:
 The bytes that only their owners know, and that sign, encrypt, decrypt, decapsulate, or agree on a secret.
 _Avoid_: Private key, seed

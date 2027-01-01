@@ -19,7 +19,8 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
             .Sign => algorithm == .Ed25519,
             // AWS-LC has no HMAC over Keccak-256.
             .Hmac => hash_number(algorithm) != 0 && algorithm != .Keccak256,
-            _ => algorithm != .Other,
+            .HashPassword => argon2_number(algorithm) != 0 || algorithm == .Scrypt,
+            _ => algorithm != .Other && algorithm != .Scrypt && argon2_number(algorithm) == 0,
         }
     }
 
@@ -41,6 +42,26 @@ pub layer Live: noble_blood.core.Crypto needs { Sys } {
     fn write_hkdf(algorithm: noble_blood.core.Algorithm, key: [u8], info: [u8], mut out: [u8]) {
         assert Sys.hkdf_expand(hash_number(algorithm), key, info, mut out) == DONE
         noble_blood.core.wipe_stack()
+    }
+
+    fn write_pbkdf2(algorithm: noble_blood.core.Algorithm, password: [u8], salt: [u8], iterations: u32, mut out: [u8]) {
+        assert Sys.pbkdf2(hash_number(algorithm), password, salt, iterations, mut out) == DONE
+        noble_blood.core.wipe_stack()
+    }
+
+    // @lat: [[0008-the-reference-code-of-argon2]]
+    fn write_argon2(algorithm: noble_blood.core.Algorithm, password: [u8], salt: [u8], secret: [u8], extra_data: [u8], settings: noble_blood.core.Argon2Settings, mut out: [u8]) fails { noble_blood.core.Error } {
+        let status = Sys.argon2(argon2_number(algorithm), password, salt, secret, extra_data, settings.memory_kib, settings.passes, settings.lanes, mut out)
+        noble_blood.core.wipe_stack()
+        assert status != FAILED
+        if status == REFUSED { fail .NotEnoughMemory }
+    }
+
+    fn write_scrypt(password: [u8], salt: [u8], settings: noble_blood.core.ScryptSettings, mut out: [u8]) fails { noble_blood.core.Error } {
+        let status = Sys.scrypt(password, salt, settings.cost_log2, settings.block_size, settings.lanes, mut out)
+        noble_blood.core.wipe_stack()
+        assert status != FAILED
+        if status == REFUSED { fail .NotEnoughMemory }
     }
 
     fn write_public_key(algorithm: noble_blood.core.Algorithm, secret_key: [u8], mut out: [u8]) {
@@ -143,6 +164,15 @@ priv fn hash_number(algorithm: noble_blood.core.Algorithm) -> u32 {
         .Sha3_384 => 6,
         .Sha3_512 => 7,
         .Keccak256 => 8,
+        _ => 0,
+    }
+}
+
+priv fn argon2_number(algorithm: noble_blood.core.Algorithm) -> u32 {
+    match algorithm {
+        .Argon2d => 1,
+        .Argon2i => 2,
+        .Argon2id => 3,
         _ => 0,
     }
 }

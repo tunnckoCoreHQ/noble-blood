@@ -1,7 +1,7 @@
 /// `noble_blood.awslc`: runs the algorithms of noble-blood with AWS-LC. EARLY PRE-ALPHA and UNAUDITED: nobody
 /// audited this package.
 ///
-/// It links the library that Blood builds for its own package `crypto.awslc`, AWS-LC v5.19.0, from
+/// It links the libraries that Blood builds for its own package `crypto.awslc`, AWS-LC v5.19.0 and the reference code of Argon2, from
 /// https://github.com/anomalyco/awslc. The archives are the ones of the version of Blood in workspace.blood, so a program
 /// can use both packages. `tools/awslc-archives.sh` compares them.
 ///
@@ -60,7 +60,7 @@ Package {
         common: Link {
             c_sources: ["shim.c"]
             c_flags: ["-std=c11", "-Wall", "-Wextra", "-O2"]
-            libs: ["anomaly_awslc_crypto"]
+            libs: ["anomaly_awslc_crypto", "anomaly_argon2"]
         }
         linux: Link { libs: ["dl"], ld_flags: ["-pthread"] }
         macos: Link { ld_flags: ["-pthread"] }

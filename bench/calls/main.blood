@@ -48,6 +48,11 @@ priv fn measure_hash<H: noble_blood.core.Hash + std.Storable>(plan: Plan, len: u
     measure(1, plan.warm_up, plan.time, { _ => noble_blood.core.hash<H>(data.view_of()) })
 }
 
+priv fn measure_password(plan: Plan, hash: ([u8], [u8]) -> Vec<u8> fails E) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { E } {
+    let (password, salt) = (filled(16, 7), filled(16, 2))
+    measure(1, plan.warm_up, plan.time, { _ => hash(password.view_of(), salt.view_of())? })?
+}
+
 priv fn measure_cipher<C: noble_blood.core.Keyed + noble_blood.core.Aead>(plan: Plan, len: u64) -> str needs { std.sys.Clock, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
     let secret = filled(32, 7)
     let key = noble_blood.core.SecretKey.from_mut<C>(mut secret.view_of_mut())?
@@ -133,6 +138,9 @@ priv fn measure_case(plan: Plan, algorithm: str, what: str) -> str needs { std.s
             let data = filled(len, 1)
             measure(1, plan.warm_up, plan.time, { _ => noble_blood.hashes.hmac<noble_blood.hashes.Sha256>(key.view_of(), data.view_of()) })
         },
+        "Argon2id" => measure_password(plan, { (password: [u8], salt: [u8]) -> Vec<u8> => noble_blood.hashes.argon2id(password, salt, noble_blood.core.Argon2Settings {}, 32)? })?,
+        "scrypt" => measure_password(plan, { (password: [u8], salt: [u8]) -> Vec<u8> => noble_blood.hashes.scrypt(password, salt, noble_blood.core.ScryptSettings {}, 32)? })?,
+        "PBKDF2-SHA-256" => measure_password(plan, { (password: [u8], salt: [u8]) -> Vec<u8> => noble_blood.hashes.pbkdf2<noble_blood.hashes.Sha256>(password, salt, 600_000, 32)? })?,
         "AES-256-GCM" => measure_cipher<noble_blood.ciphers.Aes256Gcm>(plan, len)?,
         "ChaCha20-Poly1305" => measure_cipher<noble_blood.ciphers.ChaCha20Poly1305>(plan, len)?,
         "Ed25519" => measure_signer<noble_blood.curves.Ed25519>(plan, what, 7, 1)?,

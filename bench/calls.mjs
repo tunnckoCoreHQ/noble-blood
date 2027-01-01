@@ -69,6 +69,19 @@ const cases = {
     const [key, data] = [filled(32, 7), filled(Number(what), 1)];
     return () => hmac(sha256, key, data);
   },
+  // The least that OWASP names for each of the three, which are the defaults of ours.
+  Argon2id: async () => {
+    const { argon2id } = await noble("hashes/argon2.js");
+    return () => argon2id(filled(16, 7), filled(16, 2), { t: 2, m: 19456, p: 1, dkLen: 32 });
+  },
+  scrypt: async () => {
+    const { scrypt } = await noble("hashes/scrypt.js");
+    return () => scrypt(filled(16, 7), filled(16, 2), { N: 2 ** 17, r: 8, p: 1, dkLen: 32 });
+  },
+  "PBKDF2-SHA-256": async () => {
+    const [{ pbkdf2 }, { sha256 }] = [await noble("hashes/pbkdf2.js"), await noble("hashes/sha2.js")];
+    return () => pbkdf2(sha256, filled(16, 7), filled(16, 2), { c: 600000, dkLen: 32 });
+  },
   "AES-256-GCM": () => cipher("aes.js", "gcm"),
   "ChaCha20-Poly1305": () => cipher("chacha.js", "chacha20poly1305"),
   // The rules of ours: no signature that only ZIP 215 allows, and `s` as RFC 6979 gives it over P-256.

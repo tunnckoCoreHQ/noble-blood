@@ -106,7 +106,7 @@ test "a failure of the source goes to the caller, and no secret is made" {
             false
         } catch {
             NoSource {} => true,
-            Error.WrongLength { .. } | Error.InvalidSecretKey | Error.SigningFailed | Error.OutputTooLong { .. } | Error.MessageTooLong { .. } | Error.DecryptionFailed | Error.InvalidPublicKey | Error.InvalidCiphertext => false,
+            Error.WrongLength { .. } | Error.InvalidSecretKey | Error.SigningFailed | Error.OutputTooLong { .. } | Error.MessageTooLong { .. } | Error.DecryptionFailed | Error.InvalidPublicKey | Error.InvalidCiphertext | Error.SettingOutOfRange { .. } | Error.NotEnoughMemory => false,
         }
         assert failed
     }

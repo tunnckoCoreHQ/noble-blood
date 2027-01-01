@@ -1,7 +1,7 @@
 /// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
 namespace noble_blood.awslc
 
-/// The functions of `shim.c`, which call AWS-LC. All of them are private, so only this package reaches them, after [[Live]] checked
+/// The functions of `shim.c`, which call AWS-LC and the reference code of Argon2. All of them are private, so only this package reaches them, after [[Live]] checked
 /// the algorithm. Each gives 1 when it is done, 0 for an input that everybody can see is wrong, and -1 when AWS-LC fails.
 pub shareable extern service Sys {
     priv fn digest(hash: u32, data: [u8], mut out: [u8]) -> i32 = "noble_blood_digest"
@@ -9,6 +9,11 @@ pub shareable extern service Sys {
     priv fn sha2_blocks(hash: u32, mut words: [u8], read: u64, data: [u8], mut out: [u8]) -> i32 = "noble_blood_sha2_blocks"
     priv fn hmac(hash: u32, key: [u8], data: [u8], mut out: [u8]) -> i32 = "noble_blood_hmac"
     priv fn hkdf_expand(hash: u32, key: [u8], info: [u8], mut out: [u8]) -> i32 = "noble_blood_hkdf_expand"
+    priv fn pbkdf2(hash: u32, password: [u8], salt: [u8], iterations: u32, mut out: [u8]) -> i32 = "noble_blood_pbkdf2"
+
+    // These two give 0 when there is not enough memory.
+    priv fn argon2(kind: u32, password: [u8], salt: [u8], secret: [u8], extra_data: [u8], memory_kib: u32, passes: u32, lanes: u32, mut out: [u8]) -> i32 = "noble_blood_argon2"
+    priv fn scrypt(password: [u8], salt: [u8], cost_log2: u32, block_size: u32, lanes: u32, mut out: [u8]) -> i32 = "noble_blood_scrypt"
 
     priv fn encrypt(cipher: u32, key: [u8], nonce: [u8], extra_data: [u8], message: [u8], mut out: [u8]) -> i32 = "noble_blood_encrypt"
     priv fn decrypt(cipher: u32, key: [u8], nonce: [u8], extra_data: [u8], ciphertext: [u8], mut out: [u8]) -> i32 = "noble_blood_decrypt"

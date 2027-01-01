@@ -18,7 +18,7 @@ The folder `site` builds the landing page and the docs from `docs`. The other pa
 | `pkg/awslc` | The package `noble_blood.awslc`: the layer `AwsLc`, which runs the algorithms of the other packages with AWS-LC. It is the only one with C code. |
 | `pkg/ciphers` | The package `noble_blood.ciphers`: AES-GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305. |
 | `pkg/curves` | The package `noble_blood.curves`: signatures over elliptic curves: Ed25519, ECDSA over P-256, and ECDSA with public key recovery and Schnorr over secp256k1. Key agreement: X25519, and ECDH over P-256 and secp256k1. |
-| `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash. |
+| `pkg/hashes` | The package `noble_blood.hashes`: SHA-2, SHA-3, and Keccak-256, with HMAC and HKDF over any hash, and the password hashes Argon2, scrypt, and PBKDF2. |
 | `pkg/pq` | The package `noble_blood.pq`: post-quantum key encapsulation with ML-KEM and X-Wing, and post-quantum signatures with ML-DSA and SLH-DSA. |
 | `bench` | The benchmark, see [[development#The benchmark]]. |
 | `docs` | The documents for users and their agents. |
@@ -151,6 +151,7 @@ A signature that is not valid is no error: `verify` answers false for it, for a 
 The package `noble_blood.awslc` runs the algorithms with AWS-LC v5.19.0. The file [[pkg/awslc/shim.c]] calls it, and [[pkg/awslc/awslc.blood]] is the layer over that.
 
 - **The archive is the one of Blood,** from its package `crypto.awslc`, with a prefix on each name. So a program that uses both links one library. [[tools/awslc-archives.sh]] compares them.
+- **Argon2 is a library of its own in that archive,** see [[0008-the-reference-code-of-argon2]].
 - **The C code is typed by the headers of AWS-LC.** Blood could call AWS-LC without it, but then no compiler would check the arguments.
 - **No state stays in C between two calls,** and nothing there draws random bytes.
 - **AWS-LC wipes what it frees.** The C code wipes its own buffers, and `wipe_stack` runs after each call with a secret, as in the other packages. After the key generation of ML-DSA it is `wipe_deep_stack`.
@@ -583,11 +584,28 @@ Both are in [[pkg/hashes/hmac.blood]] and [[pkg/hashes/hkdf.blood]]. The native 
 - **`hkdf_expand` refuses a key that is shorter than the digest.** RFC 5869 demands that length, and the native function ignores it.
 - **Salt comes before the input key,** as in the RFC and in `std.crypto`. The noble libraries have the other order.
 
+### The password hashes
+
+Argon2 is in [[pkg/hashes/argon2.blood]], scrypt in [[pkg/hashes/scrypt.blood]], and PBKDF2 in [[pkg/hashes/pbkdf2.blood]]. All are wrappers around AWS-LC, the C code of Argon2, or the native `std.crypto`.
+
+They are in this package and not in one of their own. PBKDF2 and scrypt are built from HMAC, as HKDF is, and noble-hashes has them in the same place. A package of its own would keep no right apart, because none of them needs one.
+
+- **They are free functions and no interface.** The settings of Argon2, scrypt, and PBKDF2 have nothing in common, so a trait could only hide them. No algorithm of ours takes any password hash.
+- **Every check is in Blood, before the service.** So both implementations refuse the same with the same numbers, and nothing is allocated for a refused call. The error names the setting, because a caller reads the settings from a database and has to find the wrong one.
+- **The limits are an argument with a default.** An argument that the caller has to give would be copied without a thought. No limit at all would let one row of a database take the memory of a server. The defaults for Argon2 are the ones that hyper-blood had before.
+- **The output is at most 64 KiB.** The specifications allow gigabytes, and then the output alone could end the program.
+- **The functions give raw bytes.** The text form with `$` belongs to the program that stores it, and hyper-blood has its own reader.
+- **PBKDF2 works over any hash,** as HKDF. Only SHA-256 and SHA-512 have native code that keeps the state of the key. The others start again with the key in each iteration, because `Hash` has no copy of a state. That costs time in pure Blood only.
+
+Argon2i and Argon2d cost nothing more, because each implementation has them. Argon2i is also what makes [[development#The check for timing leaks#Code that reads memory by the password|the check of Argon2id]] strict.
+
 ### The wipes
 
 `write_pure_hmac` in [[pkg/hashes/hmac.blood]] holds every secret on the way in one buffer for the padded key, which it wipes. The inner digest goes into `out`, and the outer digest then overwrites it.
 
 The hash leaves parts of its input and of its state on the stack, and with them parts of the key. So `pure_hmac`, `verify_hmac`, and `hkdf_expand` run [[overview#The core#The wipes|wipe_stack]] at the end. That takes most of the time of a short HMAC. A plain hash does not, because its input is no secret for the library.
+
+The password hashes wipe the memory that they fill in the native code and in C. Afterwards [[overview#The core#The wipes|wipe_stack]] runs, and the `verify` functions wipe the right hash too.
 
 ### The test vectors of the hashes
 

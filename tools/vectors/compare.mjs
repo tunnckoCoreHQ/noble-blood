@@ -72,6 +72,56 @@ async function* compareHkdf() {
   }
 }
 
+// The right hash, then the same answer of `verify` for it and for one with a changed bit. Ours compares only hashes of 16 bytes or more.
+function passwordVector(algorithm, call, verify, input, output, { below }) {
+  return {
+    algorithm,
+    calls: [
+      [`${call} ${input} ${output.length}`, toHex(output)],
+      ...(verify ? [[`${verify} ${input} ${hex(output)}`, "true"], [`${verify} ${input} ${hex(flipped(output, below(8 * output.length)))}`, "false"]] : []),
+    ],
+  };
+}
+
+// The memory has every remainder of 4 times the lanes, and some calls have no secret or no extra data.
+async function* compareArgon2(name) {
+  const hash = (await noble("hashes/argon2.js"))[name.toLowerCase()];
+  const source = random(name);
+  const { bytes, below } = source;
+  for (let i = 0; i < 400; i++) {
+    const [p, t, dkLen] = [1 + below(8), 1 + below(4), 16 + below(150)];
+    const m = 8 * p + below(300);
+    const [password, salt, key, personalization] = [bytes(below(200)), bytes(8 + below(60)), bytes(i % 2 ? below(64) : 0), bytes(i % 3 ? below(100) : 0)];
+    const output = hash(password, salt, { t, m, p, key, personalization, dkLen });
+    const input = `${name} ${hex(password)} ${hex(salt)} ${hex(key)} ${hex(personalization)} ${m} ${t} ${p}`;
+    yield passwordVector(name, "hash_password", name === "Argon2id" && "verify_password", input, output, source);
+  }
+}
+
+async function* compareScrypt() {
+  const { scrypt } = await noble("hashes/scrypt.js");
+  const source = random("scrypt");
+  const { bytes, below } = source;
+  for (let i = 0; i < 1000; i++) {
+    const [log2, r, p, dkLen] = [1 + below(10), 1 + below(12), 1 + below(4), 16 + below(150)];
+    const [password, salt] = [bytes(below(200)), bytes(below(100))];
+    const output = scrypt(password, salt, { N: 2 ** log2, r, p, dkLen });
+    yield passwordVector("scrypt", "hash_password", "verify_password", `scrypt ${hex(password)} ${hex(salt)} ${log2} ${r} ${p}`, output, source);
+  }
+}
+
+async function* comparePbkdf2() {
+  const { pbkdf2 } = await noble("hashes/pbkdf2.js");
+  for (const [name, hash] of Object.entries(await hashes())) {
+    const source = random(`PBKDF2-${name}`);
+    const { bytes, below } = source;
+    for (let i = 0; i < 500; i++) {
+      const [password, salt, c, dkLen] = [bytes(below(300)), bytes(below(200)), 1 + below(50), 16 + below(200)];
+      yield passwordVector(`PBKDF2-${name}`, "pbkdf2", "verify_pbkdf2", `${name} ${hex(password)} ${hex(salt)} ${c}`, pbkdf2(hash, password, salt, { c, dkLen }), source);
+    }
+  }
+}
+
 // One key with its signature, and three answers of `verify`: for the signature, for one with a changed
 // bit, and for another message.
 function signerVector(algorithm, { below }, type, message, randomness, secret, theirs) {
@@ -443,6 +493,9 @@ export const comparisons = {
   ...inParts("Ed25519", compareEd25519),
   "noble-hashes: hashes": { ...library("hashes"), vectors: () => chain(...hashNames.map(compareHash)) },
   "noble-hashes: HMAC and HKDF": { ...library("hashes"), vectors: () => chain(compareHmac(), compareHkdf()) },
+  "noble-hashes: PBKDF2": { ...library("hashes"), vectors: comparePbkdf2 },
+  "noble-hashes: scrypt": { ...library("hashes"), vectors: compareScrypt },
+  ...Object.fromEntries(["Argon2d", "Argon2i", "Argon2id"].map((name) => [`noble-hashes: ${name}`, { ...library("hashes"), vectors: () => compareArgon2(name) }])),
   "noble-ciphers: AES-GCM": {
     ...library("ciphers"),
     vectors: () => chain(compareCipher("AES-128-GCM", gcm, 16, 12), compareCipher("AES-256-GCM", gcm, 32, 12)),

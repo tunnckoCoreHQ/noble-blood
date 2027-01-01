@@ -68,6 +68,9 @@
   "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/mlkem_768_keygen_seed_test.json": "sha512-xTvZhob2BlORoDfMWFDDOvZq2UNljq+HjHUlEPhXhyyKru7Zr4qHfcnq3hX3TDIbjsmnW1S8ql7Dl2JgBvqI8w==",
   "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/mlkem_768_semi_expanded_decaps_test.json": "sha512-QuPR+LWCN9JKBVfN6hoCrbtJ5wyhu+lJGgIJgfA16fwLVzYx7MkgRyxTgEwO4KgGGOHu98aiZhAwYmAfO2N4lw==",
   "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/mlkem_768_test.json": "sha512-eOsQ2NYuiMfdXYxPOM9K7nG9n3ZvwT4fC4/UE8/Hq1sBzxoMK5ZVj+BEzZXO9lTpaPaKY0ldPY13C9nNoiB6Lw==",
+  "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/pbkdf2_hmacsha256_test.json": "sha512-M4+qaQiT7V2pNXVIT1KsqQKvxKDOPDdKTvWZ9JPa+8dXhVsjlphxyr9N0jJ77cyxDVwLfHWIVV1Ea71+/EhLZA==",
+  "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/pbkdf2_hmacsha384_test.json": "sha512-grmbGnnlyeT6f6jb5wMP9/kd4cSVuJUSn+7N6Y8iWGaMJMTcVdZKpR8ZuaiS3M5sfBBS5ZkLnQ5oKB/YiU2ILA==",
+  "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/pbkdf2_hmacsha512_test.json": "sha512-TzZWKPToJmREkL64hQE+CAJZOa5i2+rXbqT5UKOA87wGJwzs6AKBXrwtFh30EqKfaSXhkwVgfUtYBFo81nFa4g==",
   "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/x25519_asn_test.json": "sha512-pspYQemxgwjO0XaAUu7EHWpa77qYPQb7FYwZAunSKQ+H67CshLqMceNylNnCN65QtWUJj0bQLcQka3OqRXWT2w==",
   "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/x25519_jwk_test.json": "sha512-M8H8GMzu77e9nsERUxQzHEXfm/uR65BfP24cbNCUi52oaUTp7AZ8WlCOzbuRVbo3F5EnRHB27GFN1jIN4ngVoA==",
   "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/x25519_pem_test.json": "sha512-6vYzp7d2SclRxZuqktc5aeal17MQCzaQHd+Zm2mslAISDIoFWbsh/uxgj5zCV9vy0zANlKnRsFpq5pVSb+175A==",
@@ -138,6 +141,8 @@
   "https://www.rfc-editor.org/rfc/rfc5869.txt": "sha512-IADy9HvtT9oxecIp8v01Zn0wlX+Wdd/nXvapy4Sr+0VKH6Nhaw4Z6GRTznKHbxkOrHRobJx2QQFyIzSdGjMKHQ==",
   "https://www.rfc-editor.org/rfc/rfc6979.txt": "sha512-3D273SzXrqSy1Xh/pIU6QtvooW2ypbm+mKJYPVvIena6oiDLKz433ThI4SjaMavWxVE5bkt+MKjCuDbrbbKqvw==",
   "https://www.rfc-editor.org/rfc/rfc7748.txt": "sha512-vduO5ZzxY7+pPIyybFceuqzACP7F34rSHtbqtvm3l/LQnb/DsBuqMnqvwEWBAFwsOOp5xfavWHbpDVpy7SUjGA==",
+  "https://www.rfc-editor.org/rfc/rfc7914.txt": "sha512-jCQJJ9qEioYKww2HmiDc3b3AvQCmYfAXXarxDFs2WjgL/HlgnPs5tVQBC62PEL+KTIS9REFxqpEWTxWEEG9J9Q==",
   "https://www.rfc-editor.org/rfc/rfc8032.txt": "sha512-U+5f6wFw49cka6QY0QLOKxkeZXn1J1IOcuBBCrVx04VHTP4R688Vf8ahXwgQoPpQ9GOin1c7upXvpF4moG/tUg==",
-  "https://www.rfc-editor.org/rfc/rfc8439.txt": "sha512-ZnZKDQpV44bcv3EjuyZHGiNKhkugI9Q8SBh+Kk9cxmArUYUNeYVSbX3grYoQUondnxcZnaqn1lF3NV48W0WwQw=="
+  "https://www.rfc-editor.org/rfc/rfc8439.txt": "sha512-ZnZKDQpV44bcv3EjuyZHGiNKhkugI9Q8SBh+Kk9cxmArUYUNeYVSbX3grYoQUondnxcZnaqn1lF3NV48W0WwQw==",
+  "https://www.rfc-editor.org/rfc/rfc9106.txt": "sha512-NYdLHDrHQ8K1Jj80JeV33wGNUhp26lSCT2KBv8yh/Qbi3de0bxzkMdR6jLHfpnSUuAHvccKjpMiHGp2h+0P9oQ=="
 }

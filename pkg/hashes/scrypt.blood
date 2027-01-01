@@ -1,0 +1,65 @@
+/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
+// @lat: [[overview#The hashes#The password hashes]]
+namespace noble_blood.hashes
+
+/// The most that one call of [[scrypt]] may cost.
+@derive(Copy, Eq, Show)
+pub struct ScryptLimits {
+    pub memory_kib: u32 = 262_144,
+    /// The time grows with the lanes, and the memory hardly does.
+    pub lanes: u32 = 16,
+}
+
+/// What one call may cost when the caller gives no other limits: 256 MiB, and 16 lanes.
+pub const SCRYPT_LIMITS: ScryptLimits = ScryptLimits { memory_kib: 262_144, lanes: 16 }
+
+/// The most of Blood, which has 4 GiB with the usual block size of 8. AWS-LC allows more.
+priv const MAX_COST_LOG2: u64 = 22
+/// RFC 7914 allows a product of the lanes and the block size below 2^30.
+priv const MAX_LANES_TIMES_BLOCK: u64 = 1_073_741_823
+
+/// Hashes a password with scrypt of RFC 7914 to `len` bytes. For new passwords, take [[argon2id]].
+///
+/// Each password needs a new random salt of 16 bytes. Store the salt and the settings beside the hash. Here every memory
+/// address in the second half depends on the password, by the design of scrypt.
+///
+/// Fails with `SettingOutOfRange` for settings outside of the RFC or above `limits`, for a cost above 2^22, and for a `len`
+/// outside of 1 to 65,536. It does so before it takes any memory.
+pub fn scrypt(password: [u8], salt: [u8], settings: noble_blood.core.ScryptSettings, len: u64, limits: ScryptLimits = SCRYPT_LIMITS) -> Vec<u8> needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let (cost, block, lanes) = (settings.cost_log2.to_u64(), settings.block_size.to_u64(), settings.lanes.to_u64())
+    check_setting(.BlockSize, block, 1, MAX_LANES_TIMES_BLOCK)?
+    check_setting(.CostLog2, cost, 1, std.num.min(16 * block - 1, MAX_COST_LOG2))?
+    check_setting(.Lanes, lanes, 1, std.num.min(limits.lanes.to_u64(), MAX_LANES_TIMES_BLOCK / block))?
+    // The cost, the lanes, and the two blocks that it works on, each of 128 times the block size in bytes.
+    let memory = 128 * block * ((1u64 << cost) + lanes + 2)
+    check_setting(.Memory, (memory + 1023) / 1024, 0, limits.memory_kib.to_u64())?
+    check_setting(.Output, len, 1, MAX_PASSWORD_HASH_LEN)?
+
+    let out: Vec<u8> = Vec.filled(len, 0u8)
+    if noble_blood.core.Crypto.runs(.HashPassword, .Scrypt) {
+        noble_blood.core.Crypto.write_scrypt(password, salt, settings, mut out.view_of_mut())?
+    } else {
+        write_pure_scrypt(password, salt, settings, memory, mut out.view_of_mut())
+        noble_blood.core.wipe_stack()
+    }
+    out
+}
+
+/// True only when `hash` is the whole scrypt hash of this password. The time does not depend on the bytes of `hash`.
+///
+/// Fails as [[scrypt]] does, and for a `hash` of less than 16 bytes, which a wrong password could match by chance.
+pub fn verify_scrypt(password: [u8], salt: [u8], settings: noble_blood.core.ScryptSettings, hash: [u8], limits: ScryptLimits = SCRYPT_LIMITS) -> bool needs { noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    check_stored_hash(hash)?
+    let expected = scrypt(password, salt, settings, hash.len(), limits)?
+    is_password_hash(move expected, hash)
+}
+
+@inline(never)
+priv fn write_pure_scrypt(password: [u8], salt: [u8], settings: noble_blood.core.ScryptSettings, memory: u64, mut out: [u8]) {
+    // The caller checked all that it refuses.
+    let made: Option<()> = try {
+        let params = std.crypto.ScryptParams.new(settings.cost_log2.to_u8(), settings.block_size, settings.lanes, memory)?
+        std.crypto.scrypt_into(password, salt, params, mut out)?
+    }
+    assert made.is_some()
+}

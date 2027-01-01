@@ -145,6 +145,50 @@ priv fn run_ciphers() -> u64 needs { Marks, noble_blood.core.Crypto } fails { no
     gcm + chacha
 }
 
+/// The password is marked as secret, and the salt is public.
+priv fn password() -> Vec<u8> needs { Marks } { drawn(20) }
+
+/// The caller stores the hash in place of the password.
+priv fn published(move hash: Vec<u8>) -> Vec<u8> needs { Marks } {
+    Marks.unmark(mut hash.view_of_mut())
+    hash
+}
+
+/// One answer of `verify`, which the caller learns anyway.
+priv fn answer(made: bool) -> bool needs { Marks } { Marks.unmark_number(if made { 1 } else { 0 }) == 1 }
+
+priv fn run_pbkdf2<H: noble_blood.core.Hash + std.Storable>() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = password()
+    let hash = published(noble_blood.hashes.pbkdf2<H>(secret.view_of(), "salt", 3, 100)?)
+    assert answer(noble_blood.hashes.verify_pbkdf2<H>(secret.view_of(), "salt", 3, hash.view_of())?)
+    hash[0] = hash[0] ^ 1
+    assert !answer(noble_blood.hashes.verify_pbkdf2<H>(secret.view_of(), "salt", 3, hash.view_of())?)
+}
+
+/// Argon2i runs the same code as Argon2id, and no memory address in it may depend on the password. So it shows every other leak in
+/// the code that [[run_password_hashes]] has to allow.
+priv fn run_argon2i() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = password()
+    for lanes in [1u32, 3] {
+        let _ = published(noble_blood.hashes.argon2i(secret.view_of(), "somesalt", noble_blood.core.Argon2Settings { memory_kib: 100, passes: 2, lanes }, 32)?)
+    }
+}
+
+/// The two that read memory in an order that depends on the password. The script allows that in the functions that do it.
+priv fn run_password_hashes() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error } {
+    let secret = password()
+    for lanes in [1u32, 3] {
+        let settings = noble_blood.core.Argon2Settings { memory_kib: 100, passes: 2, lanes }
+        let hash = published(noble_blood.hashes.argon2id(secret.view_of(), "somesalt", settings, 32)?)
+        assert answer(noble_blood.hashes.verify_argon2id(secret.view_of(), "somesalt", settings, hash.view_of())?)
+        hash[0] = hash[0] ^ 1
+        assert !answer(noble_blood.hashes.verify_argon2id(secret.view_of(), "somesalt", settings, hash.view_of())?)
+    }
+    let settings = noble_blood.core.ScryptSettings { cost_log2: 5, block_size: 2, lanes: 2 }
+    let hash = published(noble_blood.hashes.scrypt(secret.view_of(), "salt", settings, 32)?)
+    assert answer(noble_blood.hashes.verify_scrypt(secret.view_of(), "salt", settings, hash.view_of())?)
+}
+
 priv fn run_all() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
     let digest = std.text.from_hex("235c1d402d5f36619d93b7bf82da697e17a6597af1386dfa2d3e5303603040d4")?
     run_signer<noble_blood.curves.Secp256k1EcdsaDigest>(digest.view_of(), "02b4deb8a1d02cce12277468dbd3417fcfbe2d947f84dbc6db13518e617cd071168d5e4d60b7d388f00f1bd12da0e2a65ed5a25c6ba69b4226ee0e7cc3dbfab5")?
@@ -168,6 +212,10 @@ priv fn run_all() needs { Marks, noble_blood.core.Crypto } fails { noble_blood.c
     run_ml_dsa<noble_blood.pq.MlDsa44>()?
     run_ml_dsa<noble_blood.pq.MlDsa65>()?
     run_ml_dsa<noble_blood.pq.MlDsa87>()?
+    run_pbkdf2<noble_blood.hashes.Sha256>()?
+    run_pbkdf2<noble_blood.hashes.Sha512>()?
+    run_pbkdf2<noble_blood.hashes.Sha3_256>()?
+    run_argon2i()?
 }
 
 /// Random bytes for a secret key or an encapsulation, marked as secret.
@@ -315,9 +363,13 @@ priv fn run(what: str) -> u8 needs { Marks, noble_blood.core.Crypto, std.sys.Std
         std.sys.Stdio.eprintln("$count decryptions ran")
         return 0
     }
+    if what == "passwords" {
+        let ran: Option<()> = try run_password_hashes()
+        return if ran.is_some() { 0 } else { 4 }
+    }
     if what != "all" { return 2 }
     let ran: Option<()> = try run_all()
     if ran.is_none() { return 4 }
-    std.sys.Stdio.eprintln("every function of the signatures, the key agreements, and the key encapsulations ran")
+    std.sys.Stdio.eprintln("every function of the signatures, the key agreements, the key encapsulations, PBKDF2, and Argon2i ran")
     0
 }

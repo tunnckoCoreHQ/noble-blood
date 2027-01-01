@@ -76,6 +76,9 @@ layer Marks: Crypto {
     fn finish_hash(algorithm: Algorithm, move state: Vec<u8>, mut out: [u8]) { out[0] = state[0] }
     fn write_hmac(algorithm: Algorithm, key: [u8], data: [u8], mut out: [u8]) { out[0] = 5 }
     fn write_hkdf(algorithm: Algorithm, key: [u8], info: [u8], mut out: [u8]) { out[0] = 6 }
+    fn write_pbkdf2(algorithm: Algorithm, password: [u8], salt: [u8], iterations: u32, mut out: [u8]) { out[0] = 14 }
+    fn write_argon2(algorithm: Algorithm, password: [u8], salt: [u8], secret: [u8], extra_data: [u8], settings: Argon2Settings, mut out: [u8]) { out[0] = 15 }
+    fn write_scrypt(password: [u8], salt: [u8], settings: ScryptSettings, mut out: [u8]) { out[0] = 16 }
     fn write_public_key(algorithm: Algorithm, secret_key: [u8], mut out: [u8]) { out[0] = 7 }
     fn write_signature(algorithm: Algorithm, secret_key: [u8], message: [u8], randomness: [u8], mut out: [u8]) { out[0] = 8 }
     fn check_signature(algorithm: Algorithm, public_key: [u8], message: [u8], signature: [u8]) -> bool { signature[0] == 9 }

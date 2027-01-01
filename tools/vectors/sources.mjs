@@ -481,6 +481,11 @@ function kdaVector(t) {
 
 const wycheproof = "https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1";
 
+function pbkdf2Vector(hash, password, salt, iterations, output) {
+  const input = `${hash} ${hex(password)} ${hex(salt)} ${iterations}`;
+  return { algorithm: `PBKDF2-${hash}`, calls: [[`pbkdf2 ${input} ${output.length / 2}`, output], [`verify_pbkdf2 ${input} ${output}`, "true"]] };
+}
+
 async function* wycheproofVectors() {
   const read = async (name) => (await readJson(`${wycheproof}/${name}_test.json`)).testGroups.flatMap((g) => g.tests.map((t) => ({ ...t, group: g })));
 
@@ -492,6 +497,15 @@ async function* wycheproofVectors() {
   for (const hash of ["SHA-256", "SHA-384", "SHA-512"]) {
     for (const t of await read(`hkdf_${hash.toLowerCase().replace("-", "")}`)) {
       yield hkdfVector(hash, t.salt, t.ikm, t.info, t.size, t.result === "valid" ? t.okm : refused);
+    }
+  }
+
+  for (const hash of ["SHA-256", "SHA-384", "SHA-512"]) {
+    for (const t of await read(`pbkdf2_hmac${hash.toLowerCase().replace("-", "")}`)) {
+      if (t.result !== "valid") {
+        throw new Error(`the vector ${t.tcId} of PBKDF2 is not valid, and no function of ours refuses one`);
+      }
+      yield pbkdf2Vector(hash, t.password, t.salt, t.iterationCount, t.dk);
     }
   }
 
@@ -786,6 +800,26 @@ async function* rfcVectors() {
 
   yield* rfc7748Vectors();
 
+  const ascii = (text) => Buffer.from(text).toString("hex");
+  const rfc7914 = await readRfc("https://www.rfc-editor.org/rfc/rfc7914.txt");
+  for (const [, password, salt, iterations, output] of rfc7914.matchAll(/PBKDF2-HMAC-SHA-256 \(P="(.*)", S="(.*)",\s+c=(\d+), dkLen=64\) =\n((?: +(?:[0-9a-f]{2} ?)+\n){4})/g)) {
+    yield pbkdf2Vector("SHA-256", ascii(password), ascii(salt), iterations, output.replace(/\s/g, ""));
+  }
+  for (const [, password, salt, n, r, p, output] of rfc7914.matchAll(/scrypt \(P="(.*)", S="(.*)",\s+N=(\d+), r=(\d+), p=(\d+), dk[lL]en=64\) =\n((?: +(?:[0-9a-f]{2} ?)+\n){4})/g)) {
+    const input = `scrypt ${hex(ascii(password))} ${hex(ascii(salt))} ${Math.log2(Number(n))} ${r} ${p}`;
+    yield { algorithm: "scrypt", calls: [[`hash_password ${input} 64`, output.replace(/\s/g, "")], [`verify_password ${input} ${output.replace(/\s/g, "")}`, "true"]] };
+  }
+
+  const rfc9106 = await readRfc("https://www.rfc-editor.org/rfc/rfc9106.txt");
+  for (const part of section(rfc9106, /\n5\.  Test Vectors\n/, /\n6\.  /).split(/\n5\.\d\.  /).slice(1)) {
+    const algorithm = part.split(" ")[0];
+    const number = (name) => part.match(new RegExp(`${name}: (\\d+)`))[1];
+    const field = (name) => part.match(new RegExp(`${name}: ((?:[0-9a-f]{2}\\s+)+)`))[1].replace(/\s/g, "");
+    const input = ["Password\\[32\\]", "Salt\\[16\\]", "Secret\\[8\\]", "Associated data\\[12\\]"].map(field).join(" ");
+    const settings = ["Memory", "Passes", "Parallelism"].map(number).join(" ");
+    yield { algorithm, calls: [[`hash_password ${algorithm} ${input} ${settings} 32`, field("Tag")]] };
+  }
+
   const rfc8032 = await readRfc("https://www.rfc-editor.org/rfc/rfc8032.txt");
   for (const part of section(rfc8032, /\n7\. .*\n/, /\n8\. /).split(/ALGORITHM:\n/).slice(1)) {
     const algorithm = part.trim().split("\n")[0];
@@ -947,8 +981,8 @@ export const sources = {
   wycheproof: { title: "Wycheproof", link: "[Wycheproof](https://github.com/C2SP/wycheproof)", vectors: wycheproofVectors },
   keccak: { title: "Keccak team", link: "[Keccak team](https://keccak.team/archives.html)", vectors: keccakVectors },
   rfc: {
-    title: "RFC 4231, 5869, 6979, 7748, 8032, and 8439",
-    link: "RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [6979](https://www.rfc-editor.org/rfc/rfc6979), [7748](https://www.rfc-editor.org/rfc/rfc7748), [8032](https://www.rfc-editor.org/rfc/rfc8032), and [8439](https://www.rfc-editor.org/rfc/rfc8439)",
+    title: "RFC 4231, 5869, 6979, 7748, 7914, 8032, 8439, and 9106",
+    link: "RFC [4231](https://www.rfc-editor.org/rfc/rfc4231), [5869](https://www.rfc-editor.org/rfc/rfc5869), [6979](https://www.rfc-editor.org/rfc/rfc6979), [7748](https://www.rfc-editor.org/rfc/rfc7748), [7914](https://www.rfc-editor.org/rfc/rfc7914), [8032](https://www.rfc-editor.org/rfc/rfc8032), [8439](https://www.rfc-editor.org/rfc/rfc8439), and [9106](https://www.rfc-editor.org/rfc/rfc9106)",
     vectors: rfcVectors,
   },
   "xchacha-draft": { title: "XChaCha draft", link: "[XChaCha draft](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03)", vectors: draftVectors },

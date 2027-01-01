@@ -23,6 +23,7 @@ const signers = ["Ed25519", "ECDSA-P-256", "ECDSA-secp256k1", "Schnorr"].flatMap
 const cases = [
   ...bulk,
   ["HMAC-SHA-256", "32"],
+  ...["Argon2id", "scrypt", "PBKDF2-SHA-256"].map((name) => [name, "hash"]),
   ...signers,
   ["Recovery", "recover"],
   ["X25519", "agree"],
