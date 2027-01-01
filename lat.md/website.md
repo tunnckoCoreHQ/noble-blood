@@ -4,7 +4,7 @@ The site at https://noble-blood.wgw.lol has a landing page and the docs. Blume b
 
 The project is the folder `site`, with its own `package.json` and lockfile.
 
-- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, the line that switches between AWS-LC and pure Blood, six calls of [[docs/guide/speed.md]] with their factor against the noble libraries, and the small program from there. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
+- The landing page at `/` is [[site/pages/index.astro]]. It presents a crypto library: the command that installs each package, one example with the line that wipes a key, what is in it, the line that switches between AWS-LC and pure Blood, six calls of [[docs/guide/speed.md]] with their factor against the noble libraries as a chart, and the small program from there. How the library is built stays in the docs and here. The page reads the version of its commands from [[pkg/core/package.blood]], because a release writes only the packages, the README, and the guide.
 - The page `docs/guide/install.md` is `/docs/guide/install`. The sidebar follows the folders.
 - A code block in Blood is written as `rust`, because no highlighter knows Blood. The file `site/theme.css` shows the label "Blood" on it.
 - A code block never scrolls. The lines are broken by hand for a phone of 390 px, where 50 characters fit, and [[tools/code-width.sh]] refuses a longer line of Blood in the README and in `docs`. Only a long command or URL wraps: [[site/code-wrap.ts]] marks where it can break, and a copy of the code does not change.
@@ -14,6 +14,7 @@ The project is the folder `site`, with its own `package.json` and lockfile.
 
 The brand is a knight's helmet in red light on black. The name in the logo and on the landing page is "Noble Blood". The packages, the repo, and the text of the docs keep "noble-blood".
 
+- **No number is in Marcellus,** because its digits have different heights. The chart of the landing page has Geist, with digits of one width. Its bars are to scale.
 - **The logo** is `site/public/logo.svg`, a mask. The favicon `site/public/icon.svg` is the same mask in black on red.
 - **The fonts** are Marcellus for headings, Geist for text, and Geist Mono for code. Marcellus has only one weight, so no heading is bold.
 - **The landing page is black** in the light theme too, with its header and footer. The docs follow the theme of the reader.

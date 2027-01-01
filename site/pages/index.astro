@@ -48,18 +48,19 @@ const implementations = [
 
 // From `docs/guide/speed.md`: the factor of AWS-LC against the noble libraries, and the number of AWS-LC.
 const calls = [
-  { factor: "41x", name: "X25519", exact: "44,067 key agreements/s" },
-  { factor: "38x", name: "AES-256-GCM", exact: "encrypts 4,716 MB a second" },
-  { factor: "32x", name: "Ed25519", exact: "67,787 signatures/s" },
-  { factor: "26x", name: "ECDSA P-256", exact: "68,107 randomized signatures/s" },
-  { factor: "6.5x", name: "ML-KEM-768", exact: "86,548 post-quantum key exchanges/s" },
-  { factor: "6.5x", name: "ML-DSA-65", exact: "28,689 post-quantum verifications/s" },
+  { name: "X25519", counted: "key agreements", factor: 41, exact: "44,067/s" },
+  { name: "AES-256-GCM", counted: "data encrypted", factor: 38, exact: "4,716 MB/s" },
+  { name: "Ed25519", counted: "signatures", factor: 32, exact: "67,787/s" },
+  { name: "ECDSA P-256", counted: "randomized signatures", factor: 26, exact: "68,107/s" },
+  { name: "ML-KEM-768", counted: "post-quantum key exchanges", factor: 6.5, exact: "86,548/s" },
+  { name: "ML-DSA-65", counted: "post-quantum verifications", factor: 6.5, exact: "28,689/s" },
 ];
+const longest = Math.max(...calls.map(({ factor }) => factor));
 
 // The row for pure Blood in the table of the small program, on the same page.
 const program = [
-  { value: "305 KB", text: "for the whole program" },
-  { value: "2.1 MB", text: "of memory at its peak" },
+  { value: "305 KB", text: "in size" },
+  { value: "2.1 MB", text: "of memory" },
   { value: "0.86 ms", text: "from start to end" },
 ];
 
@@ -220,31 +221,36 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
 
     <section class="speed">
       <img
-        src="/brand/steel-2000.avif"
-        srcset="/brand/steel-1000.avif 1000w, /brand/steel-2000.avif 2000w"
-        sizes="(min-width: 1600px) 1600px, (min-width: 56rem) 100vw, 200vw"
-        width="2000"
-        height="800"
+        src="/brand/steel-1400.avif"
+        srcset="/brand/steel-700.avif 700w, /brand/steel-1400.avif 1400w"
+        sizes="(min-width: 1600px) 1060px, (min-width: 56rem) 66vw, 200vw"
+        width="1400"
+        height="1740"
         alt=""
         loading="lazy"
       />
-      <h2>Faster than noble JS</h2>
-      <p>Compared with Paul Miller's noble libraries. One core, AWS-LC. <a href="/docs/guide/speed">All calls, also the slower ones</a></p>
-      <ul>
-        {calls.map(({ factor, name, exact }) => (
-          <li><strong>{factor}</strong> {name} <small>{exact}</small></li>
-        ))}
-      </ul>
-    </section>
-
-    <section class="program">
-      <h2>A whole program in pure Blood</h2>
-      <p>It makes a key, signs a message, and verifies it with Ed25519. No C code. <a href="/docs/guide/speed#a-small-program">How it is measured</a></p>
-      <ul>
-        {program.map(({ value, text }) => (
-          <li><strong>{value}</strong> {text}</li>
-        ))}
-      </ul>
+      <div class="text">
+        <h2>Faster than <mark class="stamp">noble JS</mark></h2>
+        <p>Compared with Paul Miller's noble libraries. One core, AWS-LC. <a href="/docs/guide/speed">All calls, also the slower ones</a></p>
+        <ul class="chart">
+          {calls.map(({ name, counted, factor, exact }) => (
+            <li>
+              <b>{name}</b>
+              <span class="bar" style={`--part: ${factor / longest}`}><strong>{factor}x</strong></span>
+              <span class="counted">{counted}</span>
+              <span class="exact">{exact}</span>
+            </li>
+          ))}
+        </ul>
+        <div class="program">
+          <p><a href="/docs/guide/speed#a-small-program">A whole program in pure Blood</a> that makes a key, signs and verifies:</p>
+          <ul>
+            {program.map(({ value, text }) => (
+              <li><strong>{value}</strong> {text}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </section>
   </div>
 </PageLayout>
@@ -475,8 +481,7 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
 
   h1,
   h2,
-  dt,
-  strong {
+  dt {
     font-family: var(--font-display);
     font-weight: 400;
     letter-spacing: -0.02em;
@@ -902,79 +907,176 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
   }
 
   /* The face of the helmet is above the numbers. */
+  /* The picture and its glow are under the whole part, from edge to edge. */
   .speed {
-    padding: min(27.5vw, 27.5rem) clamp(1.25rem, 4vw, 4rem) min(3.5vw, 3.5rem);
+    padding-block: clamp(4rem, 8vw, 8rem);
+    background:
+      radial-gradient(60% 50% at 78% 45%, #7a0f16, #0000),
+      radial-gradient(70% 70% at 10% 60%, #3a070c, #0000),
+      #1b0507;
+    mask-image: linear-gradient(180deg, #0000, #000 9%, #000 91%, #0000);
   }
 
   .speed img {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: min(40vw, 640px);
+    top: 0;
+    right: 0;
+    width: 58%;
+    height: 100%;
     object-fit: cover;
-    mask-image:
-      linear-gradient(0deg, #0000 12%, #000 46%),
-      linear-gradient(180deg, #0000, #000 22%),
-      linear-gradient(90deg, #0000, #000 var(--side)),
-      linear-gradient(270deg, #0000, #000 var(--side));
+    object-position: 60% 30%;
+    mask-image: linear-gradient(90deg, #0000 5%, #000 60%);
   }
 
-  .program {
-    padding-inline: clamp(1.25rem, 4vw, 4rem);
-    padding-bottom: clamp(3rem, 5.25vw, 5.25rem);
-  }
-
-  .speed :is(h2, p, ul) {
+  .speed .text {
     position: relative;
+    width: 58%;
   }
 
-  .speed strong {
-    font-size: min(7.5vw, 7.5rem);
+  .speed h2 mark {
+    display: inline-block;
+    margin: 0;
+    padding: 0 0.18em 0.06em;
+    font-weight: 400;
   }
 
-  :is(.speed, .program) h2 {
-    text-wrap: balance;
-  }
-
-  :is(.speed, .program) ul {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: min(2.75vw, 2.75rem) min(3vw, 3rem);
-    margin-top: clamp(1.75rem, 2.75vw, 2.75rem);
-    font-size: clamp(1rem, 1.25vw, 1.25rem);
-  }
-
-  small {
-    display: block;
+  .speed .text p {
+    margin: 1.25rem 0 clamp(1.75rem, 2.75vw, 2.75rem);
     color: #cdb5b0;
-    font-size: 0.85em;
-    line-height: 1.4;
-  }
-
-  strong {
-    display: block;
-    margin-bottom: 0.1em;
-    font-size: min(6vw, 6rem);
-  }
-
-  :is(.speed, .program) p {
-    max-width: 75rem;
-    margin-top: 1.25rem;
-    color: #cdb5b0;
-    font-size: clamp(1.1rem, 1.375vw, 1.375rem);
-    line-height: 1.5;
     text-wrap: pretty;
   }
 
-  :is(.speed, .program) a {
+  .speed a {
     white-space: nowrap;
     color: #efe4e0;
     text-decoration: underline;
     text-underline-offset: 0.25em;
   }
 
-  :is(.speed, .program) a:hover {
+  .speed a:hover {
     color: var(--red-text);
+  }
+
+  /* The digits of Marcellus have different heights, so every number here is in Geist. */
+  .chart,
+  .program ul {
+    font-size: clamp(1rem, 1.25vw, 1.25rem);
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1.35;
+  }
+
+  .chart li {
+    display: grid;
+    grid-template: "name bar exact" auto "counted bar exact" auto / max-content minmax(0, 1fr) 7rem;
+    align-items: center;
+    column-gap: 1.25rem;
+    padding-block: clamp(0.7rem, 0.95vw, 0.95rem);
+    border-top: 1px solid #7a2229;
+  }
+
+  .chart b {
+    grid-area: name;
+    font-weight: 600;
+  }
+
+  .counted {
+    grid-area: counted;
+    width: 14.25rem;
+    white-space: nowrap;
+    color: #cdb5b0;
+    font-size: 1rem;
+  }
+
+  /* The longest bar leaves room for its factor. */
+  .bar {
+    grid-area: bar;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .bar::before {
+    content: "";
+    width: calc((100% - 4rem) * var(--part));
+    height: 0.875rem;
+    border-radius: 0 2px 2px 0;
+    background: var(--blume-action);
+  }
+
+  .bar strong {
+    color: var(--red-text);
+    font-size: 1.2em;
+    font-weight: 700;
+  }
+
+  .exact {
+    grid-area: exact;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .program {
+    padding-block: 1.1rem;
+    border-block: 1px solid #7a2229;
+  }
+
+  .speed .program p {
+    max-width: none;
+    margin: 0 0 0.6rem;
+    font-size: 1rem;
+  }
+
+  .program ul {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: 1rem;
+    color: #cdb5b0;
+    font-size: 1rem;
+  }
+
+  .program strong {
+    margin-right: 0.2em;
+    color: #efe4e0;
+    font-size: 1.25em;
+    font-weight: 700;
+  }
+
+  /* Beside a name, a bar would be too short here to compare. So it gets a line of its own. */
+  @media (max-width: 75rem) {
+    .speed img {
+      object-position: 30% 30%;
+    }
+
+    .chart li {
+      grid-template: "name factor" auto "bar bar" auto "counted exact" auto / auto auto;
+      row-gap: 0.35rem;
+      padding-block: 0.7rem;
+    }
+
+    .bar {
+      display: contents;
+    }
+
+    .bar::before {
+      grid-area: bar;
+      width: calc(100% * var(--part));
+      height: 0.75rem;
+    }
+
+    .bar strong {
+      grid-area: factor;
+      justify-self: end;
+    }
+
+    .counted,
+    .exact {
+      width: auto;
+    }
+
+    .program strong {
+      display: block;
+    }
   }
 
   @media (max-width: 56rem) {
@@ -1113,6 +1215,49 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
       padding-top: 38svh;
     }
 
+    .speed {
+      padding-block: 40svh 4.5rem;
+    }
+
+    /* The sharp picture ends above the chart, so a faint one is under the rest. */
+    .speed::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: url("/brand/steel-700.avif") 50% / cover;
+      opacity: 0.1;
+    }
+
+    .speed img {
+      right: auto;
+      left: 50%;
+      width: auto;
+      height: min(76svh, 124vw);
+      translate: -50% -4%;
+      mask-image:
+        linear-gradient(0deg, #0000 28%, #000 62%),
+        linear-gradient(90deg, #0000, #000 20%, #000 80%, #0000);
+    }
+
+    .speed .text {
+      width: 100%;
+    }
+
+    .speed .text p {
+      margin: 1rem 0 1.25rem;
+    }
+
+    .counted,
+    .exact,
+    .program ul {
+      font-size: 0.9rem;
+    }
+
+    .speed .program p {
+      margin: 0 0 0.75rem;
+      font-size: 0.95rem;
+    }
+
     dl {
       margin-top: 1.25rem;
     }
@@ -1123,37 +1268,6 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
 
     dd span {
       white-space: nowrap;
-    }
-
-    .speed {
-      padding-block: 48vw 2.5rem;
-    }
-
-    .speed ul {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.25rem 1rem;
-    }
-
-    .program ul {
-      gap: 1rem;
-      font-size: 0.95rem;
-      line-height: 1.4;
-    }
-
-    .speed strong {
-      font-size: min(13vw, 5.5rem);
-    }
-
-    .program strong {
-      font-size: 7.2vw;
-    }
-
-    .speed img {
-      inset: 0 auto auto 50%;
-      width: 200vw;
-      height: auto;
-      translate: -50%;
-      mask-image: linear-gradient(0deg, #0000 15%, #000 80%), linear-gradient(180deg, #0000, #000 12%);
     }
   }
 
@@ -1198,27 +1312,14 @@ noble_blood.core.verify<noble_blood.pq.MlDsa65>(
       font-size: 1.1rem;
     }
 
-    .speed {
-      padding-bottom: 1rem;
-      font-size: 0.9rem;
+    .speed .text p {
+      margin-block: 0.75rem 1rem;
     }
 
-    .speed ul {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.75rem 1.25rem;
-    }
-
-    :is(.speed, .program) ul {
-      font-size: 0.9rem;
-    }
-
-    :is(.speed, .program) strong {
-      font-size: 2.75rem;
-    }
-
-    :is(.speed, .program) p {
-      margin-top: 1rem;
-      font-size: 1rem;
+    .chart,
+    .counted,
+    .exact {
+      font-size: 0.875rem;
     }
 
     .text p {
