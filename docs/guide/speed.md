@@ -10,60 +10,93 @@ search:
 
 These are the numbers of one computer, and yours gives others. Use them to compare the columns. For the time on your machine, [run the command](#run-it).
 
-One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1,000,000 bytes, and `/s` is calls in a second:
+## The numbers
 
-| Algorithm | Call | AWS-LC | pure Blood | noble (JavaScript) |
-| --- | --- | ---: | ---: | ---: |
-| SHA-256 | 64 bytes | 388 MB/s ±1.8% | 830 MB/s ±2.1% | 82.1 MB/s ±7.5% |
-| SHA-256 | 1,024 bytes | 1,652 MB/s ±1.1% | 1,922 MB/s ±0.4% | 178 MB/s ±3.0% |
-| SHA-256 | 16,384 bytes | 2,053 MB/s ±2.2% | 2,085 MB/s ±1.1% | 207 MB/s ±9.5% |
-| SHA-256 | 1,048,576 bytes | 2,080 MB/s ±1.8% | 2,087 MB/s ±0.9% | 214 MB/s ±3.5% |
-| SHA3-256 | 64 bytes | 163 MB/s ±2.9% | 226 MB/s ±1.7% | 57.1 MB/s ±5.7% |
-| SHA3-256 | 1,024 bytes | 469 MB/s ±2.9% | 520 MB/s ±7.0% | 126 MB/s ±6.4% |
-| SHA3-256 | 16,384 bytes | 536 MB/s ±1.2% | 561 MB/s ±1.5% | 158 MB/s ±3.4% |
-| SHA3-256 | 1,048,576 bytes | 535 MB/s ±2.4% | 562 MB/s ±5.0% | 163 MB/s ±7.6% |
-| AES-256-GCM | 64 bytes | 46.3 MB/s ±1.0% | 41.3 MB/s ±1.0% | 23.7 MB/s ±1.8% |
-| AES-256-GCM | 1,024 bytes | 650 MB/s ±1.4% | 565 MB/s ±0.9% | 88.3 MB/s ±1.1% |
-| AES-256-GCM | 16,384 bytes | 3,469 MB/s ±1.3% | 2,999 MB/s ±1.4% | 130 MB/s ±6.0% |
-| AES-256-GCM | 1,048,576 bytes | 4,716 MB/s ±1.1% | 4,024 MB/s ±6.8% | 123 MB/s ±5.2% |
-| ChaCha20-Poly1305 | 64 bytes | 48.1 MB/s ±5.0% | 50.7 MB/s ±3.0% | 40.6 MB/s ±1.5% |
-| ChaCha20-Poly1305 | 1,024 bytes | 608 MB/s ±1.4% | 647 MB/s ±3.5% | 227 MB/s ±3.2% |
-| ChaCha20-Poly1305 | 16,384 bytes | 2,392 MB/s ±1.5% | 2,740 MB/s ±1.9% | 317 MB/s ±2.3% |
-| ChaCha20-Poly1305 | 1,048,576 bytes | 2,882 MB/s ±1.1% | 3,444 MB/s ±1.8% | 333 MB/s ±2.7% |
-| HMAC-SHA-256 | 32 bytes | 710,738/s ±1.0% | 763,034/s ±1.6% | 326,682/s ±1.8% |
-| Argon2id | hash | 60.0/s ±2.3% | 51.9/s ±4.1% | 11.4/s ±5.9% |
-| scrypt | hash | 3.64/s ±1.8% | 3.44/s ±1.5% | 2.79/s ±1.8% |
-| PBKDF2-SHA-256 | hash | 15.3/s ±1.3% | 16.8/s ±3.0% | 2.02/s ±2.7% |
-| Ed25519 | sign | 67,787/s ±1.0% | 56,339/s ±2.3% | 2,095/s ±2.2% |
-| Ed25519 | verify | 15,365/s ±1.2% | 30,140/s ±0.7% | 928/s ±1.0% |
-| ECDSA-P-256 | sign | 1,668/s ±3.5% | 1,674/s ±2.2% | 2,627/s ±1.1% |
-| ECDSA-P-256 | sign_randomized | 68,107/s ±3.3% | 1,671/s ±0.5% | 2,590/s ±0.8% |
-| ECDSA-P-256 | verify | 17,450/s ±0.9% | 3,419/s ±0.8% | 614/s ±3.5% |
-| ECDSA-P-384 | sign | 459/s ±1.7% | 460/s ±1.0% | 1,417/s ±3.9% |
-| ECDSA-P-384 | sign_randomized | 12,988/s ±1.7% | 462/s ±1.9% | 1,396/s ±1.8% |
-| ECDSA-P-384 | verify | 4,903/s ±1.6% | 910/s ±1.0% | 298/s ±1.8% |
-| ECDSA-secp256k1 | sign | 3,092/s ±1.4% | 3,060/s ±2.0% | 2,532/s ±1.8% |
-| ECDSA-secp256k1 | verify | 4,276/s ±1.5% | 6,393/s ±1.8% | 854/s ±1.5% |
-| Schnorr | sign | 2,736/s ±3.0% | 2,752/s ±2.8% | 537/s ±2.3% |
-| Schnorr | verify | 6,844/s ±3.0% | 6,859/s ±2.3% | 884/s ±14% |
-| Recovery | recover | 6,439/s ±0.6% | 6,458/s ±0.7% | 853/s ±7.6% |
-| RSA-2048 | sign | 1,352/s ±1.9% | none | none |
-| RSA-2048 | verify | 63,235/s ±1.9% | none | none |
-| X25519 | agree | 44,067/s ±3.8% | 31,720/s ±0.4% | 1,068/s ±1.2% |
-| ML-KEM-768 | encapsulate | 86,548/s ±2.8% | 9,496/s ±2.1% | 13,272/s ±2.0% |
-| ML-KEM-768 | decapsulate | 41,945/s ±1.2% | 4,598/s ±2.4% | 10,361/s ±1.0% |
-| X-Wing | encapsulate | 24,937/s ±1.6% | 6,034/s ±0.5% | 595/s ±1.7% |
-| X-Wing | decapsulate | 19,192/s ±1.1% | 3,621/s ±1.3% | 614/s ±28% |
-| ML-DSA-65 | sign | 720/s ±2.3% | 717/s ±1.5% | 1,510/s ±1.8% |
-| ML-DSA-65 | verify | 28,689/s ±1.3% | 8,226/s ±1.2% | 4,362/s ±2.9% |
-| SLH-DSA-SHA2-128f | sign | 58.7/s ±1.3% | 58.7/s ±2.6% | 41.5/s ±4.8% |
-| SLH-DSA-SHA2-128f | verify | 2,089/s ±0.5% | 2,071/s ±0.6% | 622/s ±3.0% |
+One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1,000,000 bytes, and `calls/s` is calls in a second.
 
-**The first two columns are native code, and the third is JavaScript.** Node compiles it while it runs. So a row says how long a call takes, and not which code is written better. Where a cell says "none", that side has no such algorithm.
+**The factor compares each call with the noble library in JavaScript.** At 38x, noble-blood is 38 times as fast. Below 1x, it is the slower one. Every factor is rounded down.
+
+### Hashes
+
+| Call | AWS-LC | MB/s | pure Blood | MB/s | JavaScript, MB/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SHA-256, 64 bytes | **4.7x** | 388 | **10x** | 830 | 82.1 |
+| SHA-256, 1,024 bytes | **9.2x** | 1,652 | **10x** | 1,922 | 178 |
+| SHA-256, 16,384 bytes | **9.9x** | 2,053 | **10x** | 2,085 | 207 |
+| SHA-256, 1,048,576 bytes | **9.7x** | 2,080 | **9.7x** | 2,087 | 214 |
+| SHA3-256, 64 bytes | **2.8x** | 163 | **3.9x** | 226 | 57.1 |
+| SHA3-256, 1,024 bytes | **3.7x** | 469 | **4.1x** | 520 | 126 |
+| SHA3-256, 16,384 bytes | **3.3x** | 536 | **3.5x** | 561 | 158 |
+| SHA3-256, 1,048,576 bytes | **3.2x** | 535 | **3.4x** | 562 | 163 |
+| HMAC-SHA-256, 32 bytes | **2.1x** | 22.7 | **2.3x** | 24.4 | 10.5 |
+
+### Ciphers
+
+| Call | AWS-LC | MB/s | pure Blood | MB/s | JavaScript, MB/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AES-256-GCM, 64 bytes | **1.9x** | 46.3 | **1.7x** | 41.3 | 23.7 |
+| AES-256-GCM, 1,024 bytes | **7.3x** | 650 | **6.3x** | 565 | 88.3 |
+| AES-256-GCM, 16,384 bytes | **26x** | 3,469 | **23x** | 2,999 | 130 |
+| AES-256-GCM, 1,048,576 bytes | **38x** | 4,716 | **32x** | 4,024 | 123 |
+| ChaCha20-Poly1305, 64 bytes | **1.1x** | 48.1 | **1.2x** | 50.7 | 40.6 |
+| ChaCha20-Poly1305, 1,024 bytes | **2.6x** | 608 | **2.8x** | 647 | 227 |
+| ChaCha20-Poly1305, 16,384 bytes | **7.5x** | 2,392 | **8.6x** | 2,740 | 317 |
+| ChaCha20-Poly1305, 1,048,576 bytes | **8.6x** | 2,882 | **10x** | 3,444 | 333 |
+
+### Signatures
+
+| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ed25519, sign | **32x** | 67,787 | **26x** | 56,339 | 2,095 |
+| Ed25519, verify | **16x** | 15,365 | **32x** | 30,140 | 928 |
+| ECDSA-P-256, sign | **0.6x** | 1,668 | **0.6x** | 1,674 | 2,627 |
+| ECDSA-P-256, sign_randomized | **26x** | 68,107 | **0.6x** | 1,671 | 2,590 |
+| ECDSA-P-256, verify | **28x** | 17,450 | **5.5x** | 3,419 | 614 |
+| ECDSA-P-384, sign | **0.3x** | 459 | **0.3x** | 460 | 1,417 |
+| ECDSA-P-384, sign_randomized | **9.3x** | 12,988 | **0.3x** | 462 | 1,396 |
+| ECDSA-P-384, verify | **16x** | 4,903 | **3.0x** | 910 | 298 |
+| ECDSA-secp256k1, sign | **1.2x** | 3,092 | **1.2x** | 3,060 | 2,532 |
+| ECDSA-secp256k1, verify | **5.0x** | 4,276 | **7.4x** | 6,393 | 854 |
+| Schnorr, sign | **5.0x** | 2,736 | **5.1x** | 2,752 | 537 |
+| Schnorr, verify | **7.7x** | 6,844 | **7.7x** | 6,859 | 884 |
+| Recovery, recover | **7.5x** | 6,439 | **7.5x** | 6,458 | 853 |
+| RSA-2048, sign |  | 1,352 |  | none | none |
+| RSA-2048, verify |  | 63,235 |  | none | none |
+
+### Key exchange
+
+| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| X25519, agree | **41x** | 44,067 | **29x** | 31,720 | 1,068 |
+
+### Post-quantum
+
+| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ML-KEM-768, encapsulate | **6.5x** | 86,548 | **0.7x** | 9,496 | 13,272 |
+| ML-KEM-768, decapsulate | **4.0x** | 41,945 | **0.4x** | 4,598 | 10,361 |
+| X-Wing, encapsulate | **41x** | 24,937 | **10x** | 6,034 | 595 |
+| X-Wing, decapsulate | **31x** | 19,192 | **5.8x** | 3,621 | 614 |
+| ML-DSA-65, sign | **0.4x** | 720 | **0.4x** | 717 | 1,510 |
+| ML-DSA-65, verify | **6.5x** | 28,689 | **1.8x** | 8,226 | 4,362 |
+| SLH-DSA-SHA2-128f, sign | **1.4x** | 58.7 | **1.4x** | 58.7 | 41.5 |
+| SLH-DSA-SHA2-128f, verify | **3.3x** | 2,089 | **3.3x** | 2,071 | 622 |
+
+### Passwords
+
+| Call | AWS-LC | calls/s | pure Blood | calls/s | JavaScript, calls/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Argon2id, hash | **5.2x** | 60.0 | **4.5x** | 51.9 | 11.4 |
+| scrypt, hash | **1.3x** | 3.64 | **1.2x** | 3.44 | 2.79 |
+| PBKDF2-SHA-256, hash | **7.5x** | 15.3 | **8.3x** | 16.8 | 2.02 |
+
+The 7 rounds differed by at most 7.0% for noble-blood and 28% for JavaScript, counted as half of the distance between the slowest and the fastest round.
+
+**AWS-LC and pure Blood are native code, and the noble libraries are JavaScript.** Node compiles it while it runs. So a row says how long a call takes, and not which code is written better. Where a cell says "none", that side has no such algorithm, and the row has no factor.
 
 ## What the numbers say
 
-- **Hashes and ciphers with long input** are the fastest rows, because AWS-LC and the `std.crypto` of Blood use the instructions of the processor for SHA-256 and AES.
+- **Hashes and ciphers are fastest with long input,** because AWS-LC and the `std.crypto` of Blood use the instructions of the processor for SHA-256 and AES.
 - **Short messages cost more for each byte.** Each call of a cipher also wipes the stack that it used, and that time is the same for 64 bytes and for 16 KB.
 - **AWS-LC is not always the faster one.** Its `verify` of Ed25519 is slower here, because we run a second one for [the keys that AWS-LC takes and we refuse](implementations.md#what-runs-on-what). Pure Blood is also faster for short hashes, SHA3-256, ChaCha20-Poly1305, and `verify` over secp256k1.
 - **Some rows are the same code in both columns.** Signing with ECDSA and ML-DSA, Schnorr, public key recovery, and SLH-DSA run in [pure Blood](implementations.md#what-runs-on-what) with both.
@@ -79,23 +112,26 @@ One core of an AMD Ryzen 5 5625U, a laptop processor, with Node 24.22.3. MB is 1
 
 ## A small program
 
-This program makes a public key, signs one message with Ed25519, and verifies it. The time is from the start of the process to its end, and it has the work of Bash to start it. The program `true` of GNU shows how much that is, because it does nothing.
+This program makes a public key, signs one message with Ed25519, and verifies it. The time is from the start of the process to its end, and it has the work of Bash to start it. The program `true` of GNU shows how much that is, because it does nothing. The memory is the most that the program used at one time.
 
-| Small program | Size | Start, work, and end | Peak memory |
+| Small program | Size, bytes | Time, ms | Memory, MB |
 | --- | ---: | ---: | ---: |
-| AWS-LC | 2,813,664 bytes | 1.04 ms ±1.9% | 2.7 MB |
-| pure Blood | 305,080 bytes | 0.86 ms ±1.5% | 2.1 MB |
-| `true`, which does nothing | | 0.94 ms ±2.9% | |
+| AWS-LC | 2,813,664 | 1.04 | 2.7 |
+| pure Blood | 305,080 | 0.86 | 2.1 |
+| `true`, which does nothing | | 0.94 | |
+
+The times of the 7 rounds differed by at most 2.9%, counted in the same way.
 
 ## How it is measured
 
 - **The same calls.** Each side gets the same keys, messages, and randomness, and takes them through its public API. The script compares a hash of the results and stops when two of them differ. The noble libraries run with the rules of ours, such as no signature of Ed25519 that only ZIP 215 allows.
 - **One core.** Every program runs on the same core, one after the other.
-- **The median of all rounds.** A round has every case with each of the three. The order changes from round to round. The number after ± is half of the distance between the slowest and the fastest round, in percent of the median. No round is thrown away.
-- **Rows that were measured again.** In the full run, 13 rows had more than ±8% in one of their columns, mostly because of one slow round. The table has them from a second run of seven rounds, right after the first. The other cores were 2% busy in both.
+- **The median of all rounds.** A round has every case with each of the three. The order changes from round to round. The percentages below the tables are half of the distance between the slowest and the fastest round, in percent of the median. They are the largest ones of any row. No round is thrown away.
+- **Rows that were measured again.** In the full run, 13 rows had more than 8% in one of their columns, mostly because of one slow round. The table has them from a second run of seven rounds, right after the first. The other cores were 2% busy in both.
 - **A warm-up.** Each case runs in a process of its own. Before the clock starts, Node runs the calls for 0.7 seconds, so that it has compiled them, and the native program for 0.05 seconds. Then each one runs for at least 0.2 seconds.
 - **A release build** of the packages as they are, for the default processor of Blood, `x86-64-v3`.
 - **ML-DSA signs 147 messages** that [CCTV](https://github.com/C2SP/CCTV/tree/main/ML-DSA/benchmark) picked, because the number of tries depends on the message. The number in the table is their mean.
+- **HMAC in MB/s** counts the 32 bytes of its message.
 - **The other calls** use a message of 26 bytes for a signature, and the ciphers have no extra data. The ciphers only encrypt.
 
 ## Run it

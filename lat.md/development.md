@@ -208,6 +208,7 @@ The script [[bench/run.sh]] measures the public API in a release build with AWS-
 - **Each case is a process of its own,** so the compiler of Node sees only one algorithm, as in a program that uses one.
 - **The rounds go around all cases,** and the order of the three changes. So a slower minute of the machine meets all of them.
 - **ML-DSA signs a fixed set of messages,** because the number of tries depends on the message. The set is from CCTV, and the script pins its checksum. It is downloaded and not in the repo, because CCTV names no license.
+- **The script writes the tables of the page.** [[bench/table.mjs]] has the groups, the units, and the factor against JavaScript, rounded down. The README has some of the rows, copied by hand. [[website#The tables of speed]] says how the site colors them.
 
 ## Workflows
 

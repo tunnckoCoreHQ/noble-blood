@@ -115,3 +115,120 @@ h4,
     text-align: center;
   }
 }
+
+/* The tables of the speed page, which `speed-tables.ts` marks. Each factor has a bar, and a full bar is 50x. The faster the redder. */
+.prose table.speed {
+  table-layout: fixed;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.blume-table-scroll:has(> table.speed) {
+  container-type: inline-size;
+}
+
+.prose table.speed :is(th, td) {
+  padding: 0.5rem 0.75rem 0.625rem;
+  vertical-align: baseline;
+}
+
+.prose table.speed th {
+  white-space: normal;
+}
+
+.prose table.speed th:first-child {
+  width: 33%;
+}
+
+.prose table.speed th:last-child {
+  width: 17%;
+}
+
+.prose table.speed td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.prose table.speed :is(th, td):not(:first-child) {
+  padding-left: 0;
+}
+
+.prose table.speed td:not(:first-child, .factor) {
+  color: var(--blume-muted-foreground);
+}
+
+.prose table.speed td.factor {
+  --edge: 0.75rem;
+  --bar: 2.125rem;
+  --strength: min(100%, var(--times) * 5%);
+  --color: color-mix(in oklab, var(--blume-accent) var(--strength), var(--blume-foreground));
+  background: linear-gradient(var(--color), var(--color)) no-repeat right var(--edge) top var(--bar) / calc(min(1, var(--times) / 50) * (100% - var(--edge))) 4px;
+  text-align: right;
+}
+
+.prose table.speed td.factor strong {
+  color: var(--color);
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+/* A slower call has a gray frame instead of a bar, so it does not need the color. */
+.prose table.speed td.slower {
+  --color: var(--blume-muted-foreground);
+  background: none;
+}
+
+.prose table.speed td.slower strong {
+  border: 1px dashed currentcolor;
+  border-radius: var(--blume-radius);
+  padding: 0 0.3rem;
+}
+
+/* On a phone the name gets a line of its own, and each factor is above its number. */
+@container (max-width: 36rem) {
+  .prose table.speed,
+  .prose table.speed :is(thead, tbody) {
+    display: block;
+  }
+
+  .prose table.speed tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 1rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .prose table.speed :is(th, td):is(:nth-child(n)) {
+    width: auto;
+    padding: 0;
+  }
+
+  .prose table.speed td.factor {
+    --edge: 0px;
+    --bar: 1.625rem;
+    padding-bottom: 0.375rem;
+  }
+
+  .prose table.speed td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .prose table.speed :is(th, td):is(:nth-child(2), :nth-child(4)) {
+    grid-row: 2;
+  }
+
+  .prose table.speed :is(th, td):is(:nth-child(3), :nth-child(5), :nth-child(6)) {
+    grid-row: 3;
+  }
+
+  .prose table.speed th:last-child {
+    grid-row: 2 / span 2;
+  }
+}
+
+/* The table of the small program is on the same page, and fits on a phone when its header can wrap. */
+@media (max-width: 40rem) {
+  .prose:has(table.speed) .blume-table-scroll > table:not(.speed) :is(th, td) {
+    padding-inline: 0.5rem;
+    white-space: normal;
+  }
+}
