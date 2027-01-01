@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 for program in calls search; do
   mkdir -p "$work/$program/pkg"
   cp -r "$root"/pkg/* "$root/tools/memory/$program" "$work/$program/pkg/"
-  cp "$root/tools/memory/shim.c" "$work/$program/pkg/$program/"
+  cp "$root/tools/memory/shim.c" "$root/tools/memory/rsa_values.h" "$work/$program/pkg/$program/"
   cp "$root/workspace.blood" "$root/package.lock" "$work/$program/"
   find "$work/$program/pkg" -name '*_tests.blood' -delete
 done

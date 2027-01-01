@@ -70,6 +70,62 @@
         "a curve that we do not have": 350
       }
     },
+    "RSA-PKCS1-other": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 128
+      }
+    },
+    "RSA-PKCS1-SHA-256": {
+      "passed": 56,
+      "failed": 0,
+      "leftOut": {
+        "an RSA key below 2048 bits": 18
+      }
+    },
+    "RSA-PKCS1-SHA-384": {
+      "passed": 56,
+      "failed": 0,
+      "leftOut": {
+        "an RSA key below 2048 bits": 18
+      }
+    },
+    "RSA-PKCS1-SHA-512": {
+      "passed": 56,
+      "failed": 0,
+      "leftOut": {
+        "an RSA key below 2048 bits": 18
+      }
+    },
+    "RSA-PSS-other": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 128
+      }
+    },
+    "RSA-PSS-SHA-256": {
+      "passed": 28,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 46
+      }
+    },
+    "RSA-PSS-SHA-384": {
+      "passed": 28,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 46
+      }
+    },
+    "RSA-PSS-SHA-512": {
+      "passed": 18,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 56
+      }
+    },
     "AES-128-GCM": {
       "passed": 750,
       "failed": 0,
@@ -206,6 +262,55 @@
       "leftOut": {
         "a check of a public key alone": 4,
         "Ed25519 with a context or a hashed message": 47
+      }
+    },
+    "RSA-X9.31": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "RSA with the padding of ANSI X9.31": 360
+      }
+    },
+    "RSA-PKCS1-SHA-256": {
+      "passed": 15,
+      "failed": 0,
+      "leftOut": {
+        "an RSA exponent below 65537, or above 33 bits": 129
+      }
+    },
+    "RSA-PKCS1-SHA-512": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "an RSA exponent below 65537, or above 33 bits": 18
+      }
+    },
+    "RSA-PSS-SHA-256": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 38
+      }
+    },
+    "RSA-PSS-SHA-512": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 18
+      }
+    },
+    "RSA-PKCS1-other": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 342
+      }
+    },
+    "RSA-PSS-other": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 526
       }
     },
     "ECDSA": {
@@ -513,6 +618,67 @@
       "leftOut": {
         "the same input as another vector": 1554,
         "a public key of another algorithm, or in malformed ASN.1 or JWK": 32
+      }
+    },
+    "RSA-PKCS1-other": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 40
+      }
+    },
+    "RSA-PKCS1-SHA-256": {
+      "passed": 1055,
+      "failed": 0,
+      "leftOut": {
+        "an RSA key below 2048 bits": 17,
+        "an RSA exponent below 65537, or above 33 bits": 6
+      }
+    },
+    "RSA-PKCS1-SHA-384": {
+      "passed": 1059,
+      "failed": 0,
+      "leftOut": {
+        "an RSA key below 2048 bits": 16
+      }
+    },
+    "RSA-PKCS1-SHA-512": {
+      "passed": 1059,
+      "failed": 0,
+      "leftOut": {
+        "an RSA key below 2048 bits": 8,
+        "an RSA exponent below 65537, or above 33 bits": 4
+      }
+    },
+    "RSA-PSS-SHA-256": {
+      "passed": 325,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 372,
+        "the same input as another vector": 217
+      }
+    },
+    "RSA-PSS-SHA-512": {
+      "passed": 180,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 590,
+        "the same input as another vector": 180
+      }
+    },
+    "RSA-PSS-other": {
+      "passed": 0,
+      "failed": 0,
+      "leftOut": {
+        "a hash that we do not have": 120
+      }
+    },
+    "RSA-PSS-SHA-384": {
+      "passed": 283,
+      "failed": 0,
+      "leftOut": {
+        "PSS with a salt of another length, or a mask of another hash": 58,
+        "the same input as another vector": 1
       }
     },
     "ML-KEM-512": {

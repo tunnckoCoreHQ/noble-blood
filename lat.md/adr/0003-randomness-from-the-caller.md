@@ -10,6 +10,8 @@ A package of its own for the keys would keep the right apart too. It was rejecte
 
 An encapsulation takes the source in the same way, and not the bytes. They are as secret as the shared secret, so the library draws them, wipes them, and checks their number. The extra randomness of a signature stays an argument of bytes, because nobody has to keep it secret afterwards.
 
+The salt of an RSA signature is the exception, because AWS-LC draws it: [[0009-rsa-only-in-aws-lc#Random bytes inside of AWS-LC]].
+
 ## What follows
 
 The caller gets more to decide, and the checks of this repo cannot prove that a package needs no right.

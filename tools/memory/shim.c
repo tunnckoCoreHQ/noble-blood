@@ -16,6 +16,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "rsa_values.h"
+
 typedef unsigned __int128 u128;
 
 // Both programs: the secret with this name. It comes from the name alone, so both make the same one, and
@@ -29,6 +31,18 @@ __attribute__((noinline)) void memory_secret(const uint8_t *name, size_t name_le
         z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
         out[i] = (uint8_t)((z ^ (z >> 31)) >> 24);
     }
+}
+
+// Both programs: a value of `rsa_values.h`, such as `p`, written byte by byte as above. Gives its length, and writes nothing without room.
+__attribute__((noinline)) uint64_t memory_rsa_value(const uint8_t *name, size_t name_len, volatile uint8_t *out, size_t len) {
+    for (int i = 0; i < RSA_VALUES; i++) {
+        if (strlen(rsa_values[i].name) != name_len || memcmp(rsa_values[i].name, name, name_len)) continue;
+        if (len < rsa_values[i].len) return rsa_values[i].len;
+        memory_secret(name, name_len, out, rsa_values[i].len);
+        for (uint32_t at = 0; at < rsa_values[i].len; at++) out[at] ^= rsa_values[i].masked[at];
+        return rsa_values[i].len;
+    }
+    return 0;
 }
 
 // The program that makes the calls.
@@ -109,6 +123,16 @@ void memory_add(const uint8_t *name, size_t name_len, const uint8_t *bytes, size
         add_chunk(reversed << 32 | reversed >> 32, value_count, (uint32_t)at);
     }
     value_count++;
+}
+
+// Adds every value of the RSA key that is secret.
+void memory_add_rsa(void) {
+    static uint8_t bytes[sizeof(rsa_values[0].masked)];
+    for (int i = RSA_FIRST_SECRET; i < RSA_VALUES; i++) {
+        const uint8_t *name = (const uint8_t *)rsa_values[i].name;
+        size_t name_len = strlen(rsa_values[i].name);
+        memory_add(name, name_len, bytes, memory_rsa_value(name, name_len, bytes, sizeof(bytes)));
+    }
 }
 
 static int is_held(const char *held, const char *name) {

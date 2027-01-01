@@ -8,6 +8,7 @@ namespace memory_search
 extern service Memory {
     fn secret(name: [u8], mut out: [u8]) = "memory_secret";
     fn forget() = "memory_forget";
+    fn add_rsa() = "memory_add_rsa";
     fn add(name: [u8], bytes: [u8]) = "memory_add";
     fn run(program: [u8], call: [u8], mut stops: [u64]) -> u32 = "memory_run";
     fn sha256_block(block: [u8], mut out: [u8]) = "memory_sha256_block";
@@ -16,14 +17,14 @@ extern service Memory {
 }
 
 /// The names are the ones of the program `calls`.
-priv const CALLS: [str; 45] = [
+priv const CALLS: [str; 46] = [
     "wipes", "SHA-256", "SHA-256, long key", "SHA-384", "SHA-512", "SHA-512, long key", "SHA3-224", "SHA3-256",
     "SHA3-384", "SHA3-512", "Keccak-256", "Keccak-256, long key", "PBKDF2 over SHA-256",
     "PBKDF2 over SHA-256, long password", "PBKDF2 over SHA-512", "PBKDF2 over SHA3-256", "Argon2id", "Argon2id, two lanes", "scrypt",
     "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305",
     "XChaCha20-Poly1305", "Ed25519", "ECDSA", "ECDSA of a digest", "Schnorr", "ECDSA over P-256",
     "ECDSA over P-256 of a digest", "ECDH over P-256", "ECDH over secp256k1", "X25519", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
-    "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
+    "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-128f", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "RSA",
     "leak on the stack", "leak on the deep stack", "leak on the heap",
 ]
 
@@ -510,6 +511,7 @@ priv fn add_secrets(call: str) needs { Memory, noble_blood.core.Crypto } fails {
         "ML-DSA-44" => { add_ml_dsa<noble_blood.pq.MlDsa44>(call)? },
         "ML-DSA-65" => { add_ml_dsa<noble_blood.pq.MlDsa65>(call)? },
         "ML-DSA-87" => { add_ml_dsa<noble_blood.pq.MlDsa87>(call)? },
+        "RSA" => { Memory.add_rsa() },
         // The planted leaks and the wipes have only the key.
         _ => { let _ = secret("key", 32) },
     }

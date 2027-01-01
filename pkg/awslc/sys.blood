@@ -35,4 +35,10 @@ pub shareable extern service Sys {
 
     priv fn ml_dsa_public_key(size: u32, seed: [u8], mut out: [u8]) -> i32 = "noble_blood_ml_dsa_public_key"
     priv fn ml_dsa_verify(size: u32, public_key: [u8], message: [u8], signature: [u8]) -> i32 = "noble_blood_ml_dsa_verify"
+
+    /// This one gives how many bytes `n` has, and 0 for a key that it refuses.
+    priv fn rsa_read_pkcs8(der: [u8], mut out: [u8]) -> i32 = "noble_blood_rsa_read_pkcs8"
+    priv fn rsa_check_key(key: [u8]) -> i32 = "noble_blood_rsa_check_key"
+    priv fn rsa_sign(padding: u32, hash: u32, key: [u8], message: [u8], mut out: [u8]) -> i32 = "noble_blood_rsa_sign"
+    priv fn rsa_verify(padding: u32, hash: u32, public_key: [u8], message: [u8], signature: [u8]) -> i32 = "noble_blood_rsa_verify"
 }

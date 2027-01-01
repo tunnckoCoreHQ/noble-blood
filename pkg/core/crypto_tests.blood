@@ -92,6 +92,8 @@ layer Marks: Crypto {
         if public_key[0] == 9 { fail .InvalidPublicKey }
     }
     fn write_shared_secret(algorithm: Algorithm, secret_key: [u8], received: [u8], mut out: [u8]) { out[0] = 13 }
+    fn read_rsa_pkcs8(der: [u8], mut out: [u8]) -> u64 { 0 }
+    fn check_rsa_key(secret_key: [u8]) -> bool { false }
 }
 
 fn marked_key() -> SecretKey<Marked> fails { Error } {
@@ -139,5 +141,18 @@ test "an algorithm without a name runs its own code with any implementation" {
         hasher.update([1])
         hasher.update([2])
         assert Hasher.finish(move hasher) == pure_hash<Sha256>([1, 2])
+    }
+}
+
+test "only pure Blood misses an algorithm, and it says which" {
+    let only_picked = [Algorithm.RsaPkcs1Sha256, .RsaPkcs1Sha384, .RsaPkcs1Sha512, .RsaPssSha256, .RsaPssSha384, .RsaPssSha512]
+    let everywhere = [Algorithm.Other, .Sha256, .Keccak256, .Aes256Gcm, .Ed25519, .P256Ecdsa, .X25519, .XWing, .MlDsa87]
+    provide { PureBlood } {
+        for algorithm in only_picked { assert !supports(algorithm) }
+        for algorithm in everywhere { assert supports(algorithm) }
+    }
+    provide { Marks } {
+        for algorithm in only_picked { assert supports(algorithm) }
+        for algorithm in everywhere { assert supports(algorithm) }
     }
 }

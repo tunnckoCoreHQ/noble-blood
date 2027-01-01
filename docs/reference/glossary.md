@@ -13,7 +13,7 @@ A named cryptographic function with a public specification.
 _Avoid_: Cipher suite, scheme
 
 **Implementation**:
-The code that runs an algorithm underneath the API. There are two: AWS-LC with the pure-Blood code for the rest, and only the pure-Blood code.
+The code that runs an algorithm underneath the API. There are two: AWS-LC with the pure-Blood code for the rest, and only the pure-Blood code, which has no RSA.
 _Avoid_: Backend, provider, engine
 
 **AWS-LC**:
@@ -41,7 +41,7 @@ The bytes that an algorithm gives for a password and a salt, slowly on purpose. 
 _Avoid_: Encrypted password, tag, derived key
 
 **Salt**:
-Random bytes that are stored beside a password hash, so that the same password gives another hash for each user. It is no secret. The salt of HKDF is an optional public input.
+Random bytes that are stored beside a password hash, so that the same password gives another hash for each user. It is no secret. The salt of HKDF is an optional public input. The salt of PSS is in the signature, and everybody may know it.
 _Avoid_: Nonce, pepper
 
 **Settings**:
@@ -119,6 +119,14 @@ _Avoid_: Recovery id, `v`, parity
 **Parameter set**:
 One of the versions of an algorithm that its specification names, with fixed lengths and a fixed strength, such as ML-DSA-65 or SLH-DSA-SHA2-128s.
 _Avoid_: Variant, level, mode
+
+**Padding**:
+How RSA puts the digest of a message into a number as large as its key. There are two: PKCS#1 v1.5, and PSS, which adds a salt.
+_Avoid_: Scheme, encoding
+
+**Prime**:
+One of the two secret numbers `p` and `q` of an RSA key, whose product is the public `n`.
+_Avoid_: Factor
 
 **Test vector**:
 An input with the result that an algorithm must give for it.

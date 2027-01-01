@@ -103,7 +103,7 @@ The other three checks run each algorithm with both implementations in one run. 
 
 The script [[tools/ctgrind.sh]] builds a release and runs it in Valgrind, with the secret key and the randomness marked as undefined memory, and for the ciphers also the message. Valgrind then reports each branch and each memory address that depends on them.
 
-The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness and with the recovery number, and reads two keys that are refused. It also encrypts and decrypts with each cipher, for lengths that take every path of the native code. For each key agreement, two sides with marked keys agree. PBKDF2 and the [[development#The check for timing leaks#Code that reads memory by the password|other password hashes]] run with a marked password. For each key encapsulation it makes a key, encapsulates, and decapsulates a right ciphertext and forged ones. SLH-DSA signs with three of its fast sets, which have each hash, and only with extra randomness, because without it only a public value takes its place. ML-DSA signs four messages with each set, so that the signer also throws signatures away. A new algorithm of our own that handles a secret joins it.
+The method and its name are from `tools/ctgrind` of Blood. The program [[tools/ctgrind/main.blood]] calls the public API: it reads a key, makes its public key, signs with and without randomness and with the recovery number, and reads two keys that are refused. It also encrypts and decrypts with each cipher, for lengths that take every path of the native code. For each key agreement, two sides with marked keys agree. PBKDF2 and the [[development#The check for timing leaks#Code that reads memory by the password|other password hashes]] run with a marked password. For each key encapsulation it makes a key, encapsulates, and decapsulates a right ciphertext and forged ones. SLH-DSA signs with three of its fast sets, which have each hash, and only with extra randomness, because without it only a public value takes its place. ML-DSA signs four messages with each set, so that the signer also throws signatures away. RSA, with AWS-LC only, reads a right and a wrong key from their numbers, and signs with both paddings. A new algorithm of our own that handles a secret joins it.
 
 - **Two planted leaks must fail,** one by a branch and one by an address. Else Valgrind sees nothing, and a pass means nothing. The report has to name the function of the leak and its kind, and have no other error. A compiler can remove a branch that only picks a result, and then Valgrind reports the exit code instead. So the planted branch guards a call with an effect, which every LLVM has to keep.
 - **AWS-LC and pure Blood.** Everything runs with both. In AWS-LC, [[overview#AWS-LC#What the check for timing leaks allows|a list of functions]] may branch.
@@ -131,6 +131,8 @@ Argon2d is not checked, because every read in it depends on the password. The pa
 It watches one run on one machine, and it proves nothing about the paths that this run does not take.
 
 - It runs on x86-64 only. Code for ARM is not checked.
+- It does not see how AWS-LC reads an RSA key in PKCS#8. The lengths in that format are public and between the secret numbers.
+- The sizes of the secret numbers of RSA are [[overview#AWS-LC#What the check for timing leaks allows|marked as public]].
 - Another version of Clang can make other code. CI and the flake have different ones.
 - Valgrind does not have the SHA instructions of newer processors, so SHA-256 runs in its version without them. It has no AVX-512 either. AWS-LC picks its code by the processor while it runs, so its versions for newer processors are not checked, such as the ones for AES-GCM and SHA-3.
 - An entry in `awslc.supp` hides every branch of its function. A new leak there would show only as a memory address or a division.
@@ -141,11 +143,11 @@ It watches one run on one machine, and it proves nothing about the paths that th
 
 The script [[tools/memory.sh]] builds a release, stops it after each call of the public API, and searches all of its memory for secrets. It is a part of `ci / test`, so a secret that stays blocks a merge, also a move to a new Blood.
 
-Everything runs with AWS-LC and with pure Blood. It covers HMAC and HKDF with each hash, PBKDF2 with three hashes, Argon2id, scrypt, each cipher, also after a failed decryption, each signature algorithm, also after a refused key, each key agreement, also with a refused public key, three fast sets of SLH-DSA, each set of ML-DSA, also for the signatures that the signer throws away, and each key encapsulation, also for a forged ciphertext. It looks for the keys, for the values between the steps that give a key away, and for the message of a cipher.
+Everything runs with AWS-LC and with pure Blood. It covers HMAC and HKDF with each hash, PBKDF2 with three hashes, Argon2id, scrypt, each cipher, also after a failed decryption, each signature algorithm, also after a refused key, each key agreement, also with a refused public key, three fast sets of SLH-DSA, each set of ML-DSA, also for the signatures that the signer throws away, each key encapsulation, also for a forged ciphertext, and RSA, also after a refused key and for pure Blood, which refuses every one. It looks for the keys, for the values between the steps that give a key away, and for the message of a cipher.
 
 - **Two programs.** [[tools/memory/calls/main.blood]] makes the calls and computes nothing else with a secret, because that would leave copies of its own. [[tools/memory/search/main.blood]] computes the values, starts the first one, and reads its memory. So the values that it looks for are never in the memory that it searches.
 - **Our packages run as we ship them.** The search needs private functions of three packages, so the script adds the files in `tools/memory/values` to the copy of the packages for the search only.
-- **The values are right.** The search makes the signature or the shared secret from them and compares it with the one of the public API.
+- **The values are right.** The search makes the signature or the shared secret from them and compares it with the one of the public API. For RSA, the script [[tools/memory/rsa_values.mjs]] made the key and the values one time and compared them with OpenSSL. They are in the programs under a mask, so the search does not find them there.
 - **It looks for each 8 bytes on their own,** in both byte orders, because the compiler often keeps only a part of a value.
 - **What the program still holds has to be there.** A key that is not wiped yet is at exactly one place on the heap. A second copy is a leak, and no copy means that the search sees nothing.
 - **Three planted leaks must fail:** one on the stack, one on the heap, and one so deep on the stack that `wipe_stack` does not reach it. The search has to find each at its own place and nowhere else. Three more calls check that `wipe`, `wipe_stack`, and `wipe_deep_stack` remove what the ones on the stack leave.
@@ -163,6 +165,7 @@ It sees one build on one machine, at the moment after a call. A value in another
 - A piece that is shorter than 8 bytes is not found.
 - For HMAC, the state of the hash after the padded key is computed for SHA-256 only. The powers of the hash key of GCM are not computed.
 - The numbers inside of the native X25519 are not on the list, only the key, its scalar, and the shared secret.
+- AWS-LC hides an RSA signature behind a random number while it makes it, so the powers on the way are not on the list. The numbers of the key, the forms of them that AWS-LC computes, and the two halves of the signature are.
 - The noise of ML-KEM and the layers of its transforms are not on the list, only the random bytes before and the result after.
 - For ML-DSA, the small secret numbers themselves are not on the list, only the random bytes before and the transforms after. Of their products with the challenge, it has the pairs of negative numbers. The vector `t0` is not there at all, because FIPS 204 does not need it to be secret: a few signatures give it away.
 - For Argon2id, it has the first digest and the first two blocks of each lane, which let somebody check a guess fast. It does not have the blocks that are computed from them. For scrypt it has every block.
@@ -175,7 +178,7 @@ The script [[tools/vectors.sh]] runs the complete published files against the pu
 
 The table in the README has its counts. The page [[docs/guide/vectors.md]] says for users what it runs, what it leaves out, and why.
 
-- **A vector counts one time,** and only when both implementations are right.
+- **A vector counts one time,** and only when both implementations are right. For RSA, pure Blood is right with `Unsupported`.
 - **The program knows no result.** [[tools/vectors/main.blood]] gets one call on each line and answers it. The scripts beside it are in JavaScript and judge the answers, so a mistake in our code cannot hide itself.
 - **Each count is pinned.** The file `tools/vectors/expected.json` has them, and a run fails on any other. It also fails when the README or the page has other rows.
 - **Each file is pinned** by its checksum in `tools/vectors/pins.json`. The noble libraries come from npm by the checksum of the registry, without an install step, so nothing of them runs before the comparison.

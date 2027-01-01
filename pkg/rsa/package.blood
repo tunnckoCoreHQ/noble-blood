@@ -1,0 +1,10 @@
+/// `noble_blood.rsa`: RSA signatures. They run with AWS-LC only, so the program picks `noble_blood.awslc.AwsLc`. This package
+/// itself has no C code.
+Package {
+    name: "noble_blood.rsa"
+    version: "0.4.2"
+    caps: []
+    deps: [
+        Dep { name: "noble_blood.core", caps: [] },
+    ]
+}

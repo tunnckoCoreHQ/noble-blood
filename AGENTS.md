@@ -46,6 +46,8 @@ pnpm build
 - Never name an algorithm in the README, `docs`, or `site` before its code is on `master`. Never call this library safe, audited, or ready for production.
 - A package in `pkg/<name>` has the name and the namespace `noble_blood.<name>`. Never use only `noble`, which reads as a library of Paul Miller. It starts with the version of `pkg/core`, and with `caps: []` unless it needs more.
 - An algorithm that AWS-LC has runs with AWS-LC and in pure Blood. Both pass the same tests, and give the same bytes and the same refusals. Where AWS-LC differs, our rule wins. Never let one take the place of the other in silence.
+- RSA is the one exception: it runs with AWS-LC only, and with pure Blood it fails with `Unsupported`. ADR 0009 says why. Another algorithm without pure-Blood code needs a decision of the user, and its name in `supports` of `pkg/core/crypto.blood`.
+- Never write an RSA operation of our own: no padding, no modular exponentiation, and no test of a prime.
 - In `pkg`, C code is only in `pkg/awslc`. No other package there gets `ffi` or `allow_ffi`.
 - Read `blood guide` before you write Blood. Blood is pre-alpha: look up a signature with `blood map --sig`, do not recall it.
 - `check` and `test` share the store of the checkout, and the later one can cancel the earlier one. To run them at the same time, give one of them its own: `blood --slot check check`.

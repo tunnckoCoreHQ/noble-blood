@@ -21,7 +21,10 @@ const jobs = { ...sources, ...comparisons };
 // What the program takes as its argument.
 const implementations = ["AWS-LC", "pure-Blood"];
 
-function judgeVector(vector, results) {
+function judgeVector(vector, results, implementation) {
+  if (vector.onlyAwsLc && implementation !== "AWS-LC") {
+    return vector.calls.every((_, i) => results[i] === "!Error.Unsupported");
+  }
   if (vector.judge && !vector.judge(results)) {
     return false;
   }
@@ -72,12 +75,12 @@ async function runJob(program, name) {
   const input = vectors.flatMap(({ calls }) => calls.map(([call]) => call)).join("\n");
   const results = await Promise.all(implementations.map((implementation) => callProgram(program, implementation, input)));
 
-  // A vector passes only when every implementation gives the right result.
+  // A vector passes only when every implementation gives the right result. For RSA, pure Blood has to say that it has none.
   let at = 0;
   for (const vector of vectors) {
     const wrong = implementations.filter((implementation, i) => {
       const own = results[i].slice(at, at + vector.calls.length);
-      if (judgeVector(vector, own)) {
+      if (judgeVector(vector, own, implementation)) {
         return false;
       }
       failures.push(vector.calls.map(([call, want], j) => `${implementation}: ${call.slice(0, 300)}\n  wants ${want}\n  gives ${own[j]}`.slice(0, 900)).join("\n"));
@@ -131,7 +134,7 @@ function printCounts(counts) {
 // `SHA-256` and `SHA-512` are in one family, so a row of a table stays short.
 const families = [
   [/^HMAC-/, "HMAC"], [/^HKDF-/, "HKDF"], [/^PBKDF2-/, "PBKDF2"], [/^Argon2/, "Argon2"], [/^SHA-/, "SHA-2"], [/^SHA3-/, "SHA-3"], [/^AES-/, "AES-GCM"], [/^ML-KEM-/, "ML-KEM"],
-  [/^ML-DSA-/, "ML-DSA"], [/^SLH-DSA-/, "SLH-DSA"], [/^ECDSA/, "ECDSA"], [/^ECDH/, "ECDH"],
+  [/^ML-DSA-/, "ML-DSA"], [/^SLH-DSA-/, "SLH-DSA"], [/^ECDSA/, "ECDSA"], [/^ECDH/, "ECDH"], [/^RSA-/, "RSA"],
 ];
 const familyOf = (algorithm) => families.find(([pattern]) => pattern.test(algorithm))?.[1] ?? algorithm;
 

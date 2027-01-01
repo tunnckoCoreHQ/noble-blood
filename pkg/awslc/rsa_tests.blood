@@ -1,0 +1,222 @@
+/// RSA with AWS-LC. The tokens are from the RFCs for JWT, so other programs made them. `tools/vectors.sh` runs the vectors of NIST and
+/// Wycheproof.
+namespace noble_blood.awslc
+
+fn rsa_key(numbers: [str; 8]) -> noble_blood.rsa.SecretKey needs { noble_blood.core.Crypto } fails { noble_blood.core.Error, std.Malformed } {
+    let (d, p, q) = (std.text.from_hex(numbers[2])?, std.text.from_hex(numbers[3])?, std.text.from_hex(numbers[4])?)
+    let (dp, dq, qi) = (std.text.from_hex(numbers[5])?, std.text.from_hex(numbers[6])?, std.text.from_hex(numbers[7])?)
+    let made = try noble_blood.rsa.SecretKey.from_numbers_mut(
+        std.text.from_hex(numbers[0])?.view_of(), std.text.from_hex(numbers[1])?.view_of(),
+        mut d.view_of_mut(), mut p.view_of_mut(), mut q.view_of_mut(), mut dp.view_of_mut(), mut dq.view_of_mut(), mut qi.view_of_mut(),
+    )
+    // It leaves zeros, whether it takes the key or not.
+    for bytes in [d, p, q, dp, dq, qi] { assert bytes.all({ b => b == 0 }) }
+    made?
+}
+
+fn rsa_refusal(numbers: [str; 8]) -> Option<noble_blood.core.Error> needs { noble_blood.core.Crypto } fails { std.Malformed } {
+    let made = try { rsa_key(numbers)? } catch {
+        std.Malformed { at } => fail std.Malformed { at },
+        e => return .Some(e),
+    }
+    made.wipe()
+    .None
+}
+
+/// The number with its last hex digit changed.
+fn changed(number: str) -> str {
+    "${number[0..number.len() - 1]}${if number[number.len() - 1..number.len()] == "1" { "3" } else { "1" }}"
+}
+
+test "the RS256 token of RFC 7515 verifies, and the same key makes the same token" {
+    provide { AwsLc } {
+        let signature = std.text.from_hex(RFC_7515_SIGNATURE)?
+        let public_key = noble_blood.rsa.PublicKey.from_numbers(std.text.from_hex(RFC_7515_KEY[0])?.view_of(), [1, 0, 1])?
+        assert public_key.verify(.Pkcs1, .Sha256, RFC_7515_INPUT, signature.view_of())?
+
+        let key = rsa_key(RFC_7515_KEY)?
+        defer key.wipe()
+        assert key.public_key() == public_key
+        assert key.sign(.Pkcs1, .Sha256, RFC_7515_INPUT)? == signature
+    }
+}
+
+test "the PS384 token of RFC 7520 verifies" {
+    provide { AwsLc } {
+        let signature = std.text.from_hex(RFC_7520_SIGNATURE)?
+        let public_key = noble_blood.rsa.PublicKey.from_numbers(std.text.from_hex(RFC_7520_N)?.view_of(), [1, 0, 1])?
+        assert public_key.verify(.Pss, .Sha384, RFC_7520_INPUT, signature.view_of())?
+        assert !public_key.verify(.Pss, .Sha256, RFC_7520_INPUT, signature.view_of())?
+        assert !public_key.verify(.Pkcs1, .Sha384, RFC_7520_INPUT, signature.view_of())?
+    }
+}
+
+test "a signature verifies only with its own padding, hash, message, and bytes" {
+    provide { AwsLc } {
+        let key = rsa_key(RFC_7515_KEY)?
+        defer key.wipe()
+        let public_key = key.public_key()
+        for padding in [noble_blood.rsa.Padding.Pkcs1, .Pss] {
+            for hash in [noble_blood.rsa.Hash.Sha256, .Sha384, .Sha512] {
+                let signature = key.sign(padding, hash, "message")?
+                assert signature.len() == 256
+                for other_padding in [noble_blood.rsa.Padding.Pkcs1, .Pss] {
+                    for other_hash in [noble_blood.rsa.Hash.Sha256, .Sha384, .Sha512] {
+                        let same = other_padding == padding && other_hash == hash
+                        assert public_key.verify(other_padding, other_hash, "message", signature.view_of())? == same
+                    }
+                }
+                assert !public_key.verify(padding, hash, "messag", signature.view_of())?
+                for len in [0u64, 1, 255] { assert !public_key.verify(padding, hash, "message", signature.view_of()[0..len])? }
+                let longer = signature.clone()
+                longer.push(0)
+                assert !public_key.verify(padding, hash, "message", longer.view_of())?
+                for at in [0u64, 128, 255] {
+                    let wrong = signature.clone()
+                    wrong[at] = wrong[at] ^ 1
+                    assert !public_key.verify(padding, hash, "message", wrong.view_of())?
+                }
+                // PSS has a new salt each time.
+                assert (key.sign(padding, hash, "message")? == signature) == (padding == .Pkcs1)
+            }
+        }
+    }
+}
+
+test "a key in PKCS#8 is the same key, and damaged bytes are none" {
+    provide { AwsLc } {
+        let der = std.text.from_hex(RFC_7515_PKCS8)?
+        let copy = der.clone()
+        let key = noble_blood.rsa.SecretKey.from_pkcs8_mut(mut copy.view_of_mut())?
+        defer key.wipe()
+        assert copy.all({ b => b == 0 })
+        assert std.text.to_hex(key.sign(.Pkcs1, .Sha256, RFC_7515_INPUT)?) == RFC_7515_SIGNATURE
+
+        let longer = der.clone()
+        longer.push(0)
+        // The last byte belongs to the inverse of `q`.
+        let wrong = der.clone()
+        wrong[der.len() - 1] = wrong[der.len() - 1] ^ 1
+        for bytes in [longer, wrong, [], der.view_of()[0..1].to_vec(), der.view_of()[0..300].to_vec(), der.view_of()[0..der.len() - 1].to_vec()] {
+            let own = bytes.clone()
+            let refused = try noble_blood.rsa.SecretKey.from_pkcs8_mut(mut own.view_of_mut())
+            assert own.all({ b => b == 0 })
+            match move refused {
+                .Ok(made) => {
+                    made.wipe()
+                    assert false
+                },
+                .Err(e) => { assert e == noble_blood.core.Error.InvalidSecretKey },
+            }
+        }
+    }
+}
+
+test "numbers that do not fit together are no key" {
+    provide { AwsLc } {
+        for i in 0u64..8 {
+            let numbers = RFC_7515_KEY
+            numbers[i] = changed(numbers[i])
+            assert rsa_refusal(numbers)? == .Some(noble_blood.core.Error.InvalidSecretKey)
+            numbers[i] = ""
+            assert rsa_refusal(numbers)? == .Some(noble_blood.core.Error.InvalidSecretKey)
+            numbers[i] = "01${RFC_7515_KEY[0]}"
+            assert rsa_refusal(numbers)? == .Some(noble_blood.core.Error.InvalidSecretKey)
+        }
+    }
+}
+
+test "zeros in front of a number change nothing" {
+    provide { AwsLc } {
+        let numbers = RFC_7515_KEY
+        for i in 0u64..8 { numbers[i] = "000000${"00".repeat(200)}${numbers[i]}" }
+        let key = rsa_key(numbers)?
+        defer key.wipe()
+        assert std.text.to_hex(key.public_key().modulus().to_vec()) == RFC_7515_KEY[0]
+        assert key.public_key().exponent() == [1, 0, 1]
+        assert std.text.to_hex(key.sign(.Pkcs1, .Sha256, RFC_7515_INPUT)?) == RFC_7515_SIGNATURE
+    }
+}
+
+test "a key with weak primes is refused" {
+    provide { AwsLc } {
+        for (_, numbers) in WEAK_KEYS { assert rsa_refusal(numbers)? == .Some(noble_blood.core.Error.InvalidSecretKey) }
+    }
+}
+
+test "a key that changes in memory after it was read gives no signature" {
+    provide { AwsLc } {
+        let numbers: Vec<u8> = Vec.filled(8 * 256, 0u8)
+        assert noble_blood.core.Crypto.read_rsa_pkcs8(std.text.from_hex(RFC_7515_PKCS8)?.view_of(), mut numbers.view_of_mut()) == 256
+        assert noble_blood.core.Crypto.check_rsa_key(numbers.view_of())
+        // A signature does not use `d`, because it uses the numbers after it.
+        for i in [0u64, 1, 3, 4, 5, 6, 7] {
+            let wrong = numbers.clone()
+            wrong[256 * i + 255] = wrong[256 * i + 255] ^ 2
+            let out: Vec<u8> = Vec.filled(256, 0u8)
+            let failed = try noble_blood.core.Crypto.write_signature(.RsaPkcs1Sha256, wrong.view_of(), "message", [], mut out.view_of_mut())
+            assert failed.err() == .Some(noble_blood.core.Error.SigningFailed)
+            assert out.all({ b => b == 0 })
+        }
+    }
+}
+
+/// The key of RFC 7515, appendix A.2, as the eight numbers of its JWK.
+priv const RFC_7515_KEY: [str; 8] = [
+    "a1f8160ae2e3c9b465ce8d2d656263362b927dbe29e1f02477fc1625cc90a136e38bd93497c5b6ea63dd7711e67c7429f956b0fb8a8f089adc4b69893cc1333f53edd019b87784252fec914fe4857769594bea4280d32c0f55bf62944f130396bc6e9bdf6ebdd2bda3678eeca0c668f701b38dbffb38c8342ce2fe6d27fade4a5a4874979dd4b9cf9adec4c75b05852c2c0f5ef8a5c1750392f944e8ed64c110c6b647609aa4783aeb9c6c9ad755313050638b83665c6f6f7a82a396702a1f641b82d3ebf2392219491fb686872c5716f50af8358d9a8b9d17c340728f7f87d89a18d8fcab67ad84590c2ecf759339363c07034d6f606f9e21e05456cae5e9a1",
+    "010001",
+    "12ae71a469cd0a2bc37e526c4500571f1d61751d64e949707b62590f9d0ba57c963c401e3fcf2f2cd3bdec88e503bfc6439b0b28c82f7d3797671f5213eed8c15a25d8d5cea0025ee3ab2e8b7f79216fc63bea562753b40644c6a15127d9b2954540a0bbe1a30556982d4e9fde5f6425f14d4b713441b55dc73b9b4aedcc92ace3927e37f57d0cfd5e7581fa512c8f4961a9eb0b80f8a80746728a55ff46471f3425063b9d53642f5ede1e84d613081afa5c22d051285bd63b943b565d898a05685413e53c3c6c6525ff1fe34e3ddc70f0d56450fda48ba12e104e9deb9fb81881e1c4bdf25d9247f450c865927968e77334f4414f75a750e139546e3a8a739d",
+    "e01cc410eb48a6655d54464d0aa4bb6da0b872b774a6a9d11ffe480778f0ddb7311a7e902ef9c4b5f75476262ba8176cb35979f014372a1a2829e4136bd001d07c3f3f2e4f25d4c934f63c7109fba2e67628a0dc9a73c6058e6def22dcd50950e711ddc16d5586f2a7fa75ea8494c18083e0b65742f8a0d5e73fb2d970f01947",
+    "b903c47e0995b632f4532cb1f3c199145d5f3ae9c7dfeedc7a92a6b47e29c61b42a07aa95a64fc600999c5a7b01e01c08cb62ca756527bbcc56078fb0baba5ed38de2d07990ff6300faeadeb6c039a97bf1e507e4e7040fa78db8257c8b112ed5e59c3cd092fe5d4e5b51275d41281072a5e785ebaf3dae3709203133f5159d7",
+    "07029f577024ab9fcc1590c56429d6fb0ce5f820a8f375a866f9cb430093783bfcbb396e4529e6ef52374022dd86ba84d9ef58931beec5d05fa53fcf23b633f8538a9eed51e87b097830a39f5d92937be6024b55db36f7e0c09dcbb72975387f615afbb6cb36bbabe7793c2b03ceab66dbb931baf50b55ec9af9311d001d628d",
+    "87ff7afa62b547fee0961b2e9bcd5d6718d39d8ca73db6691f38998de78771762c5da68cc243a5383b166bb23dc570e84706ca801ef5f6bae6236a0aafa3770e8f54d1a8da1c5f8d2899f082331ddb0f5c8f3dfffa4c8d97102bdafe082a118da6633988880e4b55599ce67af26ebfa5b2c14a9de7b2c4dd96abddd2d2224c75",
+    "21877b0c73a1ad6bf19303d0b11336b4e82b8db72b7efb50262a5df8395cc7256eb8cf6c40b7608d5936a32dba174126a527062ead8ca305fb7e177f409437c9dcb9718ed82018bcef0f7720a2c475f9db26da0e3cb516d084eb25178e828d5cabd49bb3161ac0181fa7f821e80e7ad37936f9943054ad092921ee2c592e4375",
+]
+
+/// The same key in PKCS#8, which OpenSSL wrote.
+priv const RFC_7515_PKCS8: str = "308204bd020100300d06092a864886f70d0101010500048204a7308204a30201000282010100a1f8160ae2e3c9b465ce8d2d656263362b927dbe29e1f02477fc1625cc90a136e38bd93497c5b6ea63dd7711e67c7429f956b0fb8a8f089adc4b69893cc1333f53edd019b87784252fec914fe4857769594bea4280d32c0f55bf62944f130396bc6e9bdf6ebdd2bda3678eeca0c668f701b38dbffb38c8342ce2fe6d27fade4a5a4874979dd4b9cf9adec4c75b05852c2c0f5ef8a5c1750392f944e8ed64c110c6b647609aa4783aeb9c6c9ad755313050638b83665c6f6f7a82a396702a1f641b82d3ebf2392219491fb686872c5716f50af8358d9a8b9d17c340728f7f87d89a18d8fcab67ad84590c2ecf759339363c07034d6f606f9e21e05456cae5e9a102030100010282010012ae71a469cd0a2bc37e526c4500571f1d61751d64e949707b62590f9d0ba57c963c401e3fcf2f2cd3bdec88e503bfc6439b0b28c82f7d3797671f5213eed8c15a25d8d5cea0025ee3ab2e8b7f79216fc63bea562753b40644c6a15127d9b2954540a0bbe1a30556982d4e9fde5f6425f14d4b713441b55dc73b9b4aedcc92ace3927e37f57d0cfd5e7581fa512c8f4961a9eb0b80f8a80746728a55ff46471f3425063b9d53642f5ede1e84d613081afa5c22d051285bd63b943b565d898a05685413e53c3c6c6525ff1fe34e3ddc70f0d56450fda48ba12e104e9deb9fb81881e1c4bdf25d9247f450c865927968e77334f4414f75a750e139546e3a8a739d02818100e01cc410eb48a6655d54464d0aa4bb6da0b872b774a6a9d11ffe480778f0ddb7311a7e902ef9c4b5f75476262ba8176cb35979f014372a1a2829e4136bd001d07c3f3f2e4f25d4c934f63c7109fba2e67628a0dc9a73c6058e6def22dcd50950e711ddc16d5586f2a7fa75ea8494c18083e0b65742f8a0d5e73fb2d970f0194702818100b903c47e0995b632f4532cb1f3c199145d5f3ae9c7dfeedc7a92a6b47e29c61b42a07aa95a64fc600999c5a7b01e01c08cb62ca756527bbcc56078fb0baba5ed38de2d07990ff6300faeadeb6c039a97bf1e507e4e7040fa78db8257c8b112ed5e59c3cd092fe5d4e5b51275d41281072a5e785ebaf3dae3709203133f5159d702818007029f577024ab9fcc1590c56429d6fb0ce5f820a8f375a866f9cb430093783bfcbb396e4529e6ef52374022dd86ba84d9ef58931beec5d05fa53fcf23b633f8538a9eed51e87b097830a39f5d92937be6024b55db36f7e0c09dcbb72975387f615afbb6cb36bbabe7793c2b03ceab66dbb931baf50b55ec9af9311d001d628d0281810087ff7afa62b547fee0961b2e9bcd5d6718d39d8ca73db6691f38998de78771762c5da68cc243a5383b166bb23dc570e84706ca801ef5f6bae6236a0aafa3770e8f54d1a8da1c5f8d2899f082331ddb0f5c8f3dfffa4c8d97102bdafe082a118da6633988880e4b55599ce67af26ebfa5b2c14a9de7b2c4dd96abddd2d2224c7502818021877b0c73a1ad6bf19303d0b11336b4e82b8db72b7efb50262a5df8395cc7256eb8cf6c40b7608d5936a32dba174126a527062ead8ca305fb7e177f409437c9dcb9718ed82018bcef0f7720a2c475f9db26da0e3cb516d084eb25178e828d5cabd49bb3161ac0181fa7f821e80e7ad37936f9943054ad092921ee2c592e4375"
+
+/// The RS256 token of that appendix: what is signed, and the signature.
+priv const RFC_7515_INPUT: str = "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"
+priv const RFC_7515_SIGNATURE: str = "702e218943e88fd11eb5d82dbf7845f34106ae1b81fff7731116add1717d83656d420afd3c96eedd73a2663e5166687b000b87226e0187ed1073f945e582adfcef16d85a798ee8c66ddb3db8975b17d09402beedd5d9d97007108db28160d5f8040ca7445762b81fbe7ff9d92e0ae76f24f25b33bbe6f44ae61eb1040acb20044d3ef9128ed40130795bd4bd3b41eecad066ab651981fde48df77f372dc38b9fafdd3befb18b5da3cc3c2eb02f9e3a41d612caad15911273a05f23b9e838faaf849d698429ef5a1e88798236c3d40e604522a544c8f27a7a2db80663d16cf7caea56de405cb2215a45b2c25566b55ac1a748a070dfc8a32a469543d019eefb47"
+
+/// The public key of RFC 7520, section 3.3.
+priv const RFC_7520_N: str = "9f810fb4038273d02591e4073f31d2b6001b82cedb4d92f050165d47cfcab8a3c41cb778ac7553793f8ef975768d1a2374d8712564c3bcd77b9ea434544899407cff0099920a931a24c4414852ab29bdb0a95c0653f36c60e60bf90b6258dda56f37047ba5c2d1d029af9c9d40bac7aa41c78a0dd1068add699e808fea011ea1441d8a4f7bb4e97be39f55f1ddd44e9c4ba335159703d4d34b603e65147a4f23d6d3c0996c75edee846a82d190ae10783c961cf0387aed2106d2d0555b6fd937fad5535387e0ff72ffbe78941402b0b822ea2a74b6058c1dabf9b34a76cb63b87faa2c6847b8e2837fff91186e6b1c14911cf989a89092a81ce601ddacd3f9cf"
+
+/// The PS384 token of section 4.2.
+priv const RFC_7520_INPUT: str = "eyJhbGciOiJQUzM4NCIsImtpZCI6ImJpbGJvLmJhZ2dpbnNAaG9iYml0b24uZXhhbXBsZSJ9.SXTigJlzIGEgZGFuZ2Vyb3VzIGJ1c2luZXNzLCBGcm9kbywgZ29pbmcgb3V0IHlvdXIgZG9vci4gWW91IHN0ZXAgb250byB0aGUgcm9hZCwgYW5kIGlmIHlvdSBkb24ndCBrZWVwIHlvdXIgZmVldCwgdGhlcmXigJlzIG5vIGtub3dpbmcgd2hlcmUgeW91IG1pZ2h0IGJlIHN3ZXB0IG9mZiB0by4"
+priv const RFC_7520_SIGNATURE: str = "72edb6781aa46032a02254e9cc35c6bda15fcfa586a33edf50371f4f49243b2e369a2021daac81ce4d7112c9e4d88a4debeb4f89de95ae494792ab06a83a8709d3fa3bc4d30797430c8b65955a3aff538b3e971b52b8625123316db5d4bddbd65f383e503f1b8a245e40595fcf6f3319656c76234051ff199f23c4815167e38d9974daa254946606aad84577bc3ff8a343ba7c55dcf44d3af151e4f7966f1df6c867af695f253f089948ef000d977b3d8c969f1c044e5ac03cd3d2a2349faba23f568237fdbf8cb01e41396a447b5f6bae1041252614002354a3db0728bbc61a34b9339c6c7e75d1ae8662625401f9968f067aa03e227caa3c0d833e5fbd846b"
+
+/// Keys whose numbers fit together, but each has one fault in its primes. Node made them with OpenSSL.
+priv const WEAK_KEYS: [(str, [str; 8]); 3] = [
+    ("primes that are close together", [
+        "e1d6a6095f2d391760ac3871c16f957315461abcacfce8d060f23936873b9a95a35fa35b3245802e0f0bebe2e8a5777e1af63e6b4a59359ac3384c0b6e3a09e6a83be2ba44f61f31c2f045451e2a22d339b55ee13806563644910feda018b6f3d89db4a5d2fe849c347ed28707fa76740f66271fc48691d8d01b83226068a5761d08f84d7c4ed98b2560231582e7d5fe61feebb2f0aee280cd1a2f94926d2953c812f9326bb2f158b215648f9cc851bed389de2d4d7380ea0ac06aadb896736a1cff5dfa7e5bad7eda2de439dd7dc0389add83dc878cf9798bb315a04861b7af968134ffb202769d7977dbad8f56c9513f22d1a498b5a4c2122af02d144a5a7d",
+        "010001",
+        "adf75f6790bd916104c325a7db4e4d5d9d61a76ef802ca84da693cd15852fdbd8f6038c223738e4deca14e5038ce5dc1f29b0572388f87cf73da8619b80b555d2cf314b0503717c88955f4c64d7a3fe15e6eec6ba9709830ad98e120375752777cc1df4a6dc249fcda2367a144f0171748557485f0298967eec782b89473882085c391cacbf0bb0e5da125c2f8ec768edfd19a07cc663807d57839f4bf6e8db5796ea7cad6abb322f5db884dd23e3d8a160630d6eab9387a772f1533f76fc361bc0189b34b0ef450f4fa56a33baf194168e676b7ac3d44684753bc2341c9dde04fd0859c7d1b507abb9a8975a21669cb33a606787ab5308a5b2b310bd0c41c01",
+        "f0725f6f0f4cca3889fcc09ebd084b50c18eec04bd35a8abe3d7d6f375526067194fce99fc2a9f279bebba5996a9689a662da94cbd1e4f5dcc0cdf3a3a8080e0f8e89de0bc772a7568655008518a9788cb556768d4d4dde1cd24475a2817b537a3dc00cc25dc2df74386a18d3e22d573b5b1c1aaecb9272013ebeae031f3bc3d",
+        "f0725f6f0f4cca3889fcc09ebd084b50c18eec04bd35a8abe3d7d6f375526067194fce99fc2a9f279bebba5996a9689a662da94cbd1e4f5dcc0cdf3a3a8080e0f8e89de0bc772a7568655008518a9788cb556768d4d4dde1cd24475a2817b537a3dc00cc25dc2df74386a18d3e22d573b5b1c1aaecb9272013ebeae031f3bb41",
+        "63b489ae5c01d3b92e3f0900ca122e69065a65b4716156d8305ac85f9c3ed48aec0c13f7f681160e2eb1c94c6d1542b303bbdb805ecbbacd8257b4194939103839fefbb8bd6e0cc532cd102ae2e53d8114100e198267e2ba477ecbb7aef865c4f4c5bdeee9a42bcb64cce720d2ab4f27f42809cefeeaa836bd0c0f1178a54161",
+        "8049256dc5c5fca689c896a49aca90147810df0ff03b6ed0b6f173b7d542ac3895a2a4e2374e2e381dd2794c4f3bf7995926c78b2fe3ba089b53cacdf0649b5e6caeff7ce650d6106a3093b0bc80ab34caf7b802907b3a1ebd2abbfef8211e089f9e43b6a8047f69cb574b5e6666836806eade1f69c9a77c4fe4b11e08c8b781",
+        "de515e556a974111bc893010bd008ec79ea5ab7e495b4392bd54c5ba7fc716162ec4b5e1ad37a981112e45b2536de7d3d658f2e261a7330880baa1b2ca6897ab704ceb5f07a711ec8e3d2a8198998a13d052032b160df5c9aa5f82fd0287b2ba8e5caf77ad2a0e0e458bb7e932571088722766e011bb7265c946d416671322df",
+    ]),
+    ("one short prime", [
+        "c43723e4c01f8c17a95f55c9260332c7462fec74e34122dd096f782b02a0e084412514fdac59356fc82e47d23b5905860ff039d45431d3b1d1778464743083a297061d90e27e1a6a657592f3f87ac6491cf4b5cd4c510e3f0b077ddc571db7dbfdac089d9cd70b2d009b52f948042474b34ae50e1d97f8da125496647b201a1122b0236c26bb6c4568b3cb3f7e000bc3bb7fc0cfa4f909bcbbf73f767f1f94f00784d031bee903c2dee0e772e80169d595a55978d75f990d79e1b867b2bf10a800d2134c189a2d8c8f70d30a2946550bd42d2d504ae7b071603e8a74d3f30dc0bf4417ff14052e8c4abecf8a74710ef3386076a30d5af071078725e7be7ac925",
+        "010001",
+        "3405ea9e5bd20172c495624952aac66bcf502581583f8cdece019ffac757a02f7096445a7db7a95359dfeb6af2114845a3342e20fdb1b84f0d1a831f9f2ebdb7ba4fba43b6ef3c910349019baae6d341797970b42ac1900662991aa59cb000b503a9b9816febb8df881f081fb226d66d9a21482b922df6c98ee11523b0806984276744e31cc1d06963c9b769a58b233bc592d37b83e601edaddea42789f38a31b86b3ea83a26f34c118025c936f473103ccd06c158bb48862c5f163aa0a1b7b54eff78d69b9973e89c3c24e2c8b1b92b0bc9c07af988a5d7087f4073058b7f3e0b9ecb4ed20900b55807ae89fdf2c1a0193a72ef38dc34a73a75ca0b69a7ca81",
+        "ff93b8635f262011c3d69f24589ea1dc7dadd78bd5309a26b9799fd309f3535d939cfd22e5400c6ca256409b131df22e35aa90f2620cc2c26a55f1502012fd3daca7f14b98c06a3861d209aa8eaa9553de2befbecc8d75e1bf15a07dd5002b4114c3a5f2ad3e265e614aa36be1e938bbe46b4ee365cd6da846e318acaa5062d1914ec2ec5945b6c05bc972da65753582e359e8aff1ac80fc646e26aad2d84126f56fbcfb9761f20469c17c408ba8cd9cdf8795602eb0ac7c442e83c169806da7",
+        "c48a45348b3bb84cabce04bd79065ec1e9eb21ab47bbe6db8cb19d098ffa32c40f2e10cb6c41d7313cf7923409d4fda43682e55ca043c2ba147afbb55d2e6453",
+        "0b7e160589eac9f862890d20f24737da1560b2d79bdf929ef92a29f0b07adb9dd29c7599931b7d33895d3d8c7ba0961a53d976a91f9599506abdb09b3cc5fdd33f275227671807eebf1f55c5f0a265129f63f464ed07d36c324e83a804e2fc0ef223161c42840fefa08a5dace53cba8b606b1ee204dae6fa712d9717749526cc6baf51fe94c918bdafa2f06237bbbc8b4533eecdb29d62337744a8c277b6b7bf4bbc19906aaf41d5c6f7a761b3a60490f050457c4cbd2f146b707806437b3df3",
+        "1acad6a05112b50f0ea4a914c338d11612335185ade3b996d859261535a15fe646437b5a9fc961f27e6329751a9a0471ac54afbbaec54df85bee5ffddb5405ad",
+        "ef44ee25919dbab581114ae8497701152cf4b60afa5bd768d4304dd4eed0f049b19f647861a2d1a540b0b8bf9baac82379a6078081e80b8eee04441dbbcbf5d31c18a8f9eea43f017ac25cff252ebfbea19195dcddcbbf0d4895bcdf89e382511f18617d11ace429cf5b90e61a7df19cdf878d6e5423614e5815a51c2f2dc0ccab5f2ffb618eba7ff2984ac5eece2816dbddd235e0f573fe176d979417c1d6fcff82fd64ea09878a5740a9dfba5a6d4bc90794f68c6813798dad5ae6d1d91499",
+    ]),
+    ("a prime that is none", [
+        "da51a186d249eebbdfa54277dcd537b622f5de77def76760ad81af4683e30c66a502e6ef1dac51cce5430ef9e42b731971c954d39c6144ec5c5f1a91bfd57667fa03b9783daf57a00e0f8656389f0f6a309c39e8a773632372b4968e90fe0bc7c3580466a6a0a5a7d4e0743b70ab1b2e6f53448311fc27f029b4a2e200505995e7cb1464fdc6f52a199118e73f46094b5a86c451846d9399d13f12a309eeb4d0e853a7632635e6a6276141cd23d00bf3a5c80ca86ce17959e308eee05c920404e3bd3617c9c377dff96758ccf6076b13faebdc5669ff0c5590f4756fe3981871a486a19fed191691f0bc0ae24f7b7e461ea0ce7f30c364fe1ccf7937f2006e49",
+        "010001",
+        "aecb02af45f8899a83e1f588b0174a069a910df01d6529b09eda20f22d3000c2c1c4c40e984c5a25d93cca65ca87fb1c591cdfbc990ccbb90defdafeec7f44d0d4bc5ca76783d67d4024afe2a26cbf53bedda6039ee5e46f022c920a4d0e097283f51978f259d6a7bbe98545fddc10e4299f9a4ff27b57a292519cc3a38ab15db85d6f05f8f17a90dd3aae689f5f92222d586013e65d6d821438bfc4f223d7c37d4687df04520a1d549d3d1080dd141a006c54429aec76968eb7fbfd739074e535761337ad720cf9b8992dcf68c7ee2726da959d5d068682c9aff8882e73b60d2e3290cc1e10900e6b60a9838fc47bd0ddff6a7bb9af9239005880137d60e471",
+        "e870d600dd841942c699d35b44e5e3f296c51b79d7a12068c62d87d6454072378094fbb24944c65a713cb88f0155787dfaa0efe78ef6165a1bfa5add56fff86e2ad5cd1e35d689e7e337b832027689ac0e0e721e3a17562a30b9ca2ca10db8b985545c1c1582ee0654fbbd1a06e900d9953053c6f851794dd264e86974155efd",
+        "f0725f6f0f4cca3889fcc09ebd084b50c18eec04bd35a8abe3d7d6f375526067194fce99fc2a9f279bebba5996a9689a662da94cbd1e4f5dcc0cdf3a3a8080e0f8e89de0bc772a7568655008518a9788cb556768d4d4dde1cd24475a2817b537a3dc00cc25dc2df74386a18d3e22d573b5b1c1aaecb9272013ebeae031f3bc3d",
+        "735983aa1c43f0f145739302c91738deeb5957c04874ea8b7445a6127c7d75f0fb3b7408cef97561eeae0e7cd151a421089e934f9b8f9e1a0ba65b2f5a7c5ec1f539f2b7da49e4581257556e63f08573bfea0551e0cc31f37008d33f0091b9a93f7454dd8f0351b20cbc7ce48ca756c7a394bf0e8fae86ff4ab8cee97e3518d5",
+        "63b489ae5c01d3b92e3f0900ca122e69065a65b4716156d8305ac85f9c3ed48aec0c13f7f681160e2eb1c94c6d1542b303bbdb805ecbbacd8257b4194939103839fefbb8bd6e0cc532cd102ae2e53d8114100e198267e2ba477ecbb7aef865c4f4c5bdeee9a42bcb64cce720d2ab4f27f42809cefeeaa836bd0c0f1178a54161",
+        "2eb208882001ff4a043ddcb88d5896e9a1e20250f8de579c5c79437ec29d9c12853cb9562b838b9cf9305f5f9a3aaedbb336f47ce2d168ea1f8b76cedbcc6a9dfb232751bc67cd7e2537404bf3b64519ad599077e6a137e567b57a82a692bd05cacc293bc70b8597531030f1b6f1731e2430265a676274d5a9c16e3e9530b365",
+    ]),
+]

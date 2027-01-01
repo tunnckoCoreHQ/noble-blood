@@ -11,9 +11,9 @@ search:
 An implementation is the code that runs an algorithm. There are two, and your program picks one of them one time, in `main`:
 
 - **`noble_blood.awslc.AwsLc`** is the default choice. It runs all that it can with [AWS-LC](https://github.com/aws/aws-lc), the crypto library of Amazon Web Services, and the rest with the pure-Blood code.
-- **`noble_blood.core.PureBlood`** runs everything with pure Blood: the `std.crypto` of Blood, and our own code. It is for a target without AWS-LC, for a project that allows no C code, and for tests.
+- **`noble_blood.core.PureBlood`** runs everything but [RSA](#what-only-aws-lc-has) with pure Blood: the `std.crypto` of Blood, and our own code. It is for a target without AWS-LC, for a project that allows no C code, and for tests.
 
-Both take the same input, give the same bytes, and refuse the same. Every [test vector](vectors.md) runs with both.
+Both take the same input, give the same bytes, and refuse the same. Every [test vector](vectors.md) runs with both. The one exception is RSA.
 
 ## Pick one
 
@@ -43,7 +43,7 @@ One thing is not in your hands. Blood lets every function `provide` an implement
 
 ## What runs on what
 
-This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBlood`, everything is pure Blood.
+This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBlood`, everything is pure Blood, and RSA is not there.
 
 | Algorithm | AWS-LC | Pure Blood |
 | --- | --- | --- |
@@ -64,12 +64,27 @@ This is the table for `noble_blood.awslc.AwsLc`. With `noble_blood.core.PureBloo
 | X-Wing | ML-KEM-768, X25519, and the hashes in it | The steps that put them together |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | Public key, `verify` | `sign`, because AWS-LC signs only with its own random bytes |
 | SLH-DSA, with the hashes in it | | All |
+| [RSA](rsa.md) | All, and there is no other code | |
 
 These parts are pure Blood with both: the check of a new [secret key](interfaces.md#secret-keys), the wipes, and the functions that change the [form of a public key](curves.md#the-forms-of-a-public-key). So are the functions `pure_hash` and `pure_hmac`, as their names say.
 
 ### Argon2 is not from AWS-LC
 
 AWS-LC has no Argon2. The archive that Blood builds also has the [reference C code](https://github.com/P-H-C/phc-winner-argon2) of the authors of Argon2, and `noble_blood.awslc` runs that one. It is a separate library with its own license.
+
+### What only AWS-LC has
+
+RSA has no pure-Blood code. Code that keeps an RSA key secret is long and easy to get wrong, and AWS-LC has it. So with `PureBlood`, a call of [noble_blood.rsa](rsa.md) fails with `Unsupported`. It never runs other code, and never says that a signature is valid or not.
+
+The function `supports` says whether the picked implementation has an algorithm. Ask it at the start of your program, so that nobody finds out later:
+
+```rust
+pub fn can_read_rs256() -> bool needs { noble_blood.core.Crypto } {
+    noble_blood.core.supports(.RsaPkcs1Sha256)
+}
+```
+
+For every other algorithm, it is true with both.
 
 ### Why ECDSA and ML-DSA sign in pure Blood
 
@@ -93,6 +108,7 @@ Blood refuses the C code of a fetched package when Clang comes from Nix, because
 ## What it means for a review
 
 - **It is C code in your program.** The line `allow_ffi: true` in your `package.blood` allows it. Blood cannot limit what C code does. `PureBlood` needs no such line.
+- **It draws random bytes for RSA,** from the operating system: the salt of `Pss`, and numbers that hide a secret key while it signs or is checked. For all else, your program gives the random bytes.
 - **AWS-LC is not a certified module here.** The build is not the one with the FIPS validation.
 - **Nobody audited the calls.** AWS-LC is used in large services, but the code between it and your program is ours.
 - **It reads one variable of the environment,** `OPENSSL_ia32cap` on x86-64 or `OPENSSL_armcap` on ARM, which can turn off instructions of the processor.

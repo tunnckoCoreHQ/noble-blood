@@ -6,7 +6,7 @@ description: The published test vectors that noble-blood passes, what is left ou
 
 **Do not use this in production.** Blood is a pre-alpha language, and nobody audited its cryptography or this library. That includes the calls of AWS-LC.
 
-A test vector is an input with its published result. The [README](https://github.com/tunnckoCoreHQ/noble-blood#test-vectors) has a table with the number of vectors from each source that the packages of noble-blood pass. Each one runs with [AWS-LC and with pure Blood](implementations.md), and it counts only when both are right.
+A test vector is an input with its published result. The [README](https://github.com/tunnckoCoreHQ/noble-blood#test-vectors) has a table with the number of vectors from each source that the packages of noble-blood pass. Each one runs with [AWS-LC and with pure Blood](implementations.md), and it counts only when both are right. [RSA](rsa.md) runs with AWS-LC only. There, pure Blood is right when it fails with `Unsupported`.
 
 Passing them shows that the results are right for these inputs. It does not show that the code is safe: a leak of a secret through time, or a mistake in how a program uses the library, gives the right results too.
 
@@ -20,7 +20,7 @@ nix develop -c bash tools/vectors.sh
 
 The command builds the packages as a release and calls them the way that a program does. Without Nix, it needs Blood, Clang, Node 20.19 or newer, and `unzip`.
 
-It downloads the sources into the folder `~/.cache/noble-blood/vectors`, about 190 MB, and every checkout uses the same folder. The repo pins each file by its checksum. The next run checks the files again and downloads only what is missing, changed, or damaged. You can delete the folder at any time.
+It downloads the sources into the folder `~/.cache/noble-blood/vectors`, about 220 MB, and every checkout uses the same folder. The repo pins each file by its checksum. The next run checks the files again and downloads only what is missing, changed, or damaged. You can delete the folder at any time.
 
 It prints the counts for each source and each algorithm. It fails when a result is wrong, and also when a count is not the one that the repo expects, so a skipped file does not go unnoticed. CI runs it once a week, and after each move to a new version of Blood.
 
@@ -31,6 +31,8 @@ It prints the counts for each source and each algorithm. It fails when a result 
 - **We refuse some inputs that a source accepts or leaves open.** Wycheproof calls an ECDSA signature over secp256k1 with a high `s` valid. It leaves 29 vectors of Ed25519 and 31 of X25519 to the library. The page [Curves](curves.md) says what we refuse, and for these a refusal is a pass too. The function `ecrecover` of Ethereum also takes a high `s`. Then we must refuse it, and give the right address for the low one.
 - **An ECDSA signature over P-256 with another hash than SHA-256** is only verified. RFC 6979 takes the nonce from the hash that signs, and ours is always SHA-256.
 - **A signature of ML-DSA from the signing file of NIST** is only verified. That file has the secret keys in the expanded form, without the seed that ours takes. Wycheproof has the seeds, so there we also make each signature.
+- **An RSA signature with PSS** is only verified, because the salt is random. With PKCS#1 v1.5 we also make the signature again, when the source has the secret key.
+- **An RSA signature counts as invalid** when Wycheproof calls it "acceptable". These are old forms of the padding, which AWS-LC refuses.
 - **A shorter authentication code** is compared with the start of ours. The function `verify_hmac` must refuse it, because it takes only whole codes.
 - **A wrong secret for a forged ciphertext is a pass** when it is the one of the source. The page [Post-quantum](post-quantum.md#a-forged-ciphertext-gives-no-error) says why there is no error.
 
@@ -55,14 +57,16 @@ These vectors are in the files that the command reads, and it does not run them:
 | Source | Vectors | Why |
 | --- | ---: | --- |
 | NIST CAVP | 700 | Monte Carlo, a chain of 1,000 hashes |
-| NIST CAVP | 675 | A hash that we do not have |
+| NIST CAVP | 931 | A hash that we do not have |
 | NIST CAVP | 2,548 | A curve that we do not have |
 | NIST CAVP | 30,000 | A nonce or a tag of a length that we do not have |
 | NIST CAVP | 15,750 | A key of 192 bits |
+| NIST CAVP | 54 | An RSA key below 2048 bits |
+| NIST CAVP | 148 | PSS with a salt of another length, or a mask of another hash |
 | NIST ACVP | 7 | Monte Carlo, a chain of 100,000 hashes |
 | NIST ACVP | 28 | A message of gigabytes |
 | NIST ACVP | 4,853 | A message that ends inside of a byte |
-| NIST ACVP | 900 | A hash that we do not have |
+| NIST ACVP | 1,768 | A hash that we do not have |
 | NIST ACVP | 30 | A nonce or a tag of a length that we do not have |
 | NIST ACVP | 101 | Ed448 |
 | NIST ACVP | 4 | A check of a public key alone |
@@ -74,14 +78,21 @@ These vectors are in the files that the command reads, and it does not run them:
 | NIST ACVP | 270 | The inner function of FIPS 204, which signs other bytes than the message |
 | NIST ACVP | 755 | SLH-DSA with a context or a hashed message |
 | NIST ACVP | 336 | The inner function of FIPS 205, which signs other bytes than the message |
+| NIST ACVP | 360 | RSA with the padding of ANSI X9.31 |
+| NIST ACVP | 147 | An RSA exponent below 65537, or above 33 bits |
+| NIST ACVP | 56 | PSS with a salt of another length, or a mask of another hash |
 | Wycheproof | 76 | A nonce or a tag of a length that we do not have |
 | Wycheproof | 103 | A key of 192 bits |
-| Wycheproof | 5,165 | The same input as another vector |
+| Wycheproof | 5,563 | The same input as another vector |
 | Wycheproof | 2,811 | An invalid signature in malformed DER, or with a number above 32 bytes |
 | Wycheproof | 808 | A public key of another algorithm, or in malformed ASN.1 or JWK |
 | Wycheproof | 247 | A secret key in the expanded form, without its seed |
 | Wycheproof | 33 | ML-DSA with a context or a hashed message |
 | Wycheproof | 42 | A digest of the message in place of the message |
+| Wycheproof | 160 | A hash that we do not have |
+| Wycheproof | 41 | An RSA key below 2048 bits |
+| Wycheproof | 10 | An RSA exponent below 65537, or above 33 bits |
+| Wycheproof | 1,020 | PSS with a salt of another length, or a mask of another hash |
 | Keccak team | 2,240 | A message that ends inside of a byte |
 | Keccak team | 100 | Monte Carlo, a chain of 1,000 hashes |
 | Keccak team | 1 | A message of gigabytes |
@@ -98,4 +109,4 @@ These vectors are in the files that the command reads, and it does not run them:
 | CCTV | 5 | The same input as another vector |
 | Ethereum execution specs | 13 | A `v` that stands for no recovery number |
 
-The command does not read the files for algorithms that noble-blood does not have, such as SHA-1, SHAKE, or ECDSA over P-384. NIST ACVP has no file for ECDH over P-256 at this commit, only for other curves.
+The command does not read the files for algorithms that noble-blood does not have, such as SHA-1, SHAKE, RSA encryption, or ECDSA over P-384. Of the files for RSA that make a key, it reads none, because we make no RSA keys. NIST ACVP has no file for ECDH over P-256 at this commit, only for other curves.

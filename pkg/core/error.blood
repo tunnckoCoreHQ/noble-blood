@@ -21,6 +21,9 @@ pub enum Error {
     /// The bytes have the length of a ciphertext of a key encapsulation, and no sender makes this one. A forged
     /// ciphertext almost never gives this error: it gives a wrong shared secret and no error.
     InvalidCiphertext,
+    /// The implementation that the program picked does not have this algorithm, such as RSA with [[PureBlood]]. Ask [[supports]]
+    /// before, or pick `noble_blood.awslc.AwsLc`.
+    Unsupported,
     /// A number or a length for a password hash is outside of what the algorithm or your limits allow. Memory counts in KiB.
     SettingOutOfRange { setting: Setting, min: u64, max: u64, got: u64 },
     /// The computer did not give the memory that a password hash needs. In pure Blood the program ends instead.

@@ -13,6 +13,19 @@ pub enum Algorithm {
     MlKem512, MlKem768, MlKem1024, XWing,
     MlDsa44, MlDsa65, MlDsa87,
     Argon2d, Argon2i, Argon2id, Scrypt,
+    RsaPkcs1Sha256, RsaPkcs1Sha384, RsaPkcs1Sha512, RsaPssSha256, RsaPssSha384, RsaPssSha512,
+}
+
+/// Whether the implementation that the program picked has this algorithm. Only [[PureBlood]] misses some: RSA. A call of a
+/// missing one fails with [[Error.Unsupported]].
+///
+/// An algorithm of yours has the name `Other`, and its own code always runs it, so the answer is true.
+// @lat: [[0009-rsa-only-in-aws-lc]]
+pub fn supports(algorithm: Algorithm) -> bool needs { Crypto } {
+    match algorithm {
+        .RsaPkcs1Sha256 | .RsaPkcs1Sha384 | .RsaPkcs1Sha512 | .RsaPssSha256 | .RsaPssSha384 | .RsaPssSha512 => Crypto.runs(.Sign, algorithm),
+        _ => true,
+    }
 }
 
 /// What an implementation is asked to do with an algorithm.
@@ -68,9 +81,16 @@ pub shareable service Crypto {
     fn write_encapsulation(algorithm: Algorithm, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) fails { Error };
     /// `received` is the ciphertext of a key encapsulation, or the public key of the other side of a key agreement.
     fn write_shared_secret(algorithm: Algorithm, secret_key: [u8], received: [u8], mut out: [u8]) fails { Error };
+
+    /// The eight numbers of an RSA key in PKCS#8, in the order of RFC 8017, and each as long as `n`. Gives that length, or 0 for bytes
+    /// that are no such key. This is the form of every secret key for RSA here, and a public key is the first two numbers.
+    fn read_rsa_pkcs8(der: [u8], mut out: [u8]) -> u64;
+    /// Whether the numbers fit together, and the two primes are prime and not close to each other.
+    fn check_rsa_key(secret_key: [u8]) -> bool;
 }
 
-/// Runs everything with the pure-Blood code: the `std.crypto` of Blood, and our own. Nobody audited either of them.
+/// Runs everything but RSA with the pure-Blood code: the `std.crypto` of Blood, and our own. Nobody audited either of them.
+/// RSA is not there, so its calls fail with [[Error.Unsupported]].
 ///
 /// It is for a target without AWS-LC, such as WebAssembly, for a project that allows no C code, and for tests.
 // @lat: [[0006-aws-lc-by-default#The pure-Blood code]]
@@ -102,6 +122,14 @@ pub layer PureBlood: Crypto {
     }
     fn write_encapsulation(algorithm: Algorithm, public_key: [u8], randomness: [u8], mut ciphertext: [u8], mut shared_secret: [u8]) { not_here() }
     fn write_shared_secret(algorithm: Algorithm, secret_key: [u8], received: [u8], mut out: [u8]) { not_here() }
+    fn read_rsa_pkcs8(der: [u8], mut out: [u8]) -> u64 {
+        not_here()
+        0
+    }
+    fn check_rsa_key(secret_key: [u8]) -> bool {
+        not_here()
+        false
+    }
 }
 
 /// A caller did not ask [[Crypto.runs]], or gave a running hash of another implementation to this one.
