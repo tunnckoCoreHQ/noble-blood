@@ -116,11 +116,16 @@ h4,
   }
 }
 
-/* The tables of the speed page, which `speed-tables.ts` marks. Each factor has a bar, and a full bar is 50x. The faster the redder. */
+/* The tables of the speed page, which `speed-tables.ts` marks. Each factor has a bar, and a full bar is 50x. The faster the greener. */
 .prose table.speed {
+  --faster: #1c7a3c;
   table-layout: fixed;
   width: 100%;
   font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="dark"] .prose table.speed {
+  --faster: #3ddc74;
 }
 
 .blume-table-scroll:has(> table.speed) {
@@ -159,8 +164,8 @@ h4,
 .prose table.speed td.factor {
   --edge: 0.75rem;
   --bar: 2.125rem;
-  --strength: min(100%, var(--times) * 5%);
-  --color: color-mix(in oklab, var(--blume-accent) var(--strength), var(--blume-foreground));
+  --strength: min(100%, sqrt(var(--times) / 20) * 100%);
+  --color: color-mix(in oklab, var(--faster) var(--strength), var(--blume-foreground));
   background: linear-gradient(var(--color), var(--color)) no-repeat right var(--edge) top var(--bar) / calc(min(1, var(--times) / 50) * (100% - var(--edge))) 4px;
   text-align: right;
 }
@@ -171,9 +176,9 @@ h4,
   line-height: 1.5;
 }
 
-/* A slower call has a gray frame instead of a bar, so it does not need the color. */
+/* A slower call is red, with a frame instead of a bar, so it does not need the color. */
 .prose table.speed td.slower {
-  --color: var(--blume-muted-foreground);
+  --color: var(--blume-accent);
   background: none;
 }
 

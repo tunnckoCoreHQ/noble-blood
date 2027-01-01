@@ -32,7 +32,8 @@ function speed({ what, nanoseconds }, name) {
   return digits(Number(what) ? (Number(what) / median) * 1000 : 1e9 / median);
 }
 
-const label = ({ algorithm, what }) => `${algorithm}, ${Number(what) ? `${Number(what).toLocaleString("en-US")} bytes` : what}`;
+const sizes = { 1024: "1 KB", 16384: "16 KB", 1048576: "1 MB" };
+const label = ({ algorithm, what }) => `${algorithm}, ${Number(what) ? (sizes[what] ?? `${what} B`) : what}`;
 
 function groupTable([title, algorithms], measured) {
   const rows = measured.filter(({ algorithm }) => algorithms.includes(algorithm));
